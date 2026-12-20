@@ -422,8 +422,22 @@ function unlockSheet(){
     LOCKED=false;await refresh();
     if(LOCKED){try{localStorage.removeItem("state_pass")}catch(e){}const n=badTry();$("#uok").textContent="افتح";
       $("#uerr").textContent=n>=3?"أرسلنا كلمة السر لتيليجرام المالك":`كلمة السر غلط (${n}/3)`;$("#upw").value="";return}
-    try{localStorage.setItem("bad_tries",0)}catch(e){}closeSheet();toast("انفتح ✓");render()};
+    try{localStorage.setItem("bad_tries",0)}catch(e){}closeSheet();toast("انفتح ✓");render();if(needCash())setTimeout(cashSheet,350)};
   $("#uok").onclick=go;$("#upw").onkeydown=e=>{if(e.key==="Enter")go()};setTimeout(()=>$("#upw").focus(),250);
+}
+function needCash(){return !LOCKED&&(STATE.settings||{}).cash_sar==null}
+function cashSheet(){
+  openSheet(`<div style="text-align:center;padding:6px 0 4px"><div style="font-size:26px">💰</div>
+    <div class="sym" style="margin:6px 0 4px">كم الكاش اللي عندك؟</div>
+    <div class="mut">المبلغ المتاح للتداول في حسابك بالريال — برا الصفقات المفتوحة</div></div>
+    <input class="wide" id="cashIn" inputmode="decimal" placeholder="مثال: 150000" style="text-align:center;font-size:18px;margin:14px 0 6px;font-family:inherit;direction:ltr">
+    <div class="mut" id="cerr" style="text-align:center;min-height:18px;color:var(--r)"></div>
+    <button class="btn bg" id="cok" style="margin-top:6px">حفظ</button>
+    <div class="mut" style="text-align:center;margin-top:10px">تقدر تعدله بعدين من ⚙︎، ويتحدث لحاله مع كل دخول وخروج</div>`);
+  const go=()=>{const v=Number(String($("#cashIn").value).replace(/[,\s٬]/g,"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+    if(!(v>=0)||$("#cashIn").value===""){$("#cerr").textContent="اكتب المبلغ بالأرقام";return}
+    STATE.settings={...S(),cash_sar:v};closeSheet();saveState("الكاش");toast("انحفظ ✓")};
+  $("#cok").onclick=go;$("#cashIn").onkeydown=e=>{if(e.key==="Enter")go()};setTimeout(()=>$("#cashIn").focus(),250);
 }
 function showPick(){
   $("#pickList").innerHTML=USERS.map(u=>`<button class="pickbtn" data-user="${esc(u.id)}">${esc(u.name)}</button>`).join("");
@@ -434,7 +448,7 @@ function pickUser(id){
   STATE={settings:{...DEF},open:{},closed:[]};
   try{const s=JSON.parse(localStorage.getItem(SK()));if(s)STATE=s}catch(e){}
   $("#who").textContent=`· ${USER.name} ⇄`;$("#pick").style.display="none";render();
-  refresh().then(()=>{if(LOCKED)unlockSheet()});
+  refresh().then(()=>{if(LOCKED)unlockSheet();else if(needCash())cashSheet()});
 }
 $("#pickList").addEventListener("click",e=>{const b=e.target.closest("[data-user]");if(b)pickUser(b.dataset.user)});
 $("#who").onclick=showPick;
