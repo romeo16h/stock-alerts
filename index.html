@@ -111,9 +111,9 @@ const S=()=>({...DEF,...(STATE.settings||{})});
 const tok=()=>{try{return localStorage.getItem("gh_token")||""}catch(e){return""}};
 const hdr=(raw)=>{const h={Accept:raw?"application/vnd.github.raw":"application/vnd.github+json"};if(tok())h.Authorization="Bearer "+tok();return h};
 
-async function recoverPass(){
+async function recoverPass(auto){
   if(!tok()){location.href=`https://github.com/${OWNER}/${REPO}/actions/workflows/scanner.yml`;return}
-  if(!confirm("نرسل كلمة سر الصفقات لتيليجرامك؟"))return;
+  if(!auto&&!confirm("نرسل كلمة سر الصفقات لتيليجرامك؟"))return;
   try{const r=await fetch(`${API}/actions/workflows/scanner.yml/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({ref:"main",inputs:{mode:"recover"}})});
     if(r.status===204)toast("بتوصلك خلال دقيقة على تيليجرام");
     else if(r.status===403||r.status===404){toast("افتح Run workflow واختر recover");location.href=`https://github.com/${OWNER}/${REPO}/actions/workflows/scanner.yml`}
@@ -322,7 +322,12 @@ function settingsSheet(){
     ns.time_stop_enabled=$("#ts").classList.contains("on");
     try{const v=$("#tk").value.trim();v?localStorage.setItem("gh_token",v):localStorage.removeItem("gh_token")}catch(e){}
     const oldPw=pass();try{const v=$("#pw").value;v?localStorage.setItem("state_pass",v):localStorage.removeItem("state_pass")}catch(e){}
-    if(LOCKED||oldPw!==pass()){const was=LOCKED;closeSheet();LOCKED=false;return refresh().then(()=>{if(LOCKED){toast("كلمة السر ما فتحت الصفقات");return}if(!was)STATE.settings=ns;saveState("تشفير")})}
+    if(LOCKED||oldPw!==pass()){const was=LOCKED;closeSheet();LOCKED=false;return refresh().then(()=>{
+      if(LOCKED){let n=0;try{n=+(localStorage.getItem("bad_tries")||0)+1;localStorage.setItem("bad_tries",n)}catch(e){}
+        if(n>=3){try{localStorage.setItem("bad_tries",0)}catch(e){}toast("3 محاولات غلط — أرسلت كلمة السر لتيليجرامك");recoverPass(true)}
+        else toast(`كلمة السر غلط (${n}/3)`);return}
+      try{localStorage.setItem("bad_tries",0)}catch(e){}
+      if(!was)STATE.settings=ns;saveState("تشفير")})}
     STATE.settings=ns;closeSheet();refresh().then(()=>{STATE.settings=ns;saveState("تعديل الإعدادات")})};
 }
 
