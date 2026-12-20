@@ -1,0 +1,529 @@
+"""ماسح الأسهم: يسحب من Finviz Elite، يحلل، يرسل تنبيهات تيليجرام، وينشر data.json للوحة.
+
+الأوضاع (MODE):
+  loop   — يشتغل كل دقيقة خلال ساعات السوق الأمريكي (الافتراضي للجدولة)
+  test   — دورة واحدة الحين حتى لو السوق مقفل، ويرسل ملخص على تيليجرام
+  chatid — يرسل لك رقم المحادثة (Chat ID) على تيليجرام
+"""
+import csv
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
+
+import indicators
+import strategies
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+CFG = json.load(open(os.path.join(ROOT, "config.json"), encoding="utf-8"))
+NY = ZoneInfo("America/New_York")
+
+FINVIZ_TOKEN = os.environ.get("FINVIZ_TOKEN", "")
+TG_TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
+TG_CHAT = os.environ.get("TELEGRAM_CHAT_ID", "")
+GH_TOKEN = os.environ.get("GITHUB_TOKEN", "")
+REPO = os.environ.get("GITHUB_REPOSITORY", "")
+MODE = os.environ.get("MODE", "loop")
+DEADLINE_MIN = int(os.environ.get("DEADLINE_MINUTES", "345"))
+OFFLINE_DIR = os.environ.get("OFFLINE_DIR")  # للاختبار المحلي فقط
+
+SECRETS = [s for s in (FINVIZ_TOKEN, TG_TOKEN) if s]
+
+
+def log(msg):
+    for s in SECRETS:
+        msg = msg.replace(s, "***")
+    print(f"[{datetime.now(timezone.utc):%H:%M:%S}] {msg}", flush=True)
+
+
+# ---------------- جلب البيانات ----------------
+_last_req = [0.0]
+
+
+def http_get(url, headers=None, data=None):
+    wait = 0.6 - (time.time() - _last_req[0])  # احترام حد Finviz: 10 طلبات / 5 ثوانٍ
+    if wait > 0 and "finviz" in url:
+        time.sleep(wait)
+    _last_req[0] = time.time()
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": "stock-alerts/1.0", **(headers or {})})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return r.read().decode("utf-8-sig", errors="replace")
+        except urllib.error.HTTPError as e:
+            if e.code == 429 and attempt < 2:
+                time.sleep(5)
+                continue
+            raise RuntimeError(f"HTTP {e.code}") from None
+        except Exception as e:
+            if attempt < 2:
+                time.sleep(2)
+                continue
+            raise RuntimeError(type(e).__name__) from None
+
+
+def finviz_csv(path, params):
+    if OFFLINE_DIR:
+        name = f"{path.split('.')[0]}_{params.get('t', 'all').replace(',', '_')}_{params.get('p', params.get('v', ''))}.csv"
+        with open(os.path.join(OFFLINE_DIR, name), encoding="utf-8") as f:
+            text = f.read()
+    else:
+        q = urllib.parse.urlencode({**params, "auth": FINVIZ_TOKEN})
+        text = http_get(f"{CFG['finviz_base']}/{path}?{q}")
+    rows = list(csv.DictReader(io.StringIO(text)))
+    if not rows:
+        raise RuntimeError(f"{path}: رد فاضي")
+    return rows
+
+
+def num(v):
+    if v is None:
+        return None
+    v = str(v).strip().replace(",", "")
+    if v in ("", "-", "N/A"):
+        return None
+    mult = 1
+    if v.endswith("%"):
+        v = v[:-1]
+    elif v[-1:] in "KMBT":
+        mult = {"K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12}[v[-1]]
+        v = v[:-1]
+    try:
+        return float(v) * mult
+    except ValueError:
+        return None
+
+
+def mcap(v):
+    # Finviz يصدّر القيمة السوقية بالملايين
+    return v * 1e6 if v is not None and v < 1e8 else v
+
+
+def pick(row, *names):
+    norm = {k.strip().lower(): v for k, v in row.items() if k}
+    for n in names:
+        if n.lower() in norm:
+            return norm[n.lower()]
+    return None
+
+
+def candles(ticker, tf):
+    rows = finviz_csv("export/stock", {"t": ticker, "p": tf})
+    out = []
+    for r in rows:
+        o, h, l, c = (num(pick(r, k)) for k in ("Open", "High", "Low", "Close"))
+        if None in (o, h, l, c):
+            continue
+        out.append({"t": pick(r, "Date", "Datetime", "Time") or "", "open": o, "high": h, "low": l,
+                    "close": c, "volume": num(pick(r, "Volume")) or 0})
+    def key(x):
+        for fmt_ in ("%m/%d/%Y %H:%M", "%m/%d/%Y %I:%M %p", "%m/%d/%Y", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+            try:
+                return datetime.strptime(x["t"].strip(), fmt_)
+            except ValueError:
+                pass
+        return None
+    keys = [key(x) for x in out]
+    if all(keys):
+        for x, k in zip(out, keys):
+            x["t"] = k.strftime("%Y-%m-%d %H:%M")
+        out.sort(key=lambda x: x["t"])
+    return out
+
+
+def fundamentals(tickers):
+    cols = ",".join(str(i) for i in range(0, 80))
+    rows = finviz_csv("export.ashx", {"v": "152", "t": ",".join(tickers), "c": cols})
+    out = {}
+    for r in rows:
+        t = (pick(r, "Ticker") or "").strip()
+        if not t:
+            continue
+        price, chg = num(pick(r, "Price")), num(pick(r, "Change"))
+        out[t] = {
+            "company": pick(r, "Company"),
+            "sector": pick(r, "Sector"),
+            "market_cap": mcap(num(pick(r, "Market Cap"))),
+            "pe": num(pick(r, "P/E")),
+            "fpe": num(pick(r, "Forward P/E", "Fwd P/E")),
+            "peg": num(pick(r, "PEG")),
+            "eps_next_y": num(pick(r, "EPS Next Y", "EPS growth next year", "EPS next Y")),
+            "target": num(pick(r, "Target Price")),
+            "recom": num(pick(r, "Analyst Recom", "Recom")),
+            "atr_d": num(pick(r, "Average True Range", "ATR (14)", "ATR")),
+            "sma50_pct": num(pick(r, "50-Day Simple Moving Average", "SMA50")),
+            "sma200_pct": num(pick(r, "200-Day Simple Moving Average", "SMA200")),
+            "earnings": pick(r, "Earnings Date", "Earnings"),
+            "prev_close": price / (1 + chg / 100) if price and chg is not None else None,
+        }
+    return out
+
+
+# ---------------- التقييم ----------------
+def clamp(x):
+    return max(0, min(100, round(x)))
+
+
+def fund_score(f, price):
+    s, why = 50, []
+    tgt = f.get("target")
+    if tgt and price:
+        up = (tgt / price - 1) * 100
+        s += max(-20, min(20, up))
+        why.append(f"هدف المحللين {'أعلى' if up >= 0 else 'أقل'} من السعر بـ {abs(up):.0f}%")
+    if f.get("recom"):
+        s += (3 - f["recom"]) * 7.5
+    if f.get("fpe") and f.get("pe") and f["fpe"] < f["pe"]:
+        s += 5
+    peg = f.get("peg")
+    if peg:
+        s += 10 if peg < 1 else 3 if peg < 2 else -7 if peg > 3 else 0
+    g = f.get("eps_next_y")
+    if g is not None:
+        s += 5 if g > 15 else -5 if g < 0 else 0
+    return clamp(s), why
+
+
+def tech_score(ind, i):
+    s, why = 50, []
+    c, vw, mid, r = ind["close"][i], ind["vwap"][i], ind["bb_mid"][i], ind["rsi"][i]
+    if vw:
+        s += 15 if c > vw else -15
+        why.append("فوق VWAP" if c > vw else "تحت VWAP")
+    if mid:
+        s += 10 if c > mid else -10
+    if r is not None:
+        s += (r - 50) / 20 * 8 if 30 <= r <= 70 else (6 if r < 30 else -6)
+    va = ind["vol_avg"][i]
+    if va and ind["vol"][i] > 1.5 * va:
+        s += 5
+        why.append("حجم أعلى من المتوسط")
+    return clamp(s), why
+
+
+# ---------------- تيليجرام ----------------
+def tg_send(text, chat=None):
+    chat = chat or TG_CHAT
+    if not (TG_TOKEN and chat):
+        log("تيليجرام غير مضبوط — تخطيت الإرسال")
+        return
+    if OFFLINE_DIR:
+        print("---- TELEGRAM ----\n" + text)
+        return
+    data = urllib.parse.urlencode({"chat_id": chat, "text": text}).encode()
+    try:
+        http_get(f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage", data=data)
+    except Exception as e:
+        log(f"فشل إرسال تيليجرام: {e}")
+
+
+def send_chat_id():
+    txt = http_get(f"https://api.telegram.org/bot{TG_TOKEN}/getUpdates")
+    chats = {u["message"]["chat"]["id"] for u in json.loads(txt).get("result", []) if "message" in u}
+    if not chats:
+        log("ما لقيت رسائل. أرسل أي رسالة للبوت وشغّل الوضع مرة ثانية.")
+        return
+    for c in chats:
+        tg_send(f"رقم المحادثة (Chat ID) حقك هو:\n{c}\nانسخه وحطه في GitHub Secrets باسم TELEGRAM_CHAT_ID", chat=c)
+    log("أرسلت رقم المحادثة على تيليجرام.")
+
+
+# ---------------- النشر للوحة ----------------
+def load_previous():
+    if OFFLINE_DIR or not (GH_TOKEN and REPO):
+        return {}
+    try:
+        txt = http_get(f"https://api.github.com/repos/{REPO}/contents/data.json?ref=data",
+                       headers={"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github.raw"})
+        return json.loads(txt)
+    except Exception:
+        return {}
+
+
+DEFAULT_SETTINGS = {
+    "capital_sar": 300000, "lots": [10, 30, 50, 100],
+    "stop_pct": 0.5, "target_pct": 0.3,
+    "time_stop_enabled": False, "time_stop_min": 5,
+    "max_adds": 3, "add_spacing_pct": 0.3,
+    "bb_len": 20, "bb_mult": 2.0, "rsi_len": 14,
+    "min_quality": 60, "close_warn_min": 15,
+}
+USD_SAR = 3.75
+
+
+def load_state():
+    """مراكزك وإعداداتك — تكتبها اللوحة في فرع state."""
+    st = None
+    if OFFLINE_DIR:
+        p = os.path.join(OFFLINE_DIR, "state.json")
+        st = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
+    elif GH_TOKEN and REPO:
+        try:
+            st = json.loads(http_get(f"https://api.github.com/repos/{REPO}/contents/state.json?ref=state",
+                                     headers={"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github.raw"}))
+        except Exception:
+            st = None
+    st = st or {}
+    st["settings"] = {**DEFAULT_SETTINGS, **(st.get("settings") or {})}
+    st.setdefault("open", {})
+    return st
+
+
+def publish(data):
+    body = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    if OFFLINE_DIR or not (GH_TOKEN and REPO):
+        with open(os.path.join(ROOT, "data.json"), "w", encoding="utf-8") as f:
+            f.write(body)
+        return
+    d = tempfile.mkdtemp()
+    with open(os.path.join(d, "data.json"), "w", encoding="utf-8") as f:
+        f.write(body)
+    url = f"https://x-access-token:{GH_TOKEN}@github.com/{REPO}.git"
+    cmds = [["git", "init", "-q", "-b", "data"],
+            ["git", "-c", "user.name=stock-bot", "-c", "user.email=bot@users.noreply.github.com",
+             "add", "data.json"],
+            ["git", "-c", "user.name=stock-bot", "-c", "user.email=bot@users.noreply.github.com",
+             "commit", "-q", "-m", "update data"],
+            ["git", "push", "-q", "-f", url, "data"]]
+    for c in cmds:
+        r = subprocess.run(c, cwd=d, capture_output=True, text=True)
+        if r.returncode:
+            log(f"فشل النشر: {c[1]}")
+            return
+
+
+# ---------------- الدورة ----------------
+def market_open(now=None):
+    now = (now or datetime.now(timezone.utc)).astimezone(NY)
+    if now.weekday() >= 5:
+        return False
+    t = now.hour * 60 + now.minute
+    return 9 * 60 + 30 <= t < 16 * 60
+
+
+def fmt(x, d=2):
+    return "-" if x is None else f"{x:,.{d}f}"
+
+
+def guard(sym, pos, price, ind, S, now, alerts, out_alerts):
+    """يراقب صفقتك المفتوحة ويرسل التنبيهات."""
+    ent = pos.get("entries") or []
+    if not ent:
+        return None
+    q = sum(e["qty"] for e in ent)
+    avg = sum(e["px"] * e["qty"] for e in ent) / q
+    last_px = ent[-1]["px"]
+    pid = f"{sym}|{ent[0]['t']}"
+    pnl = (price / avg - 1) * 100
+    stop_px, tgt_px = avg * (1 - S["stop_pct"] / 100), avg * (1 + S["target_pct"] / 100)
+    t0 = datetime.fromisoformat(ent[0]["t"].replace("Z", "+00:00"))
+    mins = (now - t0).total_seconds() / 60
+    sar = lambda usd: f"{usd * USD_SAR:,.0f} ريال"
+
+    def fire(key, text):
+        k = f"{pid}|{key}"
+        if k in alerts:
+            return
+        alerts[k] = now.isoformat(timespec="seconds")
+        out_alerts.append(key)
+        tg_send(text)
+
+    head = f"{sym} · {q:g} سهم · متوسط {fmt(avg)} · الآن {fmt(price)} ({pnl:+.2f}%)"
+    if price <= stop_px:
+        fire("stop", f"🛑 وصل الوقف — {head}\nالخسارة تقريبًا {sar((avg - price) * q)}")
+    elif pnl <= -0.8 * S["stop_pct"]:
+        fire("near_stop", f"⚠️ قرب الوقف ({fmt(stop_px)}) — {head}")
+    if price >= tgt_px:
+        fire("target", f"🎯 وصل الهدف ({fmt(tgt_px)}) — {head}\nالربح تقريبًا {sar((price - avg) * q)}")
+    hint = strategies.exit_hint(ind, len(ind["close"]) - 1)
+    if hint and pnl > 0:
+        fire(f"exit_{len(ind['close']) // 5}", f"💡 إشارة خروج: {hint} — {head}")
+    if S["time_stop_enabled"] and mins >= S["time_stop_min"] and pnl <= 0:
+        fire("time", f"⏱ مرت {mins:.0f} دقيقة والصفقة مو رابحة — {head}")
+    n_adds = len(ent) - 1
+    if n_adds < S["max_adds"] and price <= last_px * (1 - S["add_spacing_pct"] / 100):
+        add_q = q
+        new_avg = (avg * q + price * add_q) / (q + add_q)
+        cap_usd = S["capital_sar"] / USD_SAR
+        free = cap_usd - avg * q
+        cash_note = "" if add_q * price <= free else f"\n⚠️ الكاش ما يكفي — المتاح تقريبًا {free / price:,.0f} سهم"
+        loss_at_stop = (q + add_q) * new_avg * S["stop_pct"] / 100
+        fire(f"add{n_adds + 1}", f"➕ نقطة تعزيز {n_adds + 1}/{S['max_adds']} — {head}\n"
+                                 f"التعزيز: {add_q:g} سهم (المجموع {q + add_q:g})\n"
+                                 f"المتوسط الجديد ≈ {fmt(new_avg)} · خسارة لو ضرب الوقف ≈ {sar(loss_at_stop)}{cash_note}")
+    ny = now.astimezone(NY)
+    if ny.hour * 60 + ny.minute >= 16 * 60 - S["close_warn_min"] and market_open(now):
+        fire(f"close_{ny.date()}", f"🔔 باقي {S['close_warn_min']} دقيقة على الإغلاق وعندك صفقة مفتوحة — {head}")
+    return {"qty": q, "avg": round(avg, 4), "pnl_pct": round(pnl, 2), "pnl_sar": round((price - avg) * q * USD_SAR),
+            "stop": round(stop_px, 2), "target": round(tgt_px, 2), "minutes": round(mins, 1), "adds": n_adds,
+            "next_add": round(last_px * (1 - S["add_spacing_pct"] / 100), 2) if n_adds < S["max_adds"] else None}
+
+
+BASE_Q = {"pullback": 60, "lower_band": 55, "breakout": 55}
+
+
+def cycle(prev, fund, test=False):
+    now = datetime.now(timezone.utc)
+    st = load_state()
+    S = st["settings"]
+    alerts = prev.get("_alerts", {})
+    out = {"updated": now.isoformat(timespec="seconds"), "market_open": market_open(now),
+           "settings": S, "tickers": {}, "_alerts": alerts}
+    bt_cache = prev.get("_bt", {})
+    summary = []
+    syms = list(dict.fromkeys(CFG["tickers"] + list(st["open"].keys())))
+    for t in syms:
+        old = prev.get("tickers", {}).get(t, {})
+        try:
+            c1 = candles(t, "i1")
+        except Exception as e:
+            log(f"{t}: تعذر جلب الأسعار ({e})")
+            if old:
+                out["tickers"][t] = {**old, "stale": True}
+            continue
+        if len(c1) < 60:
+            log(f"{t}: بيانات قليلة ({len(c1)} شمعة)")
+            continue
+        ind = indicators.compute_scalp(c1, int(S["bb_len"]), float(S["bb_mult"]), int(S["rsi_len"]))
+        i = len(c1) - 2  # آخر شمعة مكتملة
+        price = c1[-1]["close"]
+        f = fund.get(t, {})
+        ts, tw = tech_score(ind, len(c1) - 1)
+        fs, fw = fund_score(f, price)
+        score = clamp(ts * CFG["weights"]["technical"] + fs * CFG["weights"]["fundamental"])
+
+        # نسب النجاح التاريخية — تنحسب كل 15 دقيقة
+        bt = bt_cache.get(t)
+        if not bt or (time.time() - bt.get("_at", 0)) > 900 or bt.get("_cfg") != [S["target_pct"], S["stop_pct"], S["bb_len"], S["bb_mult"]]:
+            bt = {k: strategies.backtest(ind, k, S["target_pct"], S["stop_pct"]) for k in strategies.BUY_SETUPS}
+            bt["_at"] = time.time()
+            bt["_cfg"] = [S["target_pct"], S["stop_pct"], S["bb_len"], S["bb_mult"]]
+            bt_cache[t] = bt
+
+        found = strategies.scan(ind, i)
+        setup, status = None, "wait"
+        if found:
+            key, reason = found
+            if key == "avoid":
+                status = "avoid"
+                setup = {"key": key, "name": strategies.NAMES[key], "reason": reason}
+            else:
+                q = BASE_Q[key]
+                va = ind["vol_avg"][i]
+                q += 10 if ind["close"][i] > ind["vwap"][i] else -10
+                q += 10 if va and ind["vol"][i] > 1.2 * va else 0
+                ny = now.astimezone(NY)
+                q += 10 if 9 * 60 + 30 <= ny.hour * 60 + ny.minute <= 12 * 60 else 0
+                rate = bt[key]["rate"]
+                if rate is not None and bt[key]["n"] >= 5:
+                    q += 10 if rate >= 60 else -10 if rate < 45 else 0
+                q = clamp(q)
+                status = "buy" if q >= S["min_quality"] else "wait"
+                setup = {"key": key, "name": strategies.NAMES[key], "reason": reason, "quality": q,
+                         "rate": rate, "n": bt[key]["n"]}
+                k = f"{t}|setup|{c1[i]['t']}"
+                if status == "buy" and k not in alerts and t not in st["open"]:
+                    alerts[k] = now.isoformat(timespec="seconds")
+                    cap = S["capital_sar"] / USD_SAR
+                    lots = " · ".join(f"{p}%={int(cap * p / 100 / price)}" for p in S["lots"])
+                    rate_txt = f"\nنجح تاريخيًا {rate}% من {bt[key]['n']} مرة" if rate is not None else ""
+                    tg_send(f"🟢 فرصة — {t} عند {fmt(price)}\n{strategies.NAMES[key]}\n{reason}\n"
+                            f"الجودة {q}{rate_txt}\nالوقف {fmt(price * (1 - S['stop_pct'] / 100))} · "
+                            f"الهدف {fmt(price * (1 + S['target_pct'] / 100))}\nالكميات: {lots}")
+                    log(f"{t}: فرصة {key} ({q})")
+
+        g = guard(t, st["open"][t], price, ind, S, now, alerts, []) if t in st["open"] else None
+
+        pc = f.get("prev_close")
+        atr_d = f.get("atr_d")
+        day = [x for x in c1 if x["t"][:10] == c1[-1]["t"][:10]]
+        rng = None
+        if atr_d and pc:
+            lo, hi = pc - atr_d, pc + atr_d
+            if day:
+                lo, hi = min(lo, min(x["low"] for x in day)), max(hi, max(x["high"] for x in day))
+            rng = {"low": round(lo, 2), "high": round(hi, 2)}
+        va = ind["vol_avg"][-2]
+        out["tickers"][t] = {
+            "price": round(price, 2),
+            "change_pct": round((price / pc - 1) * 100, 2) if pc else None,
+            "company": f.get("company"), "status": status, "setup": setup, "guard": g,
+            "score": score, "tech": ts, "fund": fs, "reasons": (tw + fw)[:5],
+            "ind": {"vwap": round(ind["vwap"][-1], 2), "bb_up": round(ind["bb_up"][-1], 2),
+                    "bb_mid": round(ind["bb_mid"][-1], 2), "bb_lo": round(ind["bb_lo"][-1], 2),
+                    "rsi": round(ind["rsi"][-1], 1) if ind["rsi"][-1] else None,
+                    "vol_ratio": round(ind["vol"][-2] / va, 2) if va else None},
+            "backtest": {k: v for k, v in bt.items() if not k.startswith("_")},
+            "fundamental": {k: (round(f[k], 2) if isinstance(f.get(k), float) else f.get(k))
+                            for k in ("pe", "fpe", "peg", "target", "recom", "eps_next_y", "market_cap", "earnings")},
+            "upside_pct": round((f["target"] / price - 1) * 100, 1) if f.get("target") else None,
+            "range": rng,
+            "spark": [round(x, 2) for x in ind["close"][-60:]],
+            "spark_vwap": [round(x, 2) for x in ind["vwap"][-60:]],
+        }
+        summary.append(f"{t}: {fmt(price)} — {setup['name'] if setup else 'لا إعداد'}")
+
+    # تنظيف التنبيهات القديمة (أكثر من يومين)
+    cutoff = now - timedelta(days=2)
+    out["_alerts"] = {k: v for k, v in alerts.items() if datetime.fromisoformat(v) > cutoff}
+    out["_bt"] = bt_cache
+    publish(out)
+    if test:
+        tg_send("✅ اختبار رادار الأسهم نجح\n\n" + "\n".join(summary or ["ما وصلت بيانات — راجع سجل التشغيل"]))
+    return out
+
+
+def main():
+    if MODE == "chatid":
+        send_chat_id()
+        return
+    if not FINVIZ_TOKEN and not OFFLINE_DIR:
+        log("مفتاح FINVIZ_TOKEN مو موجود في Secrets")
+        sys.exit(1)
+
+    state = load_previous()
+    fund, fund_at = {}, 0.0
+
+    def refresh_fund():
+        nonlocal fund, fund_at
+        try:
+            fund = fundamentals(CFG["tickers"])
+            fund_at = time.time()
+        except Exception as e:
+            log(f"تعذر جلب البيانات المالية ({e})")
+
+    if MODE == "test":
+        refresh_fund()
+        cycle(state, fund, test=True)
+        log("انتهى الاختبار")
+        return
+
+    deadline = time.time() + DEADLINE_MIN * 60
+    while time.time() < deadline:
+        now = datetime.now(timezone.utc)
+        if not market_open(now):
+            ny = now.astimezone(NY)
+            if ny.weekday() < 5 and ny.hour * 60 + ny.minute < 9 * 60 + 30:
+                time.sleep(30)
+                continue
+            log("السوق مقفل — إنهاء")
+            break
+        start = time.time()
+        if time.time() - fund_at > CFG["fundamentals_refresh_minutes"] * 60:
+            refresh_fund()
+        try:
+            state = cycle(state, fund)
+        except Exception as e:
+            log(f"خطأ في الدورة: {e}")
+        time.sleep(max(5, CFG["loop_seconds"] - (time.time() - start)))
+
+
+if __name__ == "__main__":
+    main()
