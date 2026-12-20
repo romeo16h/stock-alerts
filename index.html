@@ -312,7 +312,7 @@ function exitSheet(t){
     moveCash(x*p.q*USD_SAR);delete STATE.open[t];closeSheet();saveState(`خروج ${t}`)};
 }
 function settingsSheet(){
-  const s=S();
+  const s=S(),owner=USER&&USERS[0]&&USER.id===USERS[0].id;
   const F=(k,l,step)=>`<label class="f">${l}<input data-k="${k}" inputmode="decimal" value="${s[k]}"></label>`;
   openSheet(`<div class="row"><span class="sym">الإعدادات · ${esc(USER?USER.name:"")}</span><button class="mut" id="x">إغلاق</button></div>
     <label class="f">الكاش المتاح (ريال)<input data-k="cash_sar" inputmode="decimal" value="${Math.round(cashSar())}"></label>
@@ -323,15 +323,15 @@ function settingsSheet(){
     ${F("time_stop_min","مدة الوقف بالوقت (دقيقة)")}
     ${F("max_adds","حد دفعات التعزيز")}${F("add_spacing_pct","مسافة التعزيز %")}
     ${F("bb_len","بولينجر — الطول")}${F("bb_mult","بولينجر — الانحراف")}${F("rsi_len","RSI — الطول")}
-    <div class="sec">مفتاح GitHub الخاص بهذا الحساب — يتشفّر ويتخزن معه، وصاحبه يكفيه يكتب كلمة سر الصفقات</div>
+    ${owner?"":`<div class="sec">مفتاح GitHub الخاص بحساب ${esc(USER.name)} — يتشفّر ويتخزن معه، وصاحبه يكفيه يكتب كلمة سر الصفقات</div>
     <input class="wide" data-k="gh_token" data-str="1" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(s.gh_token||"")}">
-    <label class="f">تيليجرام هذا الحساب (Chat ID)<input data-k="telegram_chat_id" data-str="1" inputmode="numeric" value="${esc(s.telegram_chat_id||"")}"></label>
+    <label class="f">تيليجرام ${esc(USER.name)} (Chat ID)<input data-k="telegram_chat_id" data-str="1" inputmode="numeric" value="${esc(s.telegram_chat_id||"")}"></label>`}
     ${F("min_quality","أقل جودة للتنبيه")}${F("close_warn_min","تنبيه قبل الإغلاق (دقيقة)")}
     <div class="sec">كلمة سر الصفقات (التشفير) — نفس اللي في GitHub Secrets باسم STATE_KEY</div>
     <input class="wide" id="pw" type="password" autocomplete="off" placeholder="كلمة سر طويلة" value="${esc(pass())}">
     <button class="mut" style="text-decoration:underline;margin-top:6px" data-recover="1">نسيت كلمة السر؟ أرسلها لتيليجرامي</button>
-    <div class="sec">مفتاح GitHub (يتخزن على جوالك فقط)</div>
-    <input class="wide" id="tk" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(tok())}">
+    ${owner?`<div class="sec">مفتاح GitHub حقك (يتخزن على جوالك فقط)</div>
+    <input class="wide" id="tk" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(localStorage.getItem("gh_token")||"")}">`:""}
     <button class="btn bg" id="ok" style="margin-top:14px">حفظ</button>`);
   $("#ts").onclick=e=>{e.preventDefault();const b=$("#ts");b.classList.toggle("on");b.setAttribute("aria-checked",b.classList.contains("on"))};
   $("#x").onclick=closeSheet;
@@ -339,7 +339,7 @@ function settingsSheet(){
     document.querySelectorAll("[data-k]").forEach(i=>{const k=i.dataset.k;ns[k]=k==="lots"?i.value.split(",").map(Number).filter(x=>x>0):i.dataset.str?i.value.trim():Number(i.value)});
     ns.time_stop_enabled=$("#ts").classList.contains("on");
     if(ns.gh_token&&!$("#pw").value){toast("حط كلمة سر الصفقات أول — المفتاح ما ينحفظ بدون تشفير");return}
-    try{const v=$("#tk").value.trim();v?localStorage.setItem("gh_token",v):localStorage.removeItem("gh_token")}catch(e){}
+    if($("#tk")){try{const v=$("#tk").value.trim();v?localStorage.setItem("gh_token",v):localStorage.removeItem("gh_token")}catch(e){}}
     const oldPw=pass();try{const v=$("#pw").value;v?localStorage.setItem("state_pass",v):localStorage.removeItem("state_pass")}catch(e){}
     if(LOCKED||oldPw!==pass()){const was=LOCKED;closeSheet();LOCKED=false;return refresh().then(()=>{
       if(LOCKED){let n=0;try{n=+(localStorage.getItem("bad_tries")||0)+1;localStorage.setItem("bad_tries",n)}catch(e){}
