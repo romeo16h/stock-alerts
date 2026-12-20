@@ -226,6 +226,41 @@ def tg_send(text, chat=None):
         log(f"فشل إرسال تيليجرام: {e}")
 
 
+def send_email(subject, body):
+    """يرسل إيميل عن طريق SMTP (Gmail افتراضيًا) — الإعدادات من Secrets."""
+    import smtplib
+    from email.mime.text import MIMEText
+    user, pw = os.environ.get("EMAIL_ADDRESS", ""), os.environ.get("EMAIL_APP_PASSWORD", "")
+    to = os.environ.get("EMAIL_TO", "") or user
+    host = os.environ.get("EMAIL_SMTP", "") or "smtp.gmail.com"
+    if not (user and pw):
+        log("الإيميل غير مضبوط — تخطيت الإرسال")
+        return False
+    msg = MIMEText(body, "plain", "utf-8")
+    msg["Subject"], msg["From"], msg["To"] = subject, user, to
+    try:
+        with smtplib.SMTP_SSL(host, 465, timeout=20) as s:
+            s.login(user, pw)
+            s.send_message(msg)
+        log("أرسلت الإيميل")
+        return True
+    except Exception as e:
+        log(f"فشل إرسال الإيميل ({type(e).__name__})")
+        return False
+
+
+def send_recovery():
+    if not STATE_KEY:
+        log("STATE_KEY مو موجود في Secrets")
+        return
+    text = ("🔑 طلب استرجاع كلمة سر الصفقات — رادار الأسهم\n\n"
+            f"كلمة السر: {STATE_KEY}\n\n"
+            "إذا ما طلبتها أنت، غيّرها من GitHub Secrets ومن إعدادات التطبيق. واحذف هالرسالة بعد ما تستخدمها.")
+    tg_send(text)
+    send_email("استرجاع كلمة سر الصفقات — رادار الأسهم", text)
+    log("أرسلت كلمة السر لتيليجرام والإيميل")
+
+
 def send_chat_id():
     txt = http_get(f"https://api.telegram.org/bot{TG_TOKEN}/getUpdates")
     chats = {u["message"]["chat"]["id"] for u in json.loads(txt).get("result", []) if "message" in u}
@@ -505,6 +540,9 @@ def cycle(prev, fund, test=False):
 def main():
     if MODE == "chatid":
         send_chat_id()
+        return
+    if MODE == "recover":
+        send_recovery()
         return
     if not FINVIZ_TOKEN and not OFFLINE_DIR:
         log("مفتاح FINVIZ_TOKEN مو موجود في Secrets")

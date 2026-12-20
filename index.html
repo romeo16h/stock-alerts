@@ -111,6 +111,15 @@ const S=()=>({...DEF,...(STATE.settings||{})});
 const tok=()=>{try{return localStorage.getItem("gh_token")||""}catch(e){return""}};
 const hdr=(raw)=>{const h={Accept:raw?"application/vnd.github.raw":"application/vnd.github+json"};if(tok())h.Authorization="Bearer "+tok();return h};
 
+async function recoverPass(){
+  if(!tok()){toast("أضف مفتاح GitHub أول");return}
+  if(!confirm("نرسل كلمة سر الصفقات لتيليجرامك وإيميلك؟"))return;
+  try{const r=await fetch(`${API}/actions/workflows/scanner.yml/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({ref:"main",inputs:{mode:"recover"}})});
+    if(r.status===204)toast("بتوصلك خلال دقيقة على تيليجرام والإيميل");
+    else if(r.status===403||r.status===404)toast("مفتاح GitHub يحتاج صلاحية Actions: Read and write");
+    else toast("ما قدرت أطلبها ("+r.status+")");
+  }catch(e){toast("تأكد من النت")}
+}
 function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("show");clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove("show"),2200)}
 function b64(s){return btoa(unescape(encodeURIComponent(s)))}
 
@@ -181,7 +190,7 @@ function render(){
   const syms=d?Object.keys(d.tickers):["NVDA","SPCX","ORCL"];
   $("#quick").innerHTML=syms.map(t=>`<button class="chip ${STATE.open[t]?"on":""}" data-q="${esc(t)}">${esc(t)}</button>`).join("");
   let w="";
-  if(LOCKED)w+=`<div class="warn">${BADPASS?"كلمة سر الصفقات غلط":"الصفقات مشفرة"} — اكتب كلمة السر من ⚙︎ عشان تشوفها.</div>`;
+  if(LOCKED)w+=`<div class="warn">${BADPASS?"كلمة سر الصفقات غلط":"الصفقات مشفرة"} — اكتب كلمة السر من ⚙︎ عشان تشوفها. <button style="text-decoration:underline;color:inherit" data-recover="1">نسيت كلمة السر؟</button></div>`;
   if(!tok())w+=`<div class="warn">أضف مفتاح GitHub من ⚙︎ عشان صفقاتك توصل للحارس وتجيك تنبيهاتها.</div>`;
   else if(!pass()&&!LOCKED)w+=`<div class="warn">صفقاتك محفوظة بدون تشفير — حط كلمة سر للصفقات من ⚙︎.</div>`;
   if(d&&d.market_open&&Date.now()-new Date(d.updated)>5*60000)w+=`<div class="warn">البيانات متأخرة أكثر من 5 دقائق — تأكد إن الماسح شغال.</div>`;
@@ -302,6 +311,7 @@ function settingsSheet(){
     ${F("min_quality","أقل جودة للتنبيه")}${F("close_warn_min","تنبيه قبل الإغلاق (دقيقة)")}
     <div class="sec">كلمة سر الصفقات (التشفير) — نفس اللي في GitHub Secrets باسم STATE_KEY</div>
     <input class="wide" id="pw" type="password" autocomplete="off" placeholder="كلمة سر طويلة" value="${esc(pass())}">
+    <button class="mut" style="text-decoration:underline;margin-top:6px" data-recover="1">نسيت كلمة السر؟ أرسلها لتيليجرامي وإيميلي</button>
     <div class="sec">مفتاح GitHub (يتخزن على جوالك فقط)</div>
     <input class="wide" id="tk" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(tok())}">
     <button class="btn bg" id="ok" style="margin-top:14px">حفظ</button>`);
@@ -318,6 +328,7 @@ function settingsSheet(){
 
 document.addEventListener("click",e=>{
   const q=e.target.closest("[data-q]"),a=e.target.closest("[data-add]"),x=e.target.closest("[data-exit]"),c=e.target.closest("[data-card]");
+  if(e.target.closest("[data-recover]")){e.preventDefault();return recoverPass()}
   if(q){e.stopPropagation();return entrySheet(q.dataset.q)}
   if(a)return addSheet(a.dataset.add);
   if(x)return exitSheet(x.dataset.exit);
