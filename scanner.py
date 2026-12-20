@@ -473,17 +473,20 @@ def team_watch(US, states, prev_seen):
         uid, st = u["id"], states[u["id"]]
         cur = {t: [[e["t"], e["px"], e["qty"]] for e in p.get("entries", [])] for t, p in st["open"].items()}
         closed = st.get("closed") or []
-        seen[uid] = {"open": cur, "n_closed": len(closed)}
+        cid = lambda c: f"{c.get('sym')}|{c.get('exit_t')}|{c.get('qty')}"
+        seen[uid] = {"open": cur, "closed_ids": [cid(c) for c in closed][-600:]}
         old = prev_seen.get(uid)
         if uid == owner or old is None:
             continue
+        old_ids = set(old.get("closed_ids") or [])
+        new_closed = [c for c in closed if cid(c) not in old_ids] if "closed_ids" in old else closed[old.get("n_closed", 0):]
         name = u["name"]
         for t, ents in cur.items():
             before = old["open"].get(t, [])
             for e in ents[len(before):] if len(ents) > len(before) else []:
                 verb = "اشترى" if not before and e is ents[0] else "عزّز"
                 tg_send(f"👤 {name} {verb} {t}\n{e[2]:g} سهم عند {fmt(e[1])} · القيمة {e[1] * e[2] * USD_SAR:,.0f} ريال")
-        for c in closed[old["n_closed"]:]:
+        for c in new_closed:
             em = "🟢" if c.get("pnl_sar", 0) >= 0 else "🔴"
             tg_send(f"{em} 👤 {name} باع {c['sym']}\n{c['qty']:g} سهم · متوسط {fmt(c['avg'])} ← بيع {fmt(c['exit_px'])}\n"
                     f"{'ربح' if c.get('pnl_sar', 0) >= 0 else 'خسارة'} {c.get('pnl_pct', 0):+.2f}% ({c.get('pnl_sar', 0):,} ريال) · "
@@ -624,6 +627,20 @@ def main():
         return
     if MODE == "recover":
         send_recovery()
+        return
+    if MODE == "notify":
+        # برا وقت السوق: يشيك على صفقات الموظفين بس ويرسل التنبيهات
+        if market_open():
+            log("السوق مفتوح — الماسح الأساسي يتكفل")
+            return
+        prev = load_previous()
+        US = users()
+        states = {u["id"]: load_state(u["file"]) for u in US}
+        before = json.dumps(prev.get("_seen", {}), sort_keys=True)
+        prev["_seen"] = team_watch(US, states, prev.get("_seen", {}))
+        if prev.get("tickers") and json.dumps(prev["_seen"], sort_keys=True) != before:
+            publish(prev)
+        log("انتهى فحص صفقات الفريق")
         return
     if not FINVIZ_TOKEN and not OFFLINE_DIR:
         log("مفتاح FINVIZ_TOKEN مو موجود في Secrets")
