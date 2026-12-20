@@ -179,7 +179,9 @@ function costSar(){return Object.values(STATE.open).reduce((a,p)=>a+(p.entries||
 function mktSar(){return Object.entries(STATE.open).reduce((a,[t,p])=>{const q=(p.entries||[]).reduce((b,e)=>b+e.qty,0),avg=(p.entries||[]).reduce((b,e)=>b+e.px*e.qty,0)/(q||1);return a+q*(priceOf(t)??avg)},0)*USD_SAR}
 function cashSar(){const s=S();return s.cash_sar!=null?s.cash_sar:Math.max(0,s.capital_sar-costSar())}
 function capitalSar(){return cashSar()+mktSar()}
-function logCash(from,to){if(from===to)return;STATE.cash_log=(STATE.cash_log||[]).concat([{t:new Date().toISOString(),from:from==null?null:Math.round(from),to:Math.round(to)}]).slice(-100)}
+function logEvent(type,d){const t=new Date().toISOString();STATE.events=(STATE.events||[]).concat([{id:t+"-"+Math.random().toString(36).slice(2,7),t,type,...d}]).slice(-300)}
+function logCash(from,to){if(from===to)return;const f=from==null?null:Math.round(from),tt=Math.round(to);
+  STATE.cash_log=(STATE.cash_log||[]).concat([{t:new Date().toISOString(),from:f,to:tt}]).slice(-100);logEvent("cash",{from:f,to:tt})}
 function moveCash(deltaSar){STATE.settings={...S(),cash_sar:Math.round((cashSar()+deltaSar)*100)/100}}
 function posCalc(t){
   const p=STATE.open[t];if(!p||!p.entries?.length)return null;
@@ -282,7 +284,7 @@ function entrySheet(t){
   $("#px").oninput=()=>{$("#qty").value=qOf(pct,+$("#px").value);upd()};$("#qty").oninput=upd;upd();
   $("#x").onclick=closeSheet;
   $("#ok").onclick=()=>{const pr=+$("#px").value,q=+$("#qty").value;if(!(pr>0&&q>0)){toast("اكتب السعر والكمية");return}
-    moveCash(-pr*q*USD_SAR);STATE.open[t]={entries:[{t:new Date().toISOString(),px:pr,qty:q}]};closeSheet();saveState(`دخول ${t}`)};
+    logEvent("buy",{sym:t,qty:q,px:pr});moveCash(-pr*q*USD_SAR);STATE.open[t]={entries:[{t:new Date().toISOString(),px:pr,qty:q}]};closeSheet();saveState(`دخول ${t}`)};
 }
 function addSheet(t){
   const p=posCalc(t),s=S(),pr=priceOf(t)||p.avg,free=cashSar()/USD_SAR;
@@ -297,7 +299,7 @@ function addSheet(t){
     $("#info").innerHTML=`المتوسط الجديد ${N(f2(na))} · الوقف ${N(f2(na*(1-s.stop_pct/100)))}<br>خسارة لو ضرب الوقف ≈ ${N(f0((p.q+q)*na*s.stop_pct/100*USD_SAR))} ر`+(x*q>free?`<br><span class="dn">الكاش ما يكفي — المتاح تقريبًا ${N(f0(free/x))} سهم</span>`:"")};
   $("#px").oninput=upd;$("#qty").oninput=upd;upd();$("#x").onclick=closeSheet;
   $("#ok").onclick=()=>{const x=+$("#px").value,q=+$("#qty").value;if(!(x>0&&q>0)){toast("اكتب السعر والكمية");return}
-    moveCash(-x*q*USD_SAR);STATE.open[t].entries.push({t:new Date().toISOString(),px:x,qty:q});closeSheet();saveState(`تعزيز ${t}`)};
+    logEvent("add",{sym:t,qty:q,px:x,total:p.q+q,avg:+((p.avg*p.q+x*q)/(p.q+q)).toFixed(4)});moveCash(-x*q*USD_SAR);STATE.open[t].entries.push({t:new Date().toISOString(),px:x,qty:q});closeSheet();saveState(`تعزيز ${t}`)};
 }
 function exitSheet(t){
   const p=posCalc(t);
@@ -311,6 +313,7 @@ function exitSheet(t){
     STATE.closed.push({sym:t,qty:p.q,avg:+p.avg.toFixed(4),exit_px:x,entry_t:STATE.open[t].entries[0].t,exit_t:new Date().toISOString(),
       adds:p.adds,minutes:+p.mins.toFixed(1),pnl_pct:+((x/p.avg-1)*100).toFixed(3),pnl_sar:Math.round((x-p.avg)*p.q*USD_SAR)});
     if(STATE.closed.length>500)STATE.closed=STATE.closed.slice(-500);
+    {const c=STATE.closed[STATE.closed.length-1];logEvent("sell",{sym:t,qty:c.qty,avg:c.avg,px:x,pnl_pct:c.pnl_pct,pnl_sar:c.pnl_sar,minutes:c.minutes})}
     moveCash(x*p.q*USD_SAR);delete STATE.open[t];closeSheet();saveState(`خروج ${t}`)};
 }
 const dayKey=iso=>{const d=new Date(iso);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
@@ -331,10 +334,10 @@ function bookSheet(){
   $("#x").onclick=closeSheet;$("#addT").onclick=addTradeSheet;
   document.querySelectorAll("[data-deltr]").forEach(b=>b.onclick=()=>{const c=STATE.closed[+b.dataset.deltr];
     if(!confirm(`حذف صفقة ${c.sym} (${f0(c.pnl_sar)} ريال)؟`))return;
-    moveCash(-(c.pnl_sar||0));STATE.closed.splice(+b.dataset.deltr,1);saveState("حذف صفقة");bookSheet()});
+    logEvent("del_trade",{sym:c.sym,qty:c.qty,day:dayKey(c.exit_t),pnl_sar:c.pnl_sar||0});moveCash(-(c.pnl_sar||0));STATE.closed.splice(+b.dataset.deltr,1);saveState("حذف صفقة");bookSheet()});
   document.querySelectorAll("[data-delday]").forEach(b=>b.onclick=()=>{const k=b.dataset.delday,rm=STATE.closed.filter(c=>dayKey(c.exit_t)===k);
     if(!confirm(`حذف كل صفقات ${dayLabel(k)} (${rm.length} صفقة)؟`))return;
-    moveCash(-rm.reduce((a,c)=>a+(c.pnl_sar||0),0));STATE.closed=STATE.closed.filter(c=>dayKey(c.exit_t)!==k);saveState("حذف يوم");bookSheet()});
+    logEvent("del_day",{day:k,items:rm.map(c=>[c.sym,c.qty,c.pnl_sar||0])});moveCash(-rm.reduce((a,c)=>a+(c.pnl_sar||0),0));STATE.closed=STATE.closed.filter(c=>dayKey(c.exit_t)!==k);saveState("حذف يوم");bookSheet()});
 }
 function addTradeSheet(){
   const now=new Date(),syms=DATA?Object.keys(DATA.tickers):["NVDA","SPCX","ORCL"];
@@ -355,7 +358,7 @@ function addTradeSheet(){
     const t=new Date(`${$("#aD").value}T${$("#aT").value||"12:00"}:00`).toISOString(),pnl=Math.round((e-b)*q*USD_SAR);
     STATE.closed.push({sym,qty:q,avg:b,exit_px:e,entry_t:t,exit_t:t,adds:0,minutes:0,pnl_pct:+((e/b-1)*100).toFixed(3),pnl_sar:pnl,manual:true});
     STATE.closed.sort((x,y)=>new Date(x.exit_t)-new Date(y.exit_t));
-    moveCash(pnl);saveState("إضافة صفقة");bookSheet()};
+    logEvent("manual",{sym,qty:q,avg:b,px:e,pnl_pct:+((e/b-1)*100).toFixed(3),pnl_sar:pnl,day:$("#aD").value});moveCash(pnl);saveState("إضافة صفقة");bookSheet()};
 }
 function settingsSheet(){
   const s=S(),owner=USER&&USERS[0]&&USER.id===USERS[0].id;

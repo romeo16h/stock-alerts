@@ -465,56 +465,59 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts, uid="rami", uname=""
             "next_add": round(last_px * (1 - S["add_spacing_pct"] / 100), 2) if n_adds < S["max_adds"] else None}
 
 
+EVENTS_SINCE = "2026-12-20T13:00:00"
+
+
+def event_text(name, e):
+    """نص التنبيه لكل عملية مسجلة في التطبيق."""
+    T, f = e.get("type"), lambda x: fmt(x) if isinstance(x, (int, float)) else "-"
+    sar = lambda x: f"{(x or 0):,.0f}"
+    if T == "buy":
+        return f"👤 {name} اشترى {e['sym']}\n{e['qty']:g} سهم عند {f(e['px'])}$ · القيمة {sar(e['px'] * e['qty'] * USD_SAR)} ريال"
+    if T == "add":
+        return (f"👤 {name} عزّز {e['sym']}\n{e['qty']:g} سهم عند {f(e['px'])}$\n"
+                f"المجموع {e.get('total', 0):g} سهم · المتوسط الجديد {f(e.get('avg'))}$")
+    if T in ("sell", "manual"):
+        pnl = e.get("pnl_sar") or 0
+        tag = " (أضيفت يدويًا)" if T == "manual" else ""
+        dur = f" · المدة {e.get('minutes', 0):.0f} دقيقة" if T == "sell" else f" · {e.get('day', '')}"
+        return (f"{'🟢' if pnl >= 0 else '🔴'} 👤 {name} باع {e['sym']}{tag}\n{e['qty']:g} سهم · متوسط {f(e.get('avg'))}$ ← بيع {f(e.get('px'))}$\n"
+                f"{'ربح' if pnl >= 0 else 'خسارة'} {e.get('pnl_pct', 0):+.2f}% ({pnl:+,} ريال){dur}")
+    if T == "del_trade":
+        pnl = e.get("pnl_sar") or 0
+        return (f"🗑 👤 {name} حذف صفقة من السجل\n{e['sym']} · {e['qty']:g} سهم · {e.get('day', '')}\n"
+                f"{'ربحها' if pnl >= 0 else 'خسارتها'} {abs(pnl):,} ريال")
+    if T == "del_day":
+        items = e.get("items") or []
+        lines = "\n".join(f"• {x[0]} · {x[1]:g} سهم · {x[2]:+,} ريال" for x in items[:10])
+        return f"🗑 👤 {name} حذف {len(items)} صفقات من يوم {e.get('day', '')}\n{lines}\nالصافي المحذوف {sum(x[2] for x in items):+,} ريال"
+    if T == "cash":
+        fr = "—" if e.get("from") is None else f"{e['from']:,}"
+        return f"💰 👤 {name} عدّل الكاش\nمن {fr} ← إلى {e.get('to', 0):,} ريال"
+    return None
+
+
 def team_watch(US, states, prev_seen):
-    """يبلّغ المالك لما موظف يشتري أو يعزز أو يبيع."""
+    """يبلّغ المالك بكل عملية يسويها الموظف — بالتسلسل، حتى لو أضاف وحذف بسرعة."""
     seen = {}
     owner = US[0]["id"]
     for u in US:
         uid, st = u["id"], states[u["id"]]
-        cur = {t: [[e["t"], e["px"], e["qty"]] for e in p.get("entries", [])] for t, p in st["open"].items()}
-        closed = st.get("closed") or []
-        cid = lambda c: f"{c.get('sym')}|{c.get('exit_t')}|{c.get('qty')}"
-        cash_log = st.get("cash_log") or []
-        seen[uid] = {"cash_last": cash_log[-1]["t"] if cash_log else "", "open": cur, "closed_ids": [cid(c) for c in closed][-600:],
-                     "closed_info": [[cid(c), c.get("sym"), c.get("qty"), c.get("pnl_sar", 0), (c.get("exit_t") or "")[:10]]
-                                     for c in closed][-600:]}
-        old = prev_seen.get(uid)
-        if uid == owner or old is None:
+        events = st.get("events") or []
+        old = prev_seen.get(uid) or {}
+        sent = set(old.get("ev_ids") or [])
+        ids = [e.get("id") for e in events if e.get("id")]
+        seen[uid] = {"ev_ids": (list(old.get("ev_ids") or []) + [i for i in ids if i not in sent])[-600:]}
+        if uid == owner:
             continue
-        old_ids = set(old.get("closed_ids") or [])
-        new_closed = [c for c in closed if cid(c) not in old_ids] if "closed_ids" in old else closed[old.get("n_closed", 0):]
-        name = u["name"]
-        for t, ents in cur.items():
-            before = old["open"].get(t, [])
-            for e in ents[len(before):] if len(ents) > len(before) else []:
-                verb = "اشترى" if not before and e is ents[0] else "عزّز"
-                tg_send(f"👤 {name} {verb} {t}\n{e[2]:g} سهم عند {fmt(e[1])} · القيمة {e[1] * e[2] * USD_SAR:,.0f} ريال")
-        # تعديلات الكاش اليدوية
-        if "cash_last" in old:
-            for x in cash_log:
-                if x.get("t", "") > old["cash_last"]:
-                    fr = "—" if x.get("from") is None else f"{x['from']:,}"
-                    tg_send(f"💰 👤 {name} عدّل الكاش\nمن {fr} ← إلى {x.get('to', 0):,} ريال")
-        # صفقات انحذفت من السجل
-        now_ids = {cid(c) for c in closed}
-        gone = [x for x in (old.get("closed_info") or []) if x[0] not in now_ids]
-        by_day = {}
-        for x in gone:
-            by_day.setdefault(x[4], []).append(x)
-        for day, xs in by_day.items():
-            tot = sum(x[3] or 0 for x in xs)
-            if len(xs) == 1:
-                x = xs[0]
-                tg_send(f"🗑 👤 {name} حذف صفقة من السجل\n{x[1]} · {x[2]:g} سهم · {day}\n"
-                        f"{'ربحها' if (x[3] or 0) >= 0 else 'خسارتها'} {abs(x[3] or 0):,} ريال")
-            else:
-                lines = "\n".join(f"• {x[1]} · {x[2]:g} سهم · {x[3] or 0:+,} ريال" for x in xs[:10])
-                tg_send(f"🗑 👤 {name} حذف {len(xs)} صفقات من يوم {day}\n{lines}\nالصافي المحذوف {tot:+,} ريال")
-        for c in new_closed:
-            em = "🟢" if c.get("pnl_sar", 0) >= 0 else "🔴"
-            tg_send(f"{em} 👤 {name} باع {c['sym']}{' (أضيفت يدويًا)' if c.get('manual') else ''}\n{c['qty']:g} سهم · متوسط {fmt(c['avg'])} ← بيع {fmt(c['exit_px'])}\n"
-                    f"{'ربح' if c.get('pnl_sar', 0) >= 0 else 'خسارة'} {c.get('pnl_pct', 0):+.2f}% ({c.get('pnl_sar', 0):,} ريال) · "
-                    f"المدة {c.get('minutes', 0):.0f} دقيقة")
+        first = "ev_ids" not in old  # أول مرة: يرسل بس العمليات الجديدة من بعد تفعيل السجل
+        for e in events:
+            if first and (e.get("t") or "") < EVENTS_SINCE:
+                continue
+            if e.get("id") and e["id"] not in sent:
+                txt = event_text(u["name"], e)
+                if txt:
+                    tg_send(txt)
     return seen
 
 
