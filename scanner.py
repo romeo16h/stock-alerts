@@ -18,6 +18,7 @@ import urllib.request
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 
+import crypto_box
 import indicators
 import strategies
 
@@ -32,9 +33,10 @@ GH_TOKEN = os.environ.get("GITHUB_TOKEN", "")
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
 MODE = os.environ.get("MODE", "loop")
 DEADLINE_MIN = int(os.environ.get("DEADLINE_MINUTES", "345"))
+STATE_KEY = os.environ.get("STATE_KEY", "")
 OFFLINE_DIR = os.environ.get("OFFLINE_DIR")  # للاختبار المحلي فقط
 
-SECRETS = [s for s in (FINVIZ_TOKEN, TG_TOKEN) if s]
+SECRETS = [s for s in (FINVIZ_TOKEN, TG_TOKEN, STATE_KEY) if s]
 
 
 def log(msg):
@@ -71,7 +73,7 @@ def http_get(url, headers=None, data=None):
 
 def finviz_csv(path, params):
     if OFFLINE_DIR:
-        name = f"{path.split('.')[0]}_{params.get('t', 'all').replace(',', '_')}_{params.get('p', params.get('v', ''))}.csv"
+        name = f"{path.replace('/', '_').split('.')[0]}_{params.get('t', 'all').replace(',', '_')}_{params.get('p', params.get('v', ''))}.csv"
         with open(os.path.join(OFFLINE_DIR, name), encoding="utf-8") as f:
             text = f.read()
     else:
@@ -242,7 +244,7 @@ def load_previous():
     try:
         txt = http_get(f"https://api.github.com/repos/{REPO}/contents/data.json?ref=data",
                        headers={"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github.raw"})
-        return json.loads(txt)
+        return open_box(json.loads(txt), "ملف البيانات") or {}
     except Exception:
         return {}
 
@@ -270,13 +272,30 @@ def load_state():
                                      headers={"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github.raw"}))
         except Exception:
             st = None
+    st = open_box(st, "ملف الصفقات") if st else None
     st = st or {}
     st["settings"] = {**DEFAULT_SETTINGS, **(st.get("settings") or {})}
     st.setdefault("open", {})
     return st
 
 
+def open_box(obj, what):
+    """يفك تشفير الملف إذا كان مشفر."""
+    if not crypto_box.is_enc(obj):
+        return obj
+    if not STATE_KEY:
+        log(f"{what} مشفر و STATE_KEY مو موجود في Secrets")
+        return None
+    try:
+        return crypto_box.decrypt(obj, STATE_KEY)
+    except Exception:
+        log(f"تعذر فك تشفير {what} — كلمة السر في Secrets تختلف عن اللي في التطبيق")
+        return None
+
+
 def publish(data):
+    if STATE_KEY:
+        data = crypto_box.encrypt(data, STATE_KEY)
     body = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     if OFFLINE_DIR or not (GH_TOKEN and REPO):
         with open(os.path.join(ROOT, "data.json"), "w", encoding="utf-8") as f:

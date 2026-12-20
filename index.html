@@ -86,7 +86,21 @@ const REPO = location.pathname.split("/").filter(Boolean)[0] || "stock-alerts";
 const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
 const USD_SAR = 3.75;
 const DEF = {capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,close_warn_min:15};
-let DATA=null, STATE={settings:{...DEF},open:{},closed:[]}, SHA=null, OPENED=new Set();
+let DATA=null, STATE={settings:{...DEF},open:{},closed:[]}, SHA=null, OPENED=new Set(), LOCKED=false, BADPASS=false;
+const pass=()=>{try{return localStorage.getItem("state_pass")||""}catch(e){return""}};
+// ---------- التشفير (AES-256-GCM + PBKDF2) ----------
+const KEYS={};
+const ub=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const bu=b=>{let s="";new Uint8Array(b).forEach(x=>s+=String.fromCharCode(x));return btoa(s)};
+async function dkey(pw,salt){const id=pw+"|"+bu(salt);if(KEYS[id])return KEYS[id];
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
+  return KEYS[id]=await crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:200000,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])}
+const isEnc=o=>o&&o.enc===1&&o.ct;
+async function encObj(o,pw){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},await dkey(pw,salt),new TextEncoder().encode(JSON.stringify(o)));
+  return {enc:1,salt:bu(salt),iv:bu(iv),ct:bu(ct)}}
+async function decObj(o,pw){const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:ub(o.iv)},await dkey(pw,ub(o.salt)),ub(o.ct));return JSON.parse(new TextDecoder().decode(pt))}
+async function openBox(o){if(!isEnc(o))return o;if(!pass())return null;try{BADPASS=false;return await decObj(o,pass())}catch(e){BADPASS=true;return null}}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const f2=(x,d=2)=>x==null||isNaN(x)?"-":Number(x).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -101,13 +115,13 @@ function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("show")
 function b64(s){return btoa(unescape(encodeURIComponent(s)))}
 
 async function loadData(){
-  try{const r=await fetch(`${API}/contents/data.json?ref=data`,{headers:hdr(true),cache:"no-cache"});if(!r.ok)throw 0;DATA=await r.json();try{localStorage.setItem("last",JSON.stringify(DATA))}catch(e){}}
+  try{const r=await fetch(`${API}/contents/data.json?ref=data`,{headers:hdr(true),cache:"no-cache"});if(!r.ok)throw 0;const raw=await r.json();const d=await openBox(raw);if(!d)return;DATA=d;try{localStorage.setItem("last",JSON.stringify(DATA))}catch(e){}}
   catch(e){try{DATA=DATA||JSON.parse(localStorage.getItem("last"))}catch(_){}}
 }
 async function loadState(){
   try{const r=await fetch(`${API}/contents/state.json?ref=state`,{headers:hdr(false),cache:"no-cache"});
     if(r.status===404){SHA=null;return}
-    if(!r.ok)throw 0;const j=await r.json();SHA=j.sha;STATE=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,"")))));
+    if(!r.ok)throw 0;const j=await r.json();SHA=j.sha;const raw=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,"")))));const st=await openBox(raw);if(!st){LOCKED=true;return}LOCKED=false;STATE=st;
     STATE.open=STATE.open||{};STATE.closed=STATE.closed||[];STATE.settings={...DEF,...(STATE.settings||{})};
     try{localStorage.setItem("state",JSON.stringify(STATE))}catch(e){}
   }catch(e){try{const s=JSON.parse(localStorage.getItem("state"));if(s)STATE=s}catch(_){}}
@@ -122,10 +136,12 @@ async function saveState(msg){
   try{localStorage.setItem("state",JSON.stringify(STATE))}catch(e){}
   render();
   if(!tok()){toast("انحفظ على جوالك فقط — أضف مفتاح GitHub من الإعدادات عشان يوصل للحارس");return}
+  if(LOCKED){toast("الصفقات مقفلة — اكتب كلمة السر الصحيحة من ⚙︎ أول");return}
   for(let a=0;a<2;a++){
     try{
       if(!SHA)await ensureBranch();
-      const body={message:msg,content:b64(JSON.stringify(STATE,null,1)),branch:"state"};if(SHA)body.sha=SHA;
+      const payload=pass()?await encObj(STATE,pass()):STATE;
+      const body={message:pass()?"تحديث":msg,content:b64(JSON.stringify(payload)),branch:"state"};if(SHA)body.sha=SHA;
       const r=await fetch(`${API}/contents/state.json`,{method:"PUT",headers:hdr(false),body:JSON.stringify(body)});
       if(r.status===409||r.status===422){const g=await fetch(`${API}/contents/state.json?ref=state`,{headers:hdr(false),cache:"no-cache"});if(g.ok)SHA=(await g.json()).sha;continue}
       if(!r.ok)throw new Error(r.status);
@@ -165,7 +181,9 @@ function render(){
   const syms=d?Object.keys(d.tickers):["NVDA","SPCX","ORCL"];
   $("#quick").innerHTML=syms.map(t=>`<button class="chip ${STATE.open[t]?"on":""}" data-q="${esc(t)}">${esc(t)}</button>`).join("");
   let w="";
+  if(LOCKED)w+=`<div class="warn">${BADPASS?"كلمة سر الصفقات غلط":"الصفقات مشفرة"} — اكتب كلمة السر من ⚙︎ عشان تشوفها.</div>`;
   if(!tok())w+=`<div class="warn">أضف مفتاح GitHub من ⚙︎ عشان صفقاتك توصل للحارس وتجيك تنبيهاتها.</div>`;
+  else if(!pass()&&!LOCKED)w+=`<div class="warn">صفقاتك محفوظة بدون تشفير — حط كلمة سر للصفقات من ⚙︎.</div>`;
   if(d&&d.market_open&&Date.now()-new Date(d.updated)>5*60000)w+=`<div class="warn">البيانات متأخرة أكثر من 5 دقائق — تأكد إن الماسح شغال.</div>`;
   $("#warns").innerHTML=w;
 
@@ -282,6 +300,8 @@ function settingsSheet(){
     ${F("max_adds","حد دفعات التعزيز")}${F("add_spacing_pct","مسافة التعزيز %")}
     ${F("bb_len","بولينجر — الطول")}${F("bb_mult","بولينجر — الانحراف")}${F("rsi_len","RSI — الطول")}
     ${F("min_quality","أقل جودة للتنبيه")}${F("close_warn_min","تنبيه قبل الإغلاق (دقيقة)")}
+    <div class="sec">كلمة سر الصفقات (التشفير) — نفس اللي في GitHub Secrets باسم STATE_KEY</div>
+    <input class="wide" id="pw" type="password" autocomplete="off" placeholder="كلمة سر طويلة" value="${esc(pass())}">
     <div class="sec">مفتاح GitHub (يتخزن على جوالك فقط)</div>
     <input class="wide" id="tk" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(tok())}">
     <button class="btn bg" id="ok" style="margin-top:14px">حفظ</button>`);
@@ -291,6 +311,8 @@ function settingsSheet(){
     document.querySelectorAll("[data-k]").forEach(i=>{const k=i.dataset.k;ns[k]=k==="lots"?i.value.split(",").map(Number).filter(x=>x>0):Number(i.value)});
     ns.time_stop_enabled=$("#ts").classList.contains("on");
     try{const v=$("#tk").value.trim();v?localStorage.setItem("gh_token",v):localStorage.removeItem("gh_token")}catch(e){}
+    const oldPw=pass();try{const v=$("#pw").value;v?localStorage.setItem("state_pass",v):localStorage.removeItem("state_pass")}catch(e){}
+    if(LOCKED||oldPw!==pass()){const was=LOCKED;closeSheet();LOCKED=false;return refresh().then(()=>{if(LOCKED){toast("كلمة السر ما فتحت الصفقات");return}if(!was)STATE.settings=ns;saveState("تشفير")})}
     STATE.settings=ns;closeSheet();refresh().then(()=>{STATE.settings=ns;saveState("تعديل الإعدادات")})};
 }
 
