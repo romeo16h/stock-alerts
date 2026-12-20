@@ -474,7 +474,9 @@ def team_watch(US, states, prev_seen):
         cur = {t: [[e["t"], e["px"], e["qty"]] for e in p.get("entries", [])] for t, p in st["open"].items()}
         closed = st.get("closed") or []
         cid = lambda c: f"{c.get('sym')}|{c.get('exit_t')}|{c.get('qty')}"
-        seen[uid] = {"open": cur, "closed_ids": [cid(c) for c in closed][-600:]}
+        seen[uid] = {"open": cur, "closed_ids": [cid(c) for c in closed][-600:],
+                     "closed_info": [[cid(c), c.get("sym"), c.get("qty"), c.get("pnl_sar", 0), (c.get("exit_t") or "")[:10]]
+                                     for c in closed][-600:]}
         old = prev_seen.get(uid)
         if uid == owner or old is None:
             continue
@@ -486,6 +488,21 @@ def team_watch(US, states, prev_seen):
             for e in ents[len(before):] if len(ents) > len(before) else []:
                 verb = "اشترى" if not before and e is ents[0] else "عزّز"
                 tg_send(f"👤 {name} {verb} {t}\n{e[2]:g} سهم عند {fmt(e[1])} · القيمة {e[1] * e[2] * USD_SAR:,.0f} ريال")
+        # صفقات انحذفت من السجل
+        now_ids = {cid(c) for c in closed}
+        gone = [x for x in (old.get("closed_info") or []) if x[0] not in now_ids]
+        by_day = {}
+        for x in gone:
+            by_day.setdefault(x[4], []).append(x)
+        for day, xs in by_day.items():
+            tot = sum(x[3] or 0 for x in xs)
+            if len(xs) == 1:
+                x = xs[0]
+                tg_send(f"🗑 👤 {name} حذف صفقة من السجل\n{x[1]} · {x[2]:g} سهم · {day}\n"
+                        f"{'ربحها' if (x[3] or 0) >= 0 else 'خسارتها'} {abs(x[3] or 0):,} ريال")
+            else:
+                lines = "\n".join(f"• {x[1]} · {x[2]:g} سهم · {x[3] or 0:+,} ريال" for x in xs[:10])
+                tg_send(f"🗑 👤 {name} حذف {len(xs)} صفقات من يوم {day}\n{lines}\nالصافي المحذوف {tot:+,} ريال")
         for c in new_closed:
             em = "🟢" if c.get("pnl_sar", 0) >= 0 else "🔴"
             tg_send(f"{em} 👤 {name} باع {c['sym']}{' (أضيفت يدويًا)' if c.get('manual') else ''}\n{c['qty']:g} سهم · متوسط {fmt(c['avg'])} ← بيع {fmt(c['exit_px'])}\n"
