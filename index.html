@@ -124,7 +124,7 @@ const hdr=(raw)=>{const h={Accept:raw?"application/vnd.github.raw":"application/
 async function recoverPass(auto){
   if(!tok()){location.href=`https://github.com/${OWNER}/${REPO}/actions/workflows/scanner.yml`;return}
   if(!auto&&!confirm("نرسل كلمة سر الصفقات لتيليجرامك؟"))return;
-  try{const r=await fetch(`${API}/actions/workflows/scanner.yml/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({ref:"main",inputs:{mode:"recover"}})});
+  try{const r=await fetch(`${API}/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({event_type:"recover"})});
     if(r.status===204)toast("بتوصلك خلال دقيقة على تيليجرام");
     else if(r.status===403||r.status===404){toast("افتح Run workflow واختر recover");location.href=`https://github.com/${OWNER}/${REPO}/actions/workflows/scanner.yml`}
     else toast("ما قدرت أطلبها ("+r.status+")");
@@ -169,7 +169,7 @@ async function saveState(msg,quiet){
       if(r.status===409||r.status===422){const g=await fetch(`${API}/contents/${USER.file}?ref=state`,{headers:hdr(false),cache:"no-cache"});if(g.ok)SHA=(await g.json()).sha;continue}
       if(!r.ok)throw new Error(r.status);
       SHA=(await r.json()).content.sha;setPending(false);
-      if(USERS[0]&&USER.id!==USERS[0].id){fetch(`${API}/actions/workflows/scanner.yml/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({ref:"main",inputs:{mode:"notify"}})}).catch(()=>{})}if(!quiet)toast("تم ✓");else toast("وصلت صفقاتك المعلّقة ✓");render();return;
+      if(USERS[0]&&USER.id!==USERS[0].id){fetch(`${API}/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({event_type:"notify"})}).catch(()=>{})}if(!quiet)toast("تم ✓");else toast("وصلت صفقاتك المعلّقة ✓");render();return;
     }catch(e){if(a&&!quiet)toast("انحفظت على جوالك — بتنرسل تلقائيًا أول ما يشتغل المفتاح")}
   }
 }

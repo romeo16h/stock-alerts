@@ -6,6 +6,8 @@ on:
     - cron: "20 13 * * 1-5"   # التشغيلة الأولى: تنتظر الافتتاح وتشتغل حوالي 6 ساعات
     - cron: "0 19 * * 1-5"    # التشغيلة الثانية: تكمل لين الإغلاق
     - cron: "*/10 * * * *"    # برا وقت السوق: تنبيهات صفقات الموظفين كل 10 دقائق
+  repository_dispatch:
+    types: [notify, recover]   # يطلبها التطبيق مباشرة (تكفيها صلاحية Contents)
   workflow_dispatch:
     inputs:
       mode:
@@ -18,7 +20,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: scanner-${{ inputs.mode || (github.event.schedule == '*/10 * * * *' && 'notify') || 'loop' }}
+  group: scanner-${{ inputs.mode || github.event.action || (github.event.schedule == '*/10 * * * *' && 'notify') || 'loop' }}
   cancel-in-progress: false
 
 jobs:
@@ -41,6 +43,6 @@ jobs:
           WHATSAPP_PHONE: ${{ secrets.WHATSAPP_PHONE }}
           WHATSAPP_APIKEY: ${{ secrets.WHATSAPP_APIKEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MODE: ${{ inputs.mode || (github.event.schedule == '*/10 * * * *' && 'notify') || 'loop' }}
+          MODE: ${{ inputs.mode || github.event.action || (github.event.schedule == '*/10 * * * *' && 'notify') || 'loop' }}
           DEADLINE_MINUTES: "345"
         run: python scanner.py
