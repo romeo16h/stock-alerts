@@ -432,7 +432,7 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts, uid="rami", uname=""
     def msg(event, *extra):
         """نفس الترتيب لكل التنبيهات."""
         lines = [sym, f"({q:g} سهم)", f"متوسط {usd(avg)}", event, f"الان {usd(price)} ({pnl:+.2f}%)"]
-        return "\n".join(lines + [x for x in extra if x])
+        return "\n".join(lines + [x for x in extra if x] + [when()])
 
     pl_line = f"{'الربح التقريبي' if pl >= 0 else 'الخسارة التقريبية'} {abs(pl) * USD_SAR:,.0f} ريال"
     if price <= stop_px:
@@ -466,6 +466,18 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts, uid="rami", uname=""
 
 
 EVENTS_SINCE = "2026-12-20T13:00:00"
+RIYADH = ZoneInfo("Asia/Riyadh")
+
+
+def when(iso=None):
+    """التاريخ والوقت بتوقيت السعودية."""
+    try:
+        d = datetime.fromisoformat(iso.replace("Z", "+00:00")) if iso else datetime.now(timezone.utc)
+    except Exception:
+        d = datetime.now(timezone.utc)
+    d = d.astimezone(RIYADH)
+    h = d.hour % 12 or 12
+    return f"🕒 {d:%d/%m/%Y} · {h}:{d:%M} {'ص' if d.hour < 12 else 'م'}"
 
 
 def event_text(name, e):
@@ -517,7 +529,7 @@ def team_watch(US, states, prev_seen):
             if e.get("id") and e["id"] not in sent:
                 txt = event_text(u["name"], e)
                 if txt:
-                    tg_send(txt)
+                    tg_send(f"{txt}\n{when(e.get('t'))}")
     return seen
 
 
@@ -597,7 +609,7 @@ def cycle(prev, fund, test=False):
                     for ch in chats:
                         tg_send(f"🟢 فرصة — {t} عند {fmt(price)}\n{strategies.NAMES[key]}\n{reason}\n"
                                 f"الجودة {q}{rate_txt}\nالوقف {fmt(price * (1 - S['stop_pct'] / 100))} · "
-                                f"الهدف {fmt(price * (1 + S['target_pct'] / 100))}\nالكميات ({US[0]['name'] or 'حسابك'}): {lots}", chat=ch)
+                                f"الهدف {fmt(price * (1 + S['target_pct'] / 100))}\nالكميات ({US[0]['name'] or 'حسابك'}): {lots}\n{when()}", chat=ch)
                     log(f"{t}: فرصة {key} ({q})")
 
         g = {}
