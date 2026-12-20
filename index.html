@@ -138,6 +138,7 @@ async function loadState(){
   try{const r=await fetch(`${API}/contents/${USER.file}?ref=state`,{headers:hdr(false),cache:"no-cache"});
     if(r.status===404){SHA=null;LOCKED=false;STATE={settings:{...DEF},open:{},closed:[]};return}
     if(!r.ok)throw 0;const j=await r.json();SHA=j.sha;const raw=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,"")))));const st=await openBox(raw);if(!st){LOCKED=true;return}LOCKED=false;STATE=st;
+    if(!tok()&&st.settings&&st.settings.gh_token&&isEnc(raw)){try{localStorage.setItem("gh_token",st.settings.gh_token)}catch(e){}}
     STATE.open=STATE.open||{};STATE.closed=STATE.closed||[];STATE.settings={...DEF,...(STATE.settings||{})};
     try{localStorage.setItem(SK(),JSON.stringify(STATE))}catch(e){}
   }catch(e){try{const s=JSON.parse(localStorage.getItem(SK()));if(s)STATE=s}catch(_){}}
@@ -315,6 +316,8 @@ function settingsSheet(){
     ${F("time_stop_min","مدة الوقف بالوقت (دقيقة)")}
     ${F("max_adds","حد دفعات التعزيز")}${F("add_spacing_pct","مسافة التعزيز %")}
     ${F("bb_len","بولينجر — الطول")}${F("bb_mult","بولينجر — الانحراف")}${F("rsi_len","RSI — الطول")}
+    <div class="sec">مفتاح GitHub الخاص بهذا الحساب — يتشفّر ويتخزن معه، وصاحبه يكفيه يكتب كلمة سر الصفقات</div>
+    <input class="wide" data-k="gh_token" data-str="1" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(s.gh_token||"")}">
     <label class="f">تيليجرام هذا الحساب (Chat ID)<input data-k="telegram_chat_id" data-str="1" inputmode="numeric" value="${esc(s.telegram_chat_id||"")}"></label>
     ${F("min_quality","أقل جودة للتنبيه")}${F("close_warn_min","تنبيه قبل الإغلاق (دقيقة)")}
     <div class="sec">كلمة سر الصفقات (التشفير) — نفس اللي في GitHub Secrets باسم STATE_KEY</div>
@@ -328,6 +331,7 @@ function settingsSheet(){
   $("#ok").onclick=()=>{const ns={...s};
     document.querySelectorAll("[data-k]").forEach(i=>{const k=i.dataset.k;ns[k]=k==="lots"?i.value.split(",").map(Number).filter(x=>x>0):i.dataset.str?i.value.trim():Number(i.value)});
     ns.time_stop_enabled=$("#ts").classList.contains("on");
+    if(ns.gh_token&&!$("#pw").value){toast("حط كلمة سر الصفقات أول — المفتاح ما ينحفظ بدون تشفير");return}
     try{const v=$("#tk").value.trim();v?localStorage.setItem("gh_token",v):localStorage.removeItem("gh_token")}catch(e){}
     const oldPw=pass();try{const v=$("#pw").value;v?localStorage.setItem("state_pass",v):localStorage.removeItem("state_pass")}catch(e){}
     if(LOCKED||oldPw!==pass()){const was=LOCKED;closeSheet();LOCKED=false;return refresh().then(()=>{
