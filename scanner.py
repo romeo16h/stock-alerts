@@ -426,31 +426,40 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts, uid="rami", uname=""
             return
         tg_send((f"👤 {uname}\n" if uname else "") + text, chat=chat)
 
-    head = f"{sym} · {q:g} سهم · متوسط {fmt(avg)} · الآن {fmt(price)} ({pnl:+.2f}%)"
+    usd = lambda x: f"{x:,.2f}$"
+    pl = (price - avg) * q
+
+    def msg(event, *extra):
+        """نفس الترتيب لكل التنبيهات."""
+        lines = [sym, f"({q:g} سهم)", f"متوسط {usd(avg)}", event, f"الان {usd(price)} ({pnl:+.2f}%)"]
+        return "\n".join(lines + [x for x in extra if x])
+
+    pl_line = f"{'الربح التقريبي' if pl >= 0 else 'الخسارة التقريبية'} {abs(pl) * USD_SAR:,.0f} ريال"
     if price <= stop_px:
-        fire("stop", f"🛑 وصل الوقف — {head}\nالخسارة تقريبًا {sar((avg - price) * q)}")
+        fire("stop", msg(f"🛑 وصل الوقف {usd(stop_px)}🛑", pl_line))
     elif pnl <= -0.8 * S["stop_pct"]:
-        fire("near_stop", f"⚠️ قرب الوقف ({fmt(stop_px)}) — {head}")
+        fire("near_stop", msg(f"⚠️ قرب الوقف {usd(stop_px)}⚠️", pl_line))
     if price >= tgt_px:
-        fire("target", f"🎯 وصل الهدف ({fmt(tgt_px)}) — {head}\nالربح تقريبًا {sar((price - avg) * q)}")
+        fire("target", msg(f"🎯 وصل الهدف {usd(tgt_px)}🎯", pl_line))
     hint = strategies.exit_hint(ind, len(ind["close"]) - 1)
     if hint and pnl > 0:
-        fire(f"exit_{len(ind['close']) // 5}", f"💡 إشارة خروج: {hint} — {head}")
+        fire(f"exit_{len(ind['close']) // 5}", msg(f"💡 إشارة خروج: {hint}💡", pl_line))
     if S["time_stop_enabled"] and mins >= S["time_stop_min"] and pnl <= 0:
-        fire("time", f"⏱ مرت {mins:.0f} دقيقة والصفقة مو رابحة — {head}")
+        fire("time", msg(f"⏱ مرت {mins:.0f} دقيقة والصفقة مو رابحة⏱", pl_line))
     n_adds = len(ent) - 1
     if n_adds < S["max_adds"] and price <= last_px * (1 - S["add_spacing_pct"] / 100):
         add_q = q
         new_avg = (avg * q + price * add_q) / (q + add_q)
         free = S["_cash_usd"]
-        cash_note = "" if add_q * price <= free else f"\n⚠️ الكاش ما يكفي — المتاح تقريبًا {free / price:,.0f} سهم"
+        cash_note = "" if add_q * price <= free else f"⚠️ الكاش ما يكفي — المتاح تقريبًا {free / price:,.0f} سهم"
         loss_at_stop = (q + add_q) * new_avg * S["stop_pct"] / 100
-        fire(f"add{n_adds + 1}", f"➕ نقطة تعزيز {n_adds + 1}/{S['max_adds']} — {head}\n"
-                                 f"التعزيز: {add_q:g} سهم (المجموع {q + add_q:g})\n"
-                                 f"المتوسط الجديد ≈ {fmt(new_avg)} · خسارة لو ضرب الوقف ≈ {sar(loss_at_stop)}{cash_note}")
+        fire(f"add{n_adds + 1}", msg(f"➕ نقطة تعزيز {n_adds + 1}/{S['max_adds']}➕",
+                                     f"التعزيز {add_q:g} سهم (المجموع {q + add_q:g})",
+                                     f"المتوسط الجديد {usd(new_avg)}",
+                                     f"الخسارة لو ضرب الوقف {sar(loss_at_stop)}", cash_note))
     ny = now.astimezone(NY)
     if ny.hour * 60 + ny.minute >= 16 * 60 - S["close_warn_min"] and market_open(now):
-        fire(f"close_{ny.date()}", f"🔔 باقي {S['close_warn_min']} دقيقة على الإغلاق وعندك صفقة مفتوحة — {head}")
+        fire(f"close_{ny.date()}", msg(f"🔔 باقي {S['close_warn_min']} دقيقة على الإغلاق🔔", pl_line))
     return {"qty": q, "avg": round(avg, 4), "pnl_pct": round(pnl, 2), "pnl_sar": round((price - avg) * q * USD_SAR),
             "stop": round(stop_px, 2), "target": round(tgt_px, 2), "minutes": round(mins, 1), "adds": n_adds,
             "next_add": round(last_px * (1 - S["add_spacing_pct"] / 100), 2) if n_adds < S["max_adds"] else None}
