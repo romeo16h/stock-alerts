@@ -168,7 +168,8 @@ async function saveState(msg,quiet){
       const r=await fetch(`${API}/contents/${USER.file}`,{method:"PUT",headers:hdr(false),body:JSON.stringify(body)});
       if(r.status===409||r.status===422){const g=await fetch(`${API}/contents/${USER.file}?ref=state`,{headers:hdr(false),cache:"no-cache"});if(g.ok)SHA=(await g.json()).sha;continue}
       if(!r.ok)throw new Error(r.status);
-      SHA=(await r.json()).content.sha;setPending(false);if(!quiet)toast("تم ✓");else toast("وصلت صفقاتك المعلّقة ✓");render();return;
+      SHA=(await r.json()).content.sha;setPending(false);
+      if(USERS[0]&&USER.id!==USERS[0].id){fetch(`${API}/actions/workflows/scanner.yml/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({ref:"main",inputs:{mode:"notify"}})}).catch(()=>{})}if(!quiet)toast("تم ✓");else toast("وصلت صفقاتك المعلّقة ✓");render();return;
     }catch(e){if(a&&!quiet)toast("انحفظت على جوالك — بتنرسل تلقائيًا أول ما يشتغل المفتاح")}
   }
 }
