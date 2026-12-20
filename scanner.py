@@ -115,7 +115,7 @@ def pick(row, *names):
 
 
 def candles(ticker, tf):
-    rows = finviz_csv("quote_export.ashx", {"t": ticker, "p": tf})
+    rows = finviz_csv("export/stock", {"t": ticker, "p": tf})
     out = []
     for r in rows:
         o, h, l, c = (num(pick(r, k)) for k in ("Open", "High", "Low", "Close"))
