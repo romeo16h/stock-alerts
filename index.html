@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>رادار الأسهم</title>
+<meta name="theme-color" content="#0d0f13">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{--bg:#0d0f13;--card:#15181e;--card2:#1b1f27;--line:#232832;--tx:#eceef2;--mut:#8a909b;--g:#22c38e;--gbg:rgba(34,195,142,.13);--r:#f05d5d;--rbg:rgba(240,93,93,.13);--y:#e7b84b;--ybg:rgba(231,184,75,.13);--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,"SF Arabic","Segoe UI",Tahoma,sans-serif;padding:calc(env(safe-area-inset-top) + 6px) 14px 110px;font-size:15px}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.n{font-family:var(--mono);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+.mut{color:var(--mut);font-size:12px}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 0 8px}
+h1{font-size:19px;font-weight:650;margin:0}
+.icon{width:38px;height:38px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:17px}
+.quick{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;scrollbar-width:none}
+.chip{flex:0 0 auto;padding:9px 16px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-weight:600;font-size:14px}
+.chip.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.sec{font-size:12px;color:var(--mut);margin:14px 2px 8px;letter-spacing:.02em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sym{font-size:17px;font-weight:700}
+.pill{font-size:12px;padding:3px 10px;border-radius:8px;white-space:nowrap;font-weight:600}
+.buy{background:var(--gbg);color:var(--g)}.avoid{background:var(--rbg);color:var(--r)}.wait{background:rgba(138,144,155,.13);color:var(--mut)}
+.up{color:var(--g)}.dn{color:var(--r)}
+.btn{display:block;width:100%;padding:13px 0;border-radius:12px;font-weight:700;font-size:15px;text-align:center}
+.bg{background:var(--g);color:#05140e}.br{background:var(--r);color:#1a0606}.bn{background:var(--card2);border:1px solid var(--line)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.guard{border-color:rgba(34,195,142,.45)}.guard.loss{border-color:rgba(240,93,93,.5)}
+.big{font-size:26px;font-weight:700}
+.kv{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.kv:last-child{border:0}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px;position:relative}
+.bar i{position:absolute;top:0;bottom:0;background:var(--g)}
+.warn{background:var(--ybg);color:var(--y);padding:10px 12px;border-radius:12px;font-size:13px;margin-bottom:10px}
+.det{display:none;margin-top:10px}.open .det{display:block}
+svg{display:block;width:100%;height:56px;margin-top:8px}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;z-index:9}
+.sheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);border-radius:22px 22px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));transform:translateY(105%);visibility:hidden;transition:transform .22s ease,visibility .22s;z-index:10;max-height:88vh;overflow:auto}
+.sheet.show{transform:none;visibility:visible}
+.lots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+.lot{padding:12px 0;border-radius:12px;background:var(--card2);border:1px solid var(--line);text-align:center}
+.lot b{display:block;font-size:16px}.lot span{font-size:11px;color:var(--mut)}
+.lot.on{border-color:var(--g);background:var(--gbg)}
+label.f{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;gap:10px}
+input{background:var(--card2);border:1px solid var(--line);color:var(--tx);border-radius:10px;padding:9px 10px;font:inherit;font-family:var(--mono);width:120px;text-align:center;direction:ltr}
+input.wide{width:100%;text-align:left;font-size:12px}
+.sw{width:46px;height:28px;border-radius:14px;background:var(--line);position:relative}
+.sw::after{content:"";position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}
+.sw.on{background:var(--g)}.sw.on::after{right:21px}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;transition:.2s;z-index:20;pointer-events:none}
+.toast.show{opacity:1}
+footer{text-align:center;margin-top:20px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>رادار الأسهم</h1><div class="mut" id="upd">جاري التحميل…</div></div>
+  <div style="display:flex;gap:8px"><button class="icon" id="refresh" aria-label="تحديث">↻</button><button class="icon" id="gear" aria-label="الإعدادات">⚙︎</button></div>
+</header>
+<div class="quick" id="quick" aria-label="تسجيل دخول سريع"></div>
+<div id="warns"></div>
+<div id="guards"></div>
+<div class="sec">الرادار</div>
+<div id="radar"></div>
+<div class="sec">سجل اليوم</div>
+<div id="journal"></div>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.</footer>
+
+<div class="sheet-bg" id="sbg"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+<div class="toast" id="toast" aria-live="polite"></div>
+
+<script>
+const OWNER = location.hostname.endsWith("github.io") ? location.hostname.split(".")[0] : "Romeo16h";
+const REPO = location.pathname.split("/").filter(Boolean)[0] || "stock-alerts";
+const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
+const USD_SAR = 3.75;
+const DEF = {capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,close_warn_min:15};
+let DATA=null, STATE={settings:{...DEF},open:{},closed:[]}, SHA=null, OPENED=new Set();
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const f2=(x,d=2)=>x==null||isNaN(x)?"-":Number(x).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const f0=x=>x==null||isNaN(x)?"-":Math.round(x).toLocaleString("en-US");
+const N=x=>`<span class="n">${x}</span>`;
+const sgn=x=>(x>=0?"+":"")+f2(x)+"%";
+const S=()=>({...DEF,...(STATE.settings||{})});
+const tok=()=>{try{return localStorage.getItem("gh_token")||""}catch(e){return""}};
+const hdr=(raw)=>{const h={Accept:raw?"application/vnd.github.raw":"application/vnd.github+json"};if(tok())h.Authorization="Bearer "+tok();return h};
+
+function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("show");clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove("show"),2200)}
+function b64(s){return btoa(unescape(encodeURIComponent(s)))}
+
+async function loadData(){
+  try{const r=await fetch(`${API}/contents/data.json?ref=data`,{headers:hdr(true),cache:"no-cache"});if(!r.ok)throw 0;DATA=await r.json();try{localStorage.setItem("last",JSON.stringify(DATA))}catch(e){}}
+  catch(e){try{DATA=DATA||JSON.parse(localStorage.getItem("last"))}catch(_){}}
+}
+async function loadState(){
+  try{const r=await fetch(`${API}/contents/state.json?ref=state`,{headers:hdr(false),cache:"no-cache"});
+    if(r.status===404){SHA=null;return}
+    if(!r.ok)throw 0;const j=await r.json();SHA=j.sha;STATE=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,"")))));
+    STATE.open=STATE.open||{};STATE.closed=STATE.closed||[];STATE.settings={...DEF,...(STATE.settings||{})};
+    try{localStorage.setItem("state",JSON.stringify(STATE))}catch(e){}
+  }catch(e){try{const s=JSON.parse(localStorage.getItem("state"));if(s)STATE=s}catch(_){}}
+}
+async function ensureBranch(){
+  const r=await fetch(`${API}/git/ref/heads/state`,{headers:hdr(false)});if(r.ok)return;
+  const repo=await (await fetch(API,{headers:hdr(false)})).json();
+  const m=await (await fetch(`${API}/git/ref/heads/${repo.default_branch}`,{headers:hdr(false)})).json();
+  await fetch(`${API}/git/refs`,{method:"POST",headers:hdr(false),body:JSON.stringify({ref:"refs/heads/state",sha:m.object.sha})});
+}
+async function saveState(msg){
+  try{localStorage.setItem("state",JSON.stringify(STATE))}catch(e){}
+  render();
+  if(!tok()){toast("انحفظ على جوالك فقط — أضف مفتاح GitHub من الإعدادات عشان يوصل للحارس");return}
+  for(let a=0;a<2;a++){
+    try{
+      if(!SHA)await ensureBranch();
+      const body={message:msg,content:b64(JSON.stringify(STATE,null,1)),branch:"state"};if(SHA)body.sha=SHA;
+      const r=await fetch(`${API}/contents/state.json`,{method:"PUT",headers:hdr(false),body:JSON.stringify(body)});
+      if(r.status===409||r.status===422){const g=await fetch(`${API}/contents/state.json?ref=state`,{headers:hdr(false),cache:"no-cache"});if(g.ok)SHA=(await g.json()).sha;continue}
+      if(!r.ok)throw new Error(r.status);
+      SHA=(await r.json()).content.sha;toast("تم ✓");return;
+    }catch(e){if(a)toast("ما قدرت أحفظ — تأكد من المفتاح والنت")}
+  }
+}
+
+function priceOf(t){return DATA?.tickers?.[t]?.price}
+function posCalc(t){
+  const p=STATE.open[t];if(!p||!p.entries?.length)return null;
+  const q=p.entries.reduce((a,e)=>a+e.qty,0),avg=p.entries.reduce((a,e)=>a+e.px*e.qty,0)/q;
+  const px=priceOf(t)??avg,s=S();
+  const last=p.entries[p.entries.length-1].px;
+  return{q,avg,px,pnl:(px/avg-1)*100,usd:(px-avg)*q,stop:avg*(1-s.stop_pct/100),tgt:avg*(1+s.target_pct/100),
+    mins:(Date.now()-new Date(p.entries[0].t))/60000,adds:p.entries.length-1,
+    nextAdd:p.entries.length-1<s.max_adds?last*(1-s.add_spacing_pct/100):null}
+}
+function ago(iso){const m=Math.round((Date.now()-new Date(iso))/60000);return m<1?"الحين":m<60?`قبل ${m} د`:new Date(iso).toLocaleTimeString("ar-SA",{hour:"2-digit",minute:"2-digit"})}
+function mmss(m){const s=Math.max(0,Math.round(m*60));return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`}
+
+function spark(a,v){
+  if(!a||a.length<2)return"";const all=a.concat(v||[]),mn=Math.min(...all),mx=Math.max(...all),w=300,h=56;
+  const P=arr=>arr.map((x,i)=>`${(i/(arr.length-1)*w).toFixed(1)},${(h-3-(x-mn)/((mx-mn)||1)*(h-6)).toFixed(1)}`).join(" ");
+  const c=a[a.length-1]>=a[0]?"#22c38e":"#f05d5d";
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${v?`<polyline points="${P(v)}" fill="none" stroke="#5b8def" stroke-width="1.2" stroke-dasharray="3 3"/>`:""}<polyline points="${P(a)}" fill="none" stroke="${c}" stroke-width="2"/></svg>`;
+}
+
+function render(){
+  const d=DATA,s=S();
+  $("#upd").textContent=d?`آخر تحديث ${ago(d.updated)} · السوق ${d.market_open?"مفتوح":"مقفل"}`:"ما فيه بيانات للحين";
+  const syms=d?Object.keys(d.tickers):["NVDA","SPCX","ORCL"];
+  $("#quick").innerHTML=syms.map(t=>`<button class="chip ${STATE.open[t]?"on":""}" data-q="${esc(t)}">${esc(t)}</button>`).join("");
+  let w="";
+  if(!tok())w+=`<div class="warn">أضف مفتاح GitHub من ⚙︎ عشان صفقاتك توصل للحارس وتجيك تنبيهاتها.</div>`;
+  if(d&&d.market_open&&Date.now()-new Date(d.updated)>5*60000)w+=`<div class="warn">البيانات متأخرة أكثر من 5 دقائق — تأكد إن الماسح شغال.</div>`;
+  $("#warns").innerHTML=w;
+
+  $("#guards").innerHTML=Object.keys(STATE.open).map(t=>{const p=posCalc(t);if(!p)return"";
+    const pos=Math.min(100,Math.max(0,(p.px-p.stop)/((p.tgt-p.stop)||1)*100)),tsOn=s.time_stop_enabled,over=tsOn&&p.mins>=s.time_stop_min;
+    return `<div class="card guard ${p.pnl<0?"loss":""}">
+      <div class="row"><span class="sym">${esc(t)} <span class="mut">· ${N(f0(p.q))} سهم</span></span><span class="big n ${p.pnl>=0?"up":"dn"}">${sgn(p.pnl)}</span></div>
+      <div class="row mut" style="margin-top:4px"><span>متوسط ${N(f2(p.avg))} ← الآن ${N(f2(p.px))}</span><span class="n ${p.usd>=0?"up":"dn"}">${f0(p.usd*USD_SAR)} ر</span></div>
+      <div class="bar"><i style="right:0;width:${pos}%;background:${p.pnl>=0?"var(--g)":"var(--r)"}"></i></div>
+      <div class="row mut" style="margin-top:4px"><span>وقف ${N(f2(p.stop))}</span><span>${tsOn?`<span class="${over?"dn":""}">⏱ ${N(mmss(p.mins))} / ${s.time_stop_min}د</span>`:N(mmss(p.mins))}</span><span>هدف ${N(f2(p.tgt))}</span></div>
+      <div class="mut" style="margin-top:4px">${p.nextAdd?`التعزيز ${p.adds+1}/${s.max_adds} عند ${N(f2(p.nextAdd))}`:`استخدمت كل دفعات التعزيز (${s.max_adds})`}</div>
+      <div class="grid2" style="margin-top:10px"><button class="btn bn" data-add="${esc(t)}">عزّز ×2</button><button class="btn br" data-exit="${esc(t)}">خرجت</button></div>
+    </div>`}).join("");
+
+  if(!d){$("#radar").innerHTML=`<div class="card mut">أول ما يشتغل الماسح بتظهر الفرص هنا.</div>`;}
+  else $("#radar").innerHTML=Object.entries(d.tickers).map(([t,x])=>{
+    const st=x.setup,lab={buy:"فرصة",wait:"انتظر",avoid:"تجنب"}[x.status]||"انتظر",iv=x.ind||{},fu=x.fundamental||{};
+    return `<div class="card ${OPENED.has(t)?"open":""}" data-card="${esc(t)}">
+      <div class="row"><div><span class="sym">${esc(t)}</span> <span class="n" style="font-size:16px;margin-inline-start:6px">${f2(x.price)}</span>
+        <span class="n mut ${x.change_pct>=0?"up":"dn"}">${x.change_pct==null?"":sgn(x.change_pct)}</span></div>
+        <span class="pill ${x.status}">${lab}${st&&st.quality!=null?` · ${st.quality}`:""}</span></div>
+      <div class="mut" style="margin-top:6px">${st?`${esc(st.name)} — ${esc(st.reason)}${st.rate!=null?` · نجح ${st.rate}% من ${st.n}`:""}`:"لا يوجد إعداد الحين"}</div>
+      ${spark(x.spark,x.spark_vwap)}
+      <div class="det">
+        <div class="kv"><span class="mut">VWAP</span>${N(f2(iv.vwap))}</div>
+        <div class="kv"><span class="mut">بولينجر (علوي · منتصف · سفلي)</span>${N(`${f2(iv.bb_up)} · ${f2(iv.bb_mid)} · ${f2(iv.bb_lo)}`)}</div>
+        <div class="kv"><span class="mut">RSI · الحجم/المتوسط</span>${N(`${iv.rsi??"-"} · ${iv.vol_ratio??"-"}×`)}</div>
+        <div class="kv"><span class="mut">نسب نجاح الإعدادات (30 يوم)</span><span class="n" style="font-size:12px">${Object.entries(x.backtest||{}).map(([k,v])=>`${{pullback:"ارتداد",lower_band:"سفلي",breakout:"اختراق"}[k]} ${v.rate??"-"}%`).join(" · ")}</span></div>
+        <div class="kv"><span class="mut">مدى اليوم المتوقع</span>${x.range?N(f2(x.range.low)+" – "+f2(x.range.high)):"-"}</div>
+        <div class="kv"><span class="mut">هدف المحللين</span>${N(f2(fu.target))}${x.upside_pct!=null?` <span class="n ${x.upside_pct>=0?"up":"dn"}">(${sgn(x.upside_pct)})</span>`:""}</div>
+        <div class="kv"><span class="mut">التقييم (فني · مالي)</span>${N(`${x.score} (${x.tech} · ${x.fund})`)}</div>
+      </div>
+      ${STATE.open[t]?"":`<button class="btn bg" style="margin-top:10px" data-q="${esc(t)}">دخلت</button>`}
+    </div>`}).join("");
+
+  const today=new Date().toDateString(),cl=(STATE.closed||[]).filter(c=>new Date(c.exit_t).toDateString()===today);
+  const tot=cl.reduce((a,c)=>a+c.pnl_sar,0),wins=cl.filter(c=>c.pnl_sar>0).length;
+  const avgMin=cl.length?cl.reduce((a,c)=>a+c.minutes,0)/cl.length:0;
+  $("#journal").innerHTML=`<div class="card">
+    <div class="grid2"><div><div class="mut">صافي اليوم</div><div class="big n ${tot>=0?"up":"dn"}">${f0(tot)} ر</div></div>
+    <div><div class="mut">${cl.length} صفقة · فوز ${cl.length?Math.round(wins/cl.length*100):0}%</div><div class="mut">متوسط المدة ${N(mmss(avgMin))}</div></div></div>
+    ${cl.slice(-8).reverse().map(c=>`<div class="kv"><span>${esc(c.sym)} <span class="mut n">${f0(c.qty)} · ${f2(c.avg)}→${f2(c.exit_px)}${c.adds?` · ${c.adds} تعزيز`:""}</span></span><span class="n ${c.pnl_sar>=0?"up":"dn"}">${f0(c.pnl_sar)}</span></div>`).join("")}
+  </div>`;
+}
+
+// ---------- اللوحات السفلية ----------
+function openSheet(html){$("#sheet").innerHTML=html;$("#sheet").classList.add("show");$("#sbg").style.display="block"}
+function closeSheet(){$("#sheet").classList.remove("show");$("#sbg").style.display="none"}
+$("#sbg").onclick=closeSheet;
+
+function entrySheet(t){
+  if(STATE.open[t])return addSheet(t);
+  const s=S(),px=priceOf(t)||0,cap=s.capital_sar/USD_SAR;
+  let pct=s.lots[0];
+  const qOf=(p,pr)=>pr?Math.floor(cap*p/100/pr):0;
+  openSheet(`<div class="row"><span class="sym">دخول ${esc(t)}</span><button class="mut" id="x">إغلاق</button></div>
+    <div class="lots">${s.lots.map(p=>`<button class="lot ${p===pct?"on":""}" data-p="${p}"><b>${p}%</b><span class="n" data-qp="${p}">${f0(qOf(p,px))} سهم</span></button>`).join("")}</div>
+    <label class="f">السعر <input id="px" inputmode="decimal" value="${px?px.toFixed(2):""}"></label>
+    <label class="f">الكمية <input id="qty" inputmode="numeric" value="${qOf(pct,px)}"></label>
+    <div class="mut" id="info" style="margin:8px 0 12px"></div>
+    <button class="btn bg" id="ok">تأكيد الدخول</button>`);
+  const upd=()=>{const pr=+$("#px").value,q=+$("#qty").value;$("#info").innerHTML=`القيمة ${N(f0(pr*q*USD_SAR))} ر · الوقف ${N(f2(pr*(1-s.stop_pct/100)))} · خسارة الوقف ${N(f0(pr*q*s.stop_pct/100*USD_SAR))} ر`;
+    document.querySelectorAll("[data-qp]").forEach(e=>e.textContent=`${f0(qOf(+e.dataset.qp,pr))} سهم`)};
+  document.querySelectorAll(".lot").forEach(b=>b.onclick=()=>{pct=+b.dataset.p;document.querySelectorAll(".lot").forEach(x=>x.classList.toggle("on",x===b));$("#qty").value=qOf(pct,+$("#px").value);upd()});
+  $("#px").oninput=()=>{$("#qty").value=qOf(pct,+$("#px").value);upd()};$("#qty").oninput=upd;upd();
+  $("#x").onclick=closeSheet;
+  $("#ok").onclick=()=>{const pr=+$("#px").value,q=+$("#qty").value;if(!(pr>0&&q>0)){toast("اكتب السعر والكمية");return}
+    STATE.open[t]={entries:[{t:new Date().toISOString(),px:pr,qty:q}]};closeSheet();saveState(`دخول ${t}`)};
+}
+function addSheet(t){
+  const p=posCalc(t),s=S(),pr=priceOf(t)||p.avg,cap=s.capital_sar/USD_SAR,free=cap-p.avg*p.q;
+  if(p.adds>=s.max_adds)toast(`وصلت حد التعزيز (${s.max_adds}) — تقدر تكمل لو تبي`);
+  openSheet(`<div class="row"><span class="sym">تعزيز ${esc(t)} · ${p.adds+1}/${s.max_adds}</span><button class="mut" id="x">إغلاق</button></div>
+    <div class="mut" style="margin:6px 0">التعزيز = نفس الكمية اللي معك (${N(f0(p.q))} سهم) فيصير المجموع ${N(f0(p.q*2))}</div>
+    <label class="f">السعر <input id="px" inputmode="decimal" value="${pr.toFixed(2)}"></label>
+    <label class="f">الكمية <input id="qty" inputmode="numeric" value="${p.q}"></label>
+    <div class="mut" id="info" style="margin:8px 0 12px"></div>
+    <button class="btn bg" id="ok">تأكيد التعزيز</button>`);
+  const upd=()=>{const x=+$("#px").value,q=+$("#qty").value,na=(p.avg*p.q+x*q)/(p.q+q);
+    $("#info").innerHTML=`المتوسط الجديد ${N(f2(na))} · الوقف ${N(f2(na*(1-s.stop_pct/100)))}<br>خسارة لو ضرب الوقف ≈ ${N(f0((p.q+q)*na*s.stop_pct/100*USD_SAR))} ر`+(x*q>free?`<br><span class="dn">الكاش ما يكفي — المتاح تقريبًا ${N(f0(free/x))} سهم</span>`:"")};
+  $("#px").oninput=upd;$("#qty").oninput=upd;upd();$("#x").onclick=closeSheet;
+  $("#ok").onclick=()=>{const x=+$("#px").value,q=+$("#qty").value;if(!(x>0&&q>0)){toast("اكتب السعر والكمية");return}
+    STATE.open[t].entries.push({t:new Date().toISOString(),px:x,qty:q});closeSheet();saveState(`تعزيز ${t}`)};
+}
+function exitSheet(t){
+  const p=posCalc(t);
+  openSheet(`<div class="row"><span class="sym">خروج ${esc(t)} · ${N(f0(p.q))} سهم</span><button class="mut" id="x">إغلاق</button></div>
+    <label class="f">سعر البيع <input id="px" inputmode="decimal" value="${p.px.toFixed(2)}"></label>
+    <div id="info" style="margin:10px 0 12px"></div>
+    <button class="btn br" id="ok">تأكيد الخروج</button>`);
+  const upd=()=>{const x=+$("#px").value,u=(x-p.avg)*p.q*USD_SAR;$("#info").innerHTML=`<span class="big n ${u>=0?"up":"dn"}">${f0(u)} ر</span> <span class="mut n">(${sgn((x/p.avg-1)*100)})</span>`};
+  $("#px").oninput=upd;upd();$("#x").onclick=closeSheet;
+  $("#ok").onclick=()=>{const x=+$("#px").value;if(!(x>0)){toast("اكتب سعر البيع");return}
+    STATE.closed.push({sym:t,qty:p.q,avg:+p.avg.toFixed(4),exit_px:x,entry_t:STATE.open[t].entries[0].t,exit_t:new Date().toISOString(),
+      adds:p.adds,minutes:+p.mins.toFixed(1),pnl_pct:+((x/p.avg-1)*100).toFixed(3),pnl_sar:Math.round((x-p.avg)*p.q*USD_SAR)});
+    if(STATE.closed.length>500)STATE.closed=STATE.closed.slice(-500);
+    delete STATE.open[t];closeSheet();saveState(`خروج ${t}`)};
+}
+function settingsSheet(){
+  const s=S();
+  const F=(k,l,step)=>`<label class="f">${l}<input data-k="${k}" inputmode="decimal" value="${s[k]}"></label>`;
+  openSheet(`<div class="row"><span class="sym">الإعدادات</span><button class="mut" id="x">إغلاق</button></div>
+    ${F("capital_sar","رأس المال (ريال)")}
+    <label class="f">الكميات (%)<input data-k="lots" value="${s.lots.join(",")}"></label>
+    ${F("stop_pct","وقف بالسعر %")}${F("target_pct","الهدف %")}
+    <label class="f">وقف بالوقت<button class="sw ${s.time_stop_enabled?"on":""}" id="ts" role="switch" aria-checked="${s.time_stop_enabled}" aria-label="وقف بالوقت"></button></label>
+    ${F("time_stop_min","مدة الوقف بالوقت (دقيقة)")}
+    ${F("max_adds","حد دفعات التعزيز")}${F("add_spacing_pct","مسافة التعزيز %")}
+    ${F("bb_len","بولينجر — الطول")}${F("bb_mult","بولينجر — الانحراف")}${F("rsi_len","RSI — الطول")}
+    ${F("min_quality","أقل جودة للتنبيه")}${F("close_warn_min","تنبيه قبل الإغلاق (دقيقة)")}
+    <div class="sec">مفتاح GitHub (يتخزن على جوالك فقط)</div>
+    <input class="wide" id="tk" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(tok())}">
+    <button class="btn bg" id="ok" style="margin-top:14px">حفظ</button>`);
+  $("#ts").onclick=e=>{e.preventDefault();const b=$("#ts");b.classList.toggle("on");b.setAttribute("aria-checked",b.classList.contains("on"))};
+  $("#x").onclick=closeSheet;
+  $("#ok").onclick=()=>{const ns={...s};
+    document.querySelectorAll("[data-k]").forEach(i=>{const k=i.dataset.k;ns[k]=k==="lots"?i.value.split(",").map(Number).filter(x=>x>0):Number(i.value)});
+    ns.time_stop_enabled=$("#ts").classList.contains("on");
+    try{const v=$("#tk").value.trim();v?localStorage.setItem("gh_token",v):localStorage.removeItem("gh_token")}catch(e){}
+    STATE.settings=ns;closeSheet();refresh().then(()=>{STATE.settings=ns;saveState("تعديل الإعدادات")})};
+}
+
+document.addEventListener("click",e=>{
+  const q=e.target.closest("[data-q]"),a=e.target.closest("[data-add]"),x=e.target.closest("[data-exit]"),c=e.target.closest("[data-card]");
+  if(q){e.stopPropagation();return entrySheet(q.dataset.q)}
+  if(a)return addSheet(a.dataset.add);
+  if(x)return exitSheet(x.dataset.exit);
+  if(c&&!e.target.closest("button")){const t=c.dataset.card;OPENED.has(t)?OPENED.delete(t):OPENED.add(t);c.classList.toggle("open")}
+});
+$("#gear").onclick=settingsSheet;
+async function refresh(){await Promise.all([loadData(),loadState()]);render()}
+$("#refresh").onclick=()=>refresh().then(()=>toast("تحدّث"));
+try{const s=JSON.parse(localStorage.getItem("state"));if(s)STATE=s;const d=JSON.parse(localStorage.getItem("last"));if(d)DATA=d}catch(e){}
+render();refresh();
+setInterval(()=>{if(!document.hidden&&!$("#sheet").classList.contains("show"))refresh()},60000);
+setInterval(()=>{if(Object.keys(STATE.open).length&&!$("#sheet").classList.contains("show"))render()},1000);
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>

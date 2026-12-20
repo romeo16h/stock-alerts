@@ -1,0 +1,40 @@
+name: Stock scanner
+
+on:
+  schedule:
+    # السوق الأمريكي يفتح 9:30 بتوقيت نيويورك (13:30 أو 14:30 UTC حسب التوقيت الصيفي)
+    - cron: "20 13 * * 1-5"   # التشغيلة الأولى: تنتظر الافتتاح وتشتغل حوالي 6 ساعات
+    - cron: "0 19 * * 1-5"    # التشغيلة الثانية: تكمل لين الإغلاق
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "test = اختبار الحين | chatid = يرسل لك Chat ID | loop = تشغيل عادي"
+        default: test
+        type: choice
+        options: [test, chatid, loop]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scanner
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run scanner
+        env:
+          FINVIZ_TOKEN: ${{ secrets.FINVIZ_TOKEN }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODE: ${{ inputs.mode || 'loop' }}
+          DEADLINE_MINUTES: "345"
+        run: python scanner.py
