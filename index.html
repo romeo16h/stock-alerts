@@ -115,7 +115,7 @@ const f0=x=>x==null||isNaN(x)?"-":Math.round(x).toLocaleString("en-US");
 const N=x=>`<span class="n">${x}</span>`;
 const sgn=x=>(x>=0?"+":"")+f2(x)+"%";
 const S=()=>({...DEF,...(STATE.settings||{})});
-const tok=()=>{try{return localStorage.getItem("gh_token")||""}catch(e){return""}};
+const tok=()=>{try{return (USER&&localStorage.getItem("gh_token_"+USER.id))||localStorage.getItem("gh_token")||""}catch(e){return""}};
 const hdr=(raw)=>{const h={Accept:raw?"application/vnd.github.raw":"application/vnd.github+json"};if(tok())h.Authorization="Bearer "+tok();return h};
 
 async function recoverPass(auto){
@@ -138,7 +138,7 @@ async function loadState(){
   try{const r=await fetch(`${API}/contents/${USER.file}?ref=state`,{headers:hdr(false),cache:"no-cache"});
     if(r.status===404){SHA=null;LOCKED=false;STATE={settings:{...DEF},open:{},closed:[]};return}
     if(!r.ok)throw 0;const j=await r.json();SHA=j.sha;const raw=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,"")))));const st=await openBox(raw);if(!st){LOCKED=true;return}LOCKED=false;STATE=st;
-    if(!tok()&&st.settings&&st.settings.gh_token&&isEnc(raw)){try{localStorage.setItem("gh_token",st.settings.gh_token)}catch(e){}}
+    if(st.settings&&st.settings.gh_token&&isEnc(raw)){try{localStorage.setItem("gh_token_"+USER.id,st.settings.gh_token)}catch(e){}}
     STATE.open=STATE.open||{};STATE.closed=STATE.closed||[];STATE.settings={...DEF,...(STATE.settings||{})};
     try{localStorage.setItem(SK(),JSON.stringify(STATE))}catch(e){}
   }catch(e){try{const s=JSON.parse(localStorage.getItem(SK()));if(s)STATE=s}catch(_){}}
