@@ -34,6 +34,9 @@ h1{font-size:19px;font-weight:650;margin:0}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .guard{border-color:rgba(34,195,142,.45)}.guard.loss{border-color:rgba(240,93,93,.5)}
 .big{font-size:26px;font-weight:700}
+.vbox{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 8px}
+.vbox div{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
+.vbox b{font-size:15px}.vbox span{font-size:11px}
 .kv{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
 .kv:last-child{border:0}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px;position:relative}
@@ -132,6 +135,11 @@ async function saveState(msg){
 }
 
 function priceOf(t){return DATA?.tickers?.[t]?.price}
+function costSar(){return Object.values(STATE.open).reduce((a,p)=>a+(p.entries||[]).reduce((b,e)=>b+e.px*e.qty,0),0)*USD_SAR}
+function mktSar(){return Object.entries(STATE.open).reduce((a,[t,p])=>{const q=(p.entries||[]).reduce((b,e)=>b+e.qty,0),avg=(p.entries||[]).reduce((b,e)=>b+e.px*e.qty,0)/(q||1);return a+q*(priceOf(t)??avg)},0)*USD_SAR}
+function cashSar(){const s=S();return s.cash_sar!=null?s.cash_sar:Math.max(0,s.capital_sar-costSar())}
+function capitalSar(){return cashSar()+mktSar()}
+function moveCash(deltaSar){STATE.settings={...S(),cash_sar:Math.round((cashSar()+deltaSar)*100)/100}}
 function posCalc(t){
   const p=STATE.open[t];if(!p||!p.entries?.length)return null;
   const q=p.entries.reduce((a,e)=>a+e.qty,0),avg=p.entries.reduce((a,e)=>a+e.px*e.qty,0)/q;
@@ -169,6 +177,11 @@ function render(){
       <div class="bar"><i style="right:0;width:${pos}%;background:${p.pnl>=0?"var(--g)":"var(--r)"}"></i></div>
       <div class="row mut" style="margin-top:4px"><span>وقف ${N(f2(p.stop))}</span><span>${tsOn?`<span class="${over?"dn":""}">⏱ ${N(mmss(p.mins))} / ${s.time_stop_min}د</span>`:N(mmss(p.mins))}</span><span>هدف ${N(f2(p.tgt))}</span></div>
       <div class="mut" style="margin-top:4px">${p.nextAdd?`التعزيز ${p.adds+1}/${s.max_adds} عند ${N(f2(p.nextAdd))}`:`استخدمت كل دفعات التعزيز (${s.max_adds})`}</div>
+      <div class="vbox">
+        <div><span class="mut">التكلفة</span><b class="n">${f0(p.avg*p.q*USD_SAR)} ر</b><span class="n mut">$${f0(p.avg*p.q)}</span></div>
+        <div><span class="mut">القيمة السوقية</span><b class="n">${f0(p.px*p.q*USD_SAR)} ر</b><span class="n mut">$${f0(p.px*p.q)}</span></div>
+        <div><span class="mut">الربح / الخسارة</span><b class="n ${p.usd>=0?"up":"dn"}">${f0(p.usd*USD_SAR)} ر</b><span class="n ${p.usd>=0?"up":"dn"}">${sgn(p.pnl)} · $${f0(p.usd)}</span></div>
+      </div>
       <div class="grid2" style="margin-top:10px"><button class="btn bn" data-add="${esc(t)}">عزّز ×2</button><button class="btn br" data-exit="${esc(t)}">خرجت</button></div>
     </div>`}).join("");
 
@@ -210,7 +223,7 @@ $("#sbg").onclick=closeSheet;
 
 function entrySheet(t){
   if(STATE.open[t])return addSheet(t);
-  const s=S(),px=priceOf(t)||0,cap=s.capital_sar/USD_SAR;
+  const s=S(),px=priceOf(t)||0,cap=capitalSar()/USD_SAR,cash=cashSar();
   let pct=s.lots[0];
   const qOf=(p,pr)=>pr?Math.floor(cap*p/100/pr):0;
   openSheet(`<div class="row"><span class="sym">دخول ${esc(t)}</span><button class="mut" id="x">إغلاق</button></div>
@@ -219,16 +232,16 @@ function entrySheet(t){
     <label class="f">الكمية <input id="qty" inputmode="numeric" value="${qOf(pct,px)}"></label>
     <div class="mut" id="info" style="margin:8px 0 12px"></div>
     <button class="btn bg" id="ok">تأكيد الدخول</button>`);
-  const upd=()=>{const pr=+$("#px").value,q=+$("#qty").value;$("#info").innerHTML=`القيمة ${N(f0(pr*q*USD_SAR))} ر · الوقف ${N(f2(pr*(1-s.stop_pct/100)))} · خسارة الوقف ${N(f0(pr*q*s.stop_pct/100*USD_SAR))} ر`;
+  const upd=()=>{const pr=+$("#px").value,q=+$("#qty").value,v=pr*q*USD_SAR;$("#info").innerHTML=`القيمة ${N(f0(v))} ر (${N("$"+f0(pr*q))}) · الوقف ${N(f2(pr*(1-s.stop_pct/100)))} · خسارة الوقف ${N(f0(pr*q*s.stop_pct/100*USD_SAR))} ر<br>رأس المال ${N(f0(capitalSar()))} ر · الكاش المتاح ${N(f0(cash))} ر`+(v>cash+1?`<br><span class="dn">أكبر من الكاش المتاح</span>`:"");
     document.querySelectorAll("[data-qp]").forEach(e=>e.textContent=`${f0(qOf(+e.dataset.qp,pr))} سهم`)};
   document.querySelectorAll(".lot").forEach(b=>b.onclick=()=>{pct=+b.dataset.p;document.querySelectorAll(".lot").forEach(x=>x.classList.toggle("on",x===b));$("#qty").value=qOf(pct,+$("#px").value);upd()});
   $("#px").oninput=()=>{$("#qty").value=qOf(pct,+$("#px").value);upd()};$("#qty").oninput=upd;upd();
   $("#x").onclick=closeSheet;
   $("#ok").onclick=()=>{const pr=+$("#px").value,q=+$("#qty").value;if(!(pr>0&&q>0)){toast("اكتب السعر والكمية");return}
-    STATE.open[t]={entries:[{t:new Date().toISOString(),px:pr,qty:q}]};closeSheet();saveState(`دخول ${t}`)};
+    moveCash(-pr*q*USD_SAR);STATE.open[t]={entries:[{t:new Date().toISOString(),px:pr,qty:q}]};closeSheet();saveState(`دخول ${t}`)};
 }
 function addSheet(t){
-  const p=posCalc(t),s=S(),pr=priceOf(t)||p.avg,cap=s.capital_sar/USD_SAR,free=cap-p.avg*p.q;
+  const p=posCalc(t),s=S(),pr=priceOf(t)||p.avg,free=cashSar()/USD_SAR;
   if(p.adds>=s.max_adds)toast(`وصلت حد التعزيز (${s.max_adds}) — تقدر تكمل لو تبي`);
   openSheet(`<div class="row"><span class="sym">تعزيز ${esc(t)} · ${p.adds+1}/${s.max_adds}</span><button class="mut" id="x">إغلاق</button></div>
     <div class="mut" style="margin:6px 0">التعزيز = نفس الكمية اللي معك (${N(f0(p.q))} سهم) فيصير المجموع ${N(f0(p.q*2))}</div>
@@ -240,7 +253,7 @@ function addSheet(t){
     $("#info").innerHTML=`المتوسط الجديد ${N(f2(na))} · الوقف ${N(f2(na*(1-s.stop_pct/100)))}<br>خسارة لو ضرب الوقف ≈ ${N(f0((p.q+q)*na*s.stop_pct/100*USD_SAR))} ر`+(x*q>free?`<br><span class="dn">الكاش ما يكفي — المتاح تقريبًا ${N(f0(free/x))} سهم</span>`:"")};
   $("#px").oninput=upd;$("#qty").oninput=upd;upd();$("#x").onclick=closeSheet;
   $("#ok").onclick=()=>{const x=+$("#px").value,q=+$("#qty").value;if(!(x>0&&q>0)){toast("اكتب السعر والكمية");return}
-    STATE.open[t].entries.push({t:new Date().toISOString(),px:x,qty:q});closeSheet();saveState(`تعزيز ${t}`)};
+    moveCash(-x*q*USD_SAR);STATE.open[t].entries.push({t:new Date().toISOString(),px:x,qty:q});closeSheet();saveState(`تعزيز ${t}`)};
 }
 function exitSheet(t){
   const p=posCalc(t);
@@ -254,13 +267,14 @@ function exitSheet(t){
     STATE.closed.push({sym:t,qty:p.q,avg:+p.avg.toFixed(4),exit_px:x,entry_t:STATE.open[t].entries[0].t,exit_t:new Date().toISOString(),
       adds:p.adds,minutes:+p.mins.toFixed(1),pnl_pct:+((x/p.avg-1)*100).toFixed(3),pnl_sar:Math.round((x-p.avg)*p.q*USD_SAR)});
     if(STATE.closed.length>500)STATE.closed=STATE.closed.slice(-500);
-    delete STATE.open[t];closeSheet();saveState(`خروج ${t}`)};
+    moveCash(x*p.q*USD_SAR);delete STATE.open[t];closeSheet();saveState(`خروج ${t}`)};
 }
 function settingsSheet(){
   const s=S();
   const F=(k,l,step)=>`<label class="f">${l}<input data-k="${k}" inputmode="decimal" value="${s[k]}"></label>`;
   openSheet(`<div class="row"><span class="sym">الإعدادات</span><button class="mut" id="x">إغلاق</button></div>
-    ${F("capital_sar","رأس المال (ريال)")}
+    <label class="f">الكاش المتاح (ريال)<input data-k="cash_sar" inputmode="decimal" value="${Math.round(cashSar())}"></label>
+    <div class="mut" style="padding:6px 0 2px">رأس المال = الكاش + قيمة صفقاتك = ${N(f0(capitalSar()))} ر — يتحدث تلقائيًا مع كل دخول وخروج</div>
     <label class="f">الكميات (%)<input data-k="lots" value="${s.lots.join(",")}"></label>
     ${F("stop_pct","وقف بالسعر %")}${F("target_pct","الهدف %")}
     <label class="f">وقف بالوقت<button class="sw ${s.time_stop_enabled?"on":""}" id="ts" role="switch" aria-checked="${s.time_stop_enabled}" aria-label="وقف بالوقت"></button></label>

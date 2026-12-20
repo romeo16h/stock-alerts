@@ -351,8 +351,7 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts):
     if n_adds < S["max_adds"] and price <= last_px * (1 - S["add_spacing_pct"] / 100):
         add_q = q
         new_avg = (avg * q + price * add_q) / (q + add_q)
-        cap_usd = S["capital_sar"] / USD_SAR
-        free = cap_usd - avg * q
+        free = S["_cash_usd"]
         cash_note = "" if add_q * price <= free else f"\n⚠️ الكاش ما يكفي — المتاح تقريبًا {free / price:,.0f} سهم"
         loss_at_stop = (q + add_q) * new_avg * S["stop_pct"] / 100
         fire(f"add{n_adds + 1}", f"➕ نقطة تعزيز {n_adds + 1}/{S['max_adds']} — {head}\n"
@@ -373,6 +372,10 @@ def cycle(prev, fund, test=False):
     now = datetime.now(timezone.utc)
     st = load_state()
     S = st["settings"]
+    cost_usd = sum(e["px"] * e["qty"] for p in st["open"].values() for e in p.get("entries", []))
+    cash_sar = S.get("cash_sar")
+    S["_cash_usd"] = (cash_sar if cash_sar is not None else max(0, S["capital_sar"] - cost_usd * USD_SAR)) / USD_SAR
+    S["_capital_usd"] = S["_cash_usd"] + cost_usd
     alerts = prev.get("_alerts", {})
     out = {"updated": now.isoformat(timespec="seconds"), "market_open": market_open(now),
            "settings": S, "tickers": {}, "_alerts": alerts}
@@ -431,7 +434,7 @@ def cycle(prev, fund, test=False):
                 k = f"{t}|setup|{c1[i]['t']}"
                 if status == "buy" and k not in alerts and t not in st["open"]:
                     alerts[k] = now.isoformat(timespec="seconds")
-                    cap = S["capital_sar"] / USD_SAR
+                    cap = S["_capital_usd"]
                     lots = " · ".join(f"{p}%={int(cap * p / 100 / price)}" for p in S["lots"])
                     rate_txt = f"\nنجح تاريخيًا {rate}% من {bt[key]['n']} مرة" if rate is not None else ""
                     tg_send(f"🟢 فرصة — {t} عند {fmt(price)}\n{strategies.NAMES[key]}\n{reason}\n"
