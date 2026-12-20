@@ -667,6 +667,12 @@ def main():
     if MODE == "recover":
         send_recovery()
         return
+    if MODE == "presence":
+        uid = os.environ.get("PRESENCE_USER", "")
+        u = next((x for x in users() if x["id"] == uid), None)
+        if u and uid != users()[0]["id"]:
+            tg_send(f"🟢 {u['name']} فتح التطبيق\n{when()}")
+        return
     if MODE == "notify":
         # برا وقت السوق: يشيك على صفقات الموظفين بس ويرسل التنبيهات
         if market_open():

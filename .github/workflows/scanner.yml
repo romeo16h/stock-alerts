@@ -7,7 +7,7 @@ on:
     - cron: "0 19 * * 1-5"    # التشغيلة الثانية: تكمل لين الإغلاق
     - cron: "*/10 * * * *"    # برا وقت السوق: تنبيهات صفقات الموظفين كل 10 دقائق
   repository_dispatch:
-    types: [notify, recover]   # يطلبها التطبيق مباشرة (تكفيها صلاحية Contents)
+    types: [notify, recover, presence]   # يطلبها التطبيق مباشرة (تكفيها صلاحية Contents)
   workflow_dispatch:
     inputs:
       mode:
@@ -40,6 +40,7 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           STATE_KEY: ${{ secrets.STATE_KEY }}
+          PRESENCE_USER: ${{ github.event.client_payload.user }}
           WHATSAPP_PHONE: ${{ secrets.WHATSAPP_PHONE }}
           WHATSAPP_APIKEY: ${{ secrets.WHATSAPP_APIKEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

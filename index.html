@@ -428,7 +428,7 @@ function unlockSheet(){
     LOCKED=false;await refresh();
     if(LOCKED){try{localStorage.removeItem("state_pass")}catch(e){}const n=badTry();$("#uok").textContent="افتح";
       $("#uerr").textContent=n>=3?"أرسلنا كلمة السر لتيليجرام المالك":`كلمة السر غلط (${n}/3)`;$("#upw").value="";return}
-    try{localStorage.setItem("bad_tries",0)}catch(e){}closeSheet();toast("انفتح ✓");render();if(needCash())setTimeout(cashSheet,350)};
+    try{localStorage.setItem("bad_tries",0)}catch(e){}closeSheet();toast("انفتح ✓");render();presencePing();if(needCash())setTimeout(cashSheet,350)};
   $("#uok").onclick=go;$("#upw").onkeydown=e=>{if(e.key==="Enter")go()};setTimeout(()=>$("#upw").focus(),250);
 }
 function needCash(){return !LOCKED&&(STATE.settings||{}).cash_sar==null}
@@ -445,6 +445,14 @@ function cashSheet(){
     logCash(S().cash_sar,v);STATE.settings={...S(),cash_sar:v};closeSheet();saveState("الكاش");toast("انحفظ ✓")};
   $("#cok").onclick=go;$("#cashIn").onkeydown=e=>{if(e.key==="Enter")go()};setTimeout(()=>$("#cashIn").focus(),250);
 }
+function presencePing(){
+  // يبلّغ المالك إن الموظف فتح التطبيق — مو من جوال المالك، ومرة كل 15 دقيقة كحد أقصى
+  try{if(!USER||!USERS[0]||USER.id===USERS[0].id||localStorage.getItem("gh_token")||LOCKED||!tok())return;
+    const k="ping_"+USER.id,last=+(localStorage.getItem(k)||0);if(Date.now()-last<15*60000)return;
+    localStorage.setItem(k,Date.now());
+    fetch(`${API}/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({event_type:"presence",client_payload:{user:USER.id}})}).catch(()=>{})}catch(e){}
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)presencePing()});
 function showPick(){
   $("#pickList").innerHTML=USERS.map(u=>`<button class="pickbtn" data-user="${esc(u.id)}">${esc(u.name)}</button>`).join("");
   $("#pick").style.display="flex";
@@ -454,7 +462,7 @@ function pickUser(id){
   STATE={settings:{...DEF},open:{},closed:[]};
   try{const s=JSON.parse(localStorage.getItem(SK()));if(s)STATE=s}catch(e){}
   $("#who").textContent=`· ${USER.name} ⇄`;$("#pick").style.display="none";render();
-  refresh().then(()=>{if(LOCKED)unlockSheet();else if(needCash())cashSheet()});
+  refresh().then(()=>{if(LOCKED)unlockSheet();else{presencePing();if(needCash())cashSheet()}});
 }
 $("#pickList").addEventListener("click",e=>{const b=e.target.closest("[data-user]");if(b)pickUser(b.dataset.user)});
 $("#who").onclick=showPick;
