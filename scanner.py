@@ -456,6 +456,32 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts, uid="rami", uname=""
             "next_add": round(last_px * (1 - S["add_spacing_pct"] / 100), 2) if n_adds < S["max_adds"] else None}
 
 
+def team_watch(US, states, prev_seen):
+    """يبلّغ المالك لما موظف يشتري أو يعزز أو يبيع."""
+    seen = {}
+    owner = US[0]["id"]
+    for u in US:
+        uid, st = u["id"], states[u["id"]]
+        cur = {t: [[e["t"], e["px"], e["qty"]] for e in p.get("entries", [])] for t, p in st["open"].items()}
+        closed = st.get("closed") or []
+        seen[uid] = {"open": cur, "n_closed": len(closed)}
+        old = prev_seen.get(uid)
+        if uid == owner or old is None:
+            continue
+        name = u["name"]
+        for t, ents in cur.items():
+            before = old["open"].get(t, [])
+            for e in ents[len(before):] if len(ents) > len(before) else []:
+                verb = "اشترى" if not before and e is ents[0] else "عزّز"
+                tg_send(f"👤 {name} {verb} {t}\n{e[2]:g} سهم عند {fmt(e[1])} · القيمة {e[1] * e[2] * USD_SAR:,.0f} ريال")
+        for c in closed[old["n_closed"]:]:
+            em = "🟢" if c.get("pnl_sar", 0) >= 0 else "🔴"
+            tg_send(f"{em} 👤 {name} باع {c['sym']}\n{c['qty']:g} سهم · متوسط {fmt(c['avg'])} ← بيع {fmt(c['exit_px'])}\n"
+                    f"{'ربح' if c.get('pnl_sar', 0) >= 0 else 'خسارة'} {c.get('pnl_pct', 0):+.2f}% ({c.get('pnl_sar', 0):,} ريال) · "
+                    f"المدة {c.get('minutes', 0):.0f} دقيقة")
+    return seen
+
+
 BASE_Q = {"pullback": 60, "lower_band": 55, "breakout": 55}
 
 
@@ -467,6 +493,7 @@ def cycle(prev, fund, test=False):
     S = st["settings"]
     all_open = {t for x in states.values() for t in x["open"]}
     chats = list(dict.fromkeys(c for c in [TG_CHAT] + [str(x["settings"].get("telegram_chat_id") or "").strip() for x in states.values()] if c and c != "0"))
+    seen = team_watch(US, states, prev.get("_seen", {}))
     alerts = prev.get("_alerts", {})
     out = {"updated": now.isoformat(timespec="seconds"), "market_open": market_open(now),
            "tickers": {}, "_alerts": alerts}
@@ -575,6 +602,7 @@ def cycle(prev, fund, test=False):
     cutoff = now - timedelta(days=2)
     out["_alerts"] = {k: v for k, v in alerts.items() if datetime.fromisoformat(v) > cutoff}
     out["_bt"] = bt_cache
+    out["_seen"] = seen
     publish(out)
     if test:
         tg_send("✅ اختبار رادار الأسهم نجح\n\n" + "\n".join(summary or ["ما وصلت بيانات — راجع سجل التشغيل"]))
