@@ -113,9 +113,9 @@ const hdr=(raw)=>{const h={Accept:raw?"application/vnd.github.raw":"application/
 
 async function recoverPass(){
   if(!tok()){toast("أضف مفتاح GitHub أول");return}
-  if(!confirm("نرسل كلمة سر الصفقات لتيليجرامك وإيميلك؟"))return;
+  if(!confirm("نرسل كلمة سر الصفقات لتيليجرامك وواتسابك؟"))return;
   try{const r=await fetch(`${API}/actions/workflows/scanner.yml/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({ref:"main",inputs:{mode:"recover"}})});
-    if(r.status===204)toast("بتوصلك خلال دقيقة على تيليجرام والإيميل");
+    if(r.status===204)toast("بتوصلك خلال دقيقة على تيليجرام والواتساب");
     else if(r.status===403||r.status===404)toast("مفتاح GitHub يحتاج صلاحية Actions: Read and write");
     else toast("ما قدرت أطلبها ("+r.status+")");
   }catch(e){toast("تأكد من النت")}
@@ -311,7 +311,7 @@ function settingsSheet(){
     ${F("min_quality","أقل جودة للتنبيه")}${F("close_warn_min","تنبيه قبل الإغلاق (دقيقة)")}
     <div class="sec">كلمة سر الصفقات (التشفير) — نفس اللي في GitHub Secrets باسم STATE_KEY</div>
     <input class="wide" id="pw" type="password" autocomplete="off" placeholder="كلمة سر طويلة" value="${esc(pass())}">
-    <button class="mut" style="text-decoration:underline;margin-top:6px" data-recover="1">نسيت كلمة السر؟ أرسلها لتيليجرامي وإيميلي</button>
+    <button class="mut" style="text-decoration:underline;margin-top:6px" data-recover="1">نسيت كلمة السر؟ أرسلها لتيليجرامي وواتسابي</button>
     <div class="sec">مفتاح GitHub (يتخزن على جوالك فقط)</div>
     <input class="wide" id="tk" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(tok())}">
     <button class="btn bg" id="ok" style="margin-top:14px">حفظ</button>`);

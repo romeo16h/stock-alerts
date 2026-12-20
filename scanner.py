@@ -36,7 +36,7 @@ DEADLINE_MIN = int(os.environ.get("DEADLINE_MINUTES", "345"))
 STATE_KEY = os.environ.get("STATE_KEY", "")
 OFFLINE_DIR = os.environ.get("OFFLINE_DIR")  # للاختبار المحلي فقط
 
-SECRETS = [s for s in (FINVIZ_TOKEN, TG_TOKEN, STATE_KEY) if s]
+SECRETS = [s for s in (FINVIZ_TOKEN, TG_TOKEN, STATE_KEY, os.environ.get("WHATSAPP_APIKEY", "")) if s]
 
 
 def log(msg):
@@ -249,6 +249,22 @@ def send_email(subject, body):
         return False
 
 
+def send_whatsapp(text):
+    """واتساب عن طريق CallMeBot (مجاني للاستخدام الشخصي)."""
+    phone, key = os.environ.get("WHATSAPP_PHONE", ""), os.environ.get("WHATSAPP_APIKEY", "")
+    if not (phone and key):
+        log("واتساب غير مضبوط — تخطيت الإرسال")
+        return False
+    q = urllib.parse.urlencode({"phone": phone, "text": text, "apikey": key})
+    try:
+        http_get(f"https://api.callmebot.com/whatsapp.php?{q}")
+        log("أرسلت رسالة واتساب")
+        return True
+    except Exception as e:
+        log(f"فشل إرسال واتساب ({e})")
+        return False
+
+
 def send_recovery():
     if not STATE_KEY:
         log("STATE_KEY مو موجود في Secrets")
@@ -257,8 +273,8 @@ def send_recovery():
             f"كلمة السر: {STATE_KEY}\n\n"
             "إذا ما طلبتها أنت، غيّرها من GitHub Secrets ومن إعدادات التطبيق. واحذف هالرسالة بعد ما تستخدمها.")
     tg_send(text)
-    send_email("استرجاع كلمة سر الصفقات — رادار الأسهم", text)
-    log("أرسلت كلمة السر لتيليجرام والإيميل")
+    send_whatsapp(text)
+    log("انتهى طلب الاسترجاع")
 
 
 def send_chat_id():
