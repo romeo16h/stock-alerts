@@ -340,10 +340,13 @@ def users():
 
 
 def user_chat(u, st):
-    """كل حساب له تيليجرامه — وإذا ما حدده، يروح لتيليجرام المالك مع اسمه."""
+    """كل حساب له تيليجرامه. حساب المالك يروح لـ TELEGRAM_CHAT_ID،
+    والموظف اللي ما حط رقمه ما توصله تنبيهات (حاليًا)."""
     c = str(st["settings"].get("telegram_chat_id") or "").strip()
     c = "" if c in ("0", "None") else c
-    return c or TG_CHAT
+    if c:
+        return c
+    return TG_CHAT if u["id"] == users()[0]["id"] else None
 
 
 def open_box(obj, what):
@@ -419,6 +422,8 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts, uid="rami", uname=""
             return
         alerts[k] = now.isoformat(timespec="seconds")
         out_alerts.append(key)
+        if not chat:
+            return
         tg_send((f"👤 {uname}\n" if uname else "") + text, chat=chat)
 
     head = f"{sym} · {q:g} سهم · متوسط {fmt(avg)} · الآن {fmt(price)} ({pnl:+.2f}%)"
