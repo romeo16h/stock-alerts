@@ -112,11 +112,11 @@ const tok=()=>{try{return localStorage.getItem("gh_token")||""}catch(e){return""
 const hdr=(raw)=>{const h={Accept:raw?"application/vnd.github.raw":"application/vnd.github+json"};if(tok())h.Authorization="Bearer "+tok();return h};
 
 async function recoverPass(){
-  if(!tok()){toast("أضف مفتاح GitHub أول");return}
+  if(!tok()){location.href=`https://github.com/${OWNER}/${REPO}/actions/workflows/scanner.yml`;return}
   if(!confirm("نرسل كلمة سر الصفقات لتيليجرامك؟"))return;
   try{const r=await fetch(`${API}/actions/workflows/scanner.yml/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({ref:"main",inputs:{mode:"recover"}})});
     if(r.status===204)toast("بتوصلك خلال دقيقة على تيليجرام");
-    else if(r.status===403||r.status===404)toast("مفتاح GitHub يحتاج صلاحية Actions: Read and write");
+    else if(r.status===403||r.status===404){toast("افتح Run workflow واختر recover");location.href=`https://github.com/${OWNER}/${REPO}/actions/workflows/scanner.yml`}
     else toast("ما قدرت أطلبها ("+r.status+")");
   }catch(e){toast("تأكد من النت")}
 }
