@@ -488,7 +488,7 @@ def team_watch(US, states, prev_seen):
                 tg_send(f"👤 {name} {verb} {t}\n{e[2]:g} سهم عند {fmt(e[1])} · القيمة {e[1] * e[2] * USD_SAR:,.0f} ريال")
         for c in new_closed:
             em = "🟢" if c.get("pnl_sar", 0) >= 0 else "🔴"
-            tg_send(f"{em} 👤 {name} باع {c['sym']}\n{c['qty']:g} سهم · متوسط {fmt(c['avg'])} ← بيع {fmt(c['exit_px'])}\n"
+            tg_send(f"{em} 👤 {name} باع {c['sym']}{' (أضيفت يدويًا)' if c.get('manual') else ''}\n{c['qty']:g} سهم · متوسط {fmt(c['avg'])} ← بيع {fmt(c['exit_px'])}\n"
                     f"{'ربح' if c.get('pnl_sar', 0) >= 0 else 'خسارة'} {c.get('pnl_pct', 0):+.2f}% ({c.get('pnl_sar', 0):,} ريال) · "
                     f"المدة {c.get('minutes', 0):.0f} دقيقة")
     return seen

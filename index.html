@@ -70,15 +70,15 @@ footer{text-align:center;margin-top:20px}
 </div>
 <header>
   <div><h1>رادار الأسهم <button id="who" style="font-size:14px;font-weight:600;color:var(--g);margin-inline-start:6px"></button></h1><div class="mut" id="upd">جاري التحميل…</div></div>
-  <div style="display:flex;gap:8px"><button class="icon" id="refresh" aria-label="تحديث">↻</button><button class="icon" id="gear" aria-label="الإعدادات">⚙︎</button></div>
+  <div style="display:flex;gap:8px"><button class="icon" id="refresh" aria-label="تحديث">↻</button><button class="icon" id="book" aria-label="السجل">☰</button><button class="icon" id="gear" aria-label="الإعدادات">⚙︎</button></div>
 </header>
 <div class="quick" id="quick" aria-label="تسجيل دخول سريع"></div>
 <div id="warns"></div>
+<div class="sec">سجل اليوم</div>
+<div id="journal"></div>
 <div id="guards"></div>
 <div class="sec">الرادار</div>
 <div id="radar"></div>
-<div class="sec">سجل اليوم</div>
-<div id="journal"></div>
 <footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.</footer>
 
 <div class="sheet-bg" id="sbg"></div>
@@ -311,6 +311,50 @@ function exitSheet(t){
     if(STATE.closed.length>500)STATE.closed=STATE.closed.slice(-500);
     moveCash(x*p.q*USD_SAR);delete STATE.open[t];closeSheet();saveState(`خروج ${t}`)};
 }
+const dayKey=iso=>{const d=new Date(iso);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
+const dayLabel=k=>new Date(k+"T12:00:00").toLocaleDateString("ar-SA-u-nu-latn",{weekday:"long",day:"numeric",month:"long"});
+function bookSheet(){
+  const cl=(STATE.closed||[]).map((c,i)=>({...c,_i:i})),days={};
+  cl.forEach(c=>{(days[dayKey(c.exit_t)]=days[dayKey(c.exit_t)]||[]).push(c)});
+  const keys=Object.keys(days).sort().reverse();
+  openSheet(`<div class="row"><span class="sym">السجل · ${esc(USER.name)}</span><button class="mut" id="x">إغلاق</button></div>
+    <button class="btn bn" id="addT" style="margin:12px 0 4px">＋ إضافة صفقة</button>
+    ${keys.length?keys.map(k=>{const tot=days[k].reduce((a,c)=>a+(c.pnl_sar||0),0);
+      return `<div class="row" style="background:var(--card2);border-radius:10px;padding:8px 10px;margin-top:12px">
+        <span style="font-weight:700">${esc(dayLabel(k))} · <span class="n ${tot>=0?"up":"dn"}">${f0(tot)}</span></span>
+        <button class="dn" style="font-size:13px" data-delday="${k}">حذف اليوم</button></div>`+
+      days[k].slice().reverse().map(c=>`<div class="kv"><span>${esc(c.sym)} <span class="mut n">${f0(c.qty)} · ${f2(c.avg)}→${f2(c.exit_px)}${c.manual?" · يدوي":""}</span></span>
+        <span><span class="n ${c.pnl_sar>=0?"up":"dn"}">${f0(c.pnl_sar)}</span> <button class="dn" style="margin-inline-start:10px;font-size:15px" data-deltr="${c._i}" aria-label="حذف">✕</button></span></div>`).join("")}).join("")
+      :`<div class="mut" style="text-align:center;padding:20px 0">ما فيه صفقات مسجلة</div>`}`);
+  $("#x").onclick=closeSheet;$("#addT").onclick=addTradeSheet;
+  document.querySelectorAll("[data-deltr]").forEach(b=>b.onclick=()=>{const c=STATE.closed[+b.dataset.deltr];
+    if(!confirm(`حذف صفقة ${c.sym} (${f0(c.pnl_sar)} ريال)؟`))return;
+    moveCash(-(c.pnl_sar||0));STATE.closed.splice(+b.dataset.deltr,1);saveState("حذف صفقة");bookSheet()});
+  document.querySelectorAll("[data-delday]").forEach(b=>b.onclick=()=>{const k=b.dataset.delday,rm=STATE.closed.filter(c=>dayKey(c.exit_t)===k);
+    if(!confirm(`حذف كل صفقات ${dayLabel(k)} (${rm.length} صفقة)؟`))return;
+    moveCash(-rm.reduce((a,c)=>a+(c.pnl_sar||0),0));STATE.closed=STATE.closed.filter(c=>dayKey(c.exit_t)!==k);saveState("حذف يوم");bookSheet()});
+}
+function addTradeSheet(){
+  const now=new Date(),syms=DATA?Object.keys(DATA.tickers):["NVDA","SPCX","ORCL"];
+  openSheet(`<div class="row"><span class="sym">إضافة صفقة</span><button class="mut" id="x">رجوع</button></div>
+    <label class="f">السهم<input id="aS" value="${esc(syms[0]||"")}" style="text-transform:uppercase"></label>
+    <label class="f">الكمية<input id="aQ" inputmode="numeric"></label>
+    <label class="f">سعر الشراء (متوسط)<input id="aB" inputmode="decimal"></label>
+    <label class="f">سعر البيع<input id="aE" inputmode="decimal"></label>
+    <label class="f">التاريخ<input id="aD" type="date" value="${dayKey(now.toISOString())}"></label>
+    <label class="f">الوقت<input id="aT" type="time" value="${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}"></label>
+    <div id="info" style="margin:10px 0 12px"></div>
+    <button class="btn bg" id="ok">حفظ الصفقة</button>`);
+  const upd=()=>{const q=+$("#aQ").value,b=+$("#aB").value,e=+$("#aE").value;
+    $("#info").innerHTML=q&&b&&e?`<span class="big n ${e>=b?"up":"dn"}">${f0((e-b)*q*USD_SAR)} ر</span> <span class="mut n">(${sgn((e/b-1)*100)})</span>`:""};
+  ["#aQ","#aB","#aE"].forEach(i=>$(i).oninput=upd);$("#x").onclick=bookSheet;
+  $("#ok").onclick=()=>{const sym=$("#aS").value.trim().toUpperCase(),q=+$("#aQ").value,b=+$("#aB").value,e=+$("#aE").value;
+    if(!sym||!(q>0&&b>0&&e>0)){toast("عبّ السهم والكمية والسعرين");return}
+    const t=new Date(`${$("#aD").value}T${$("#aT").value||"12:00"}:00`).toISOString(),pnl=Math.round((e-b)*q*USD_SAR);
+    STATE.closed.push({sym,qty:q,avg:b,exit_px:e,entry_t:t,exit_t:t,adds:0,minutes:0,pnl_pct:+((e/b-1)*100).toFixed(3),pnl_sar:pnl,manual:true});
+    STATE.closed.sort((x,y)=>new Date(x.exit_t)-new Date(y.exit_t));
+    moveCash(pnl);saveState("إضافة صفقة");bookSheet()};
+}
 function settingsSheet(){
   const s=S(),owner=USER&&USERS[0]&&USER.id===USERS[0].id;
   const F=(k,l,step)=>`<label class="f">${l}<input data-k="${k}" inputmode="decimal" value="${s[k]}"></label>`;
@@ -359,6 +403,7 @@ document.addEventListener("click",e=>{
   if(c&&!e.target.closest("button")){const t=c.dataset.card;OPENED.has(t)?OPENED.delete(t):OPENED.add(t);c.classList.toggle("open")}
 });
 $("#gear").onclick=settingsSheet;
+$("#book").onclick=()=>{if(!USER)return;if(LOCKED){toast("اكتب كلمة سر الصفقات أول");return}bookSheet()};
 async function refresh(){await Promise.all([loadData(),loadState()]);render()}
 $("#refresh").onclick=()=>USER&&refresh().then(()=>toast("تحدّث"));
 function badTry(){let n=0;try{n=+(localStorage.getItem("bad_tries")||0)+1;localStorage.setItem("bad_tries",n)}catch(e){}
