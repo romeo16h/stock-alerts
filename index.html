@@ -178,6 +178,7 @@ function costSar(){return Object.values(STATE.open).reduce((a,p)=>a+(p.entries||
 function mktSar(){return Object.entries(STATE.open).reduce((a,[t,p])=>{const q=(p.entries||[]).reduce((b,e)=>b+e.qty,0),avg=(p.entries||[]).reduce((b,e)=>b+e.px*e.qty,0)/(q||1);return a+q*(priceOf(t)??avg)},0)*USD_SAR}
 function cashSar(){const s=S();return s.cash_sar!=null?s.cash_sar:Math.max(0,s.capital_sar-costSar())}
 function capitalSar(){return cashSar()+mktSar()}
+function logCash(from,to){if(from===to)return;STATE.cash_log=(STATE.cash_log||[]).concat([{t:new Date().toISOString(),from:from==null?null:Math.round(from),to:Math.round(to)}]).slice(-100)}
 function moveCash(deltaSar){STATE.settings={...S(),cash_sar:Math.round((cashSar()+deltaSar)*100)/100}}
 function posCalc(t){
   const p=STATE.open[t];if(!p||!p.entries?.length)return null;
@@ -391,7 +392,8 @@ function settingsSheet(){
         else toast(`كلمة السر غلط (${n}/3)`);return}
       try{localStorage.setItem("bad_tries",0)}catch(e){}
       if(!was)STATE.settings=ns;saveState("تشفير")})}
-    STATE.settings=ns;closeSheet();refresh().then(()=>{STATE.settings=ns;saveState("تعديل الإعدادات")})};
+    const oldCash=Math.round(cashSar());
+    STATE.settings=ns;closeSheet();refresh().then(()=>{if(Math.round(ns.cash_sar)!==oldCash)logCash(oldCash,ns.cash_sar);STATE.settings=ns;saveState("تعديل الإعدادات")})};
 }
 
 document.addEventListener("click",e=>{
@@ -436,7 +438,7 @@ function cashSheet(){
     <div class="mut" style="text-align:center;margin-top:10px">تقدر تعدله بعدين من ⚙︎، ويتحدث لحاله مع كل دخول وخروج</div>`);
   const go=()=>{const v=Number(String($("#cashIn").value).replace(/[,\s٬]/g,"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)));
     if(!(v>=0)||$("#cashIn").value===""){$("#cerr").textContent="اكتب المبلغ بالأرقام";return}
-    STATE.settings={...S(),cash_sar:v};closeSheet();saveState("الكاش");toast("انحفظ ✓")};
+    logCash(S().cash_sar,v);STATE.settings={...S(),cash_sar:v};closeSheet();saveState("الكاش");toast("انحفظ ✓")};
   $("#cok").onclick=go;$("#cashIn").onkeydown=e=>{if(e.key==="Enter")go()};setTimeout(()=>$("#cashIn").focus(),250);
 }
 function showPick(){

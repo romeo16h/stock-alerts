@@ -474,7 +474,8 @@ def team_watch(US, states, prev_seen):
         cur = {t: [[e["t"], e["px"], e["qty"]] for e in p.get("entries", [])] for t, p in st["open"].items()}
         closed = st.get("closed") or []
         cid = lambda c: f"{c.get('sym')}|{c.get('exit_t')}|{c.get('qty')}"
-        seen[uid] = {"open": cur, "closed_ids": [cid(c) for c in closed][-600:],
+        cash_log = st.get("cash_log") or []
+        seen[uid] = {"cash_last": cash_log[-1]["t"] if cash_log else "", "open": cur, "closed_ids": [cid(c) for c in closed][-600:],
                      "closed_info": [[cid(c), c.get("sym"), c.get("qty"), c.get("pnl_sar", 0), (c.get("exit_t") or "")[:10]]
                                      for c in closed][-600:]}
         old = prev_seen.get(uid)
@@ -488,6 +489,12 @@ def team_watch(US, states, prev_seen):
             for e in ents[len(before):] if len(ents) > len(before) else []:
                 verb = "اشترى" if not before and e is ents[0] else "عزّز"
                 tg_send(f"👤 {name} {verb} {t}\n{e[2]:g} سهم عند {fmt(e[1])} · القيمة {e[1] * e[2] * USD_SAR:,.0f} ريال")
+        # تعديلات الكاش اليدوية
+        if "cash_last" in old:
+            for x in cash_log:
+                if x.get("t", "") > old["cash_last"]:
+                    fr = "—" if x.get("from") is None else f"{x['from']:,}"
+                    tg_send(f"💰 👤 {name} عدّل الكاش\nمن {fr} ← إلى {x.get('to', 0):,} ريال")
         # صفقات انحذفت من السجل
         now_ids = {cid(c) for c in closed}
         gone = [x for x in (old.get("closed_info") or []) if x[0] not in now_ids]
