@@ -57,14 +57,19 @@ input.wide{width:100%;text-align:left;font-size:12px}
 .sw{width:46px;height:28px;border-radius:14px;background:var(--line);position:relative}
 .sw::after{content:"";position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}
 .sw.on{background:var(--g)}.sw.on::after{right:21px}
+.pickbtn{padding:20px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:20px;font-weight:700;text-align:center}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;transition:.2s;z-index:20;pointer-events:none}
 .toast.show{opacity:1}
 footer{text-align:center;margin-top:20px}
 </style>
 </head>
 <body>
+<div id="pick" style="position:fixed;inset:0;background:var(--bg);z-index:30;display:flex;flex-direction:column;justify-content:center;padding:24px">
+  <div style="text-align:center;margin-bottom:28px"><div style="font-size:22px;font-weight:700">رادار الأسهم</div><div class="mut" style="margin-top:6px">اختر الحساب</div></div>
+  <div id="pickList" style="display:grid;gap:12px"></div>
+</div>
 <header>
-  <div><h1>رادار الأسهم</h1><div class="mut" id="upd">جاري التحميل…</div></div>
+  <div><h1>رادار الأسهم <button id="who" style="font-size:14px;font-weight:600;color:var(--g);margin-inline-start:6px"></button></h1><div class="mut" id="upd">جاري التحميل…</div></div>
   <div style="display:flex;gap:8px"><button class="icon" id="refresh" aria-label="تحديث">↻</button><button class="icon" id="gear" aria-label="الإعدادات">⚙︎</button></div>
 </header>
 <div class="quick" id="quick" aria-label="تسجيل دخول سريع"></div>
@@ -87,6 +92,8 @@ const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
 const USD_SAR = 3.75;
 const DEF = {capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,close_warn_min:15};
 let DATA=null, STATE={settings:{...DEF},open:{},closed:[]}, SHA=null, OPENED=new Set(), LOCKED=false, BADPASS=false;
+let USERS=[{id:"rami",name:"رامي",file:"state.json"},{id:"badr",name:"بدر",file:"state_badr.json"},{id:"asem",name:"عاصم",file:"state_asem.json"}], USER=null;
+const SK=()=>"state_"+(USER?USER.id:"x");
 const pass=()=>{try{return localStorage.getItem("state_pass")||""}catch(e){return""}};
 // ---------- التشفير (AES-256-GCM + PBKDF2) ----------
 const KEYS={};
@@ -128,12 +135,12 @@ async function loadData(){
   catch(e){try{DATA=DATA||JSON.parse(localStorage.getItem("last"))}catch(_){}}
 }
 async function loadState(){
-  try{const r=await fetch(`${API}/contents/state.json?ref=state`,{headers:hdr(false),cache:"no-cache"});
-    if(r.status===404){SHA=null;return}
+  try{const r=await fetch(`${API}/contents/${USER.file}?ref=state`,{headers:hdr(false),cache:"no-cache"});
+    if(r.status===404){SHA=null;LOCKED=false;STATE={settings:{...DEF},open:{},closed:[]};return}
     if(!r.ok)throw 0;const j=await r.json();SHA=j.sha;const raw=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,"")))));const st=await openBox(raw);if(!st){LOCKED=true;return}LOCKED=false;STATE=st;
     STATE.open=STATE.open||{};STATE.closed=STATE.closed||[];STATE.settings={...DEF,...(STATE.settings||{})};
-    try{localStorage.setItem("state",JSON.stringify(STATE))}catch(e){}
-  }catch(e){try{const s=JSON.parse(localStorage.getItem("state"));if(s)STATE=s}catch(_){}}
+    try{localStorage.setItem(SK(),JSON.stringify(STATE))}catch(e){}
+  }catch(e){try{const s=JSON.parse(localStorage.getItem(SK()));if(s)STATE=s}catch(_){}}
 }
 async function ensureBranch(){
   const r=await fetch(`${API}/git/ref/heads/state`,{headers:hdr(false)});if(r.ok)return;
@@ -142,7 +149,7 @@ async function ensureBranch(){
   await fetch(`${API}/git/refs`,{method:"POST",headers:hdr(false),body:JSON.stringify({ref:"refs/heads/state",sha:m.object.sha})});
 }
 async function saveState(msg){
-  try{localStorage.setItem("state",JSON.stringify(STATE))}catch(e){}
+  try{localStorage.setItem(SK(),JSON.stringify(STATE))}catch(e){}
   render();
   if(!tok()){toast("انحفظ على جوالك فقط — أضف مفتاح GitHub من الإعدادات عشان يوصل للحارس");return}
   if(LOCKED){toast("الصفقات مقفلة — اكتب كلمة السر الصحيحة من ⚙︎ أول");return}
@@ -150,9 +157,9 @@ async function saveState(msg){
     try{
       if(!SHA)await ensureBranch();
       const payload=pass()?await encObj(STATE,pass()):STATE;
-      const body={message:pass()?"تحديث":msg,content:b64(JSON.stringify(payload)),branch:"state"};if(SHA)body.sha=SHA;
-      const r=await fetch(`${API}/contents/state.json`,{method:"PUT",headers:hdr(false),body:JSON.stringify(body)});
-      if(r.status===409||r.status===422){const g=await fetch(`${API}/contents/state.json?ref=state`,{headers:hdr(false),cache:"no-cache"});if(g.ok)SHA=(await g.json()).sha;continue}
+      const body={message:pass()?`تحديث ${USER.id}`:msg,content:b64(JSON.stringify(payload)),branch:"state"};if(SHA)body.sha=SHA;
+      const r=await fetch(`${API}/contents/${USER.file}`,{method:"PUT",headers:hdr(false),body:JSON.stringify(body)});
+      if(r.status===409||r.status===422){const g=await fetch(`${API}/contents/${USER.file}?ref=state`,{headers:hdr(false),cache:"no-cache"});if(g.ok)SHA=(await g.json()).sha;continue}
       if(!r.ok)throw new Error(r.status);
       SHA=(await r.json()).content.sha;toast("تم ✓");return;
     }catch(e){if(a)toast("ما قدرت أحفظ — تأكد من المفتاح والنت")}
@@ -299,7 +306,7 @@ function exitSheet(t){
 function settingsSheet(){
   const s=S();
   const F=(k,l,step)=>`<label class="f">${l}<input data-k="${k}" inputmode="decimal" value="${s[k]}"></label>`;
-  openSheet(`<div class="row"><span class="sym">الإعدادات</span><button class="mut" id="x">إغلاق</button></div>
+  openSheet(`<div class="row"><span class="sym">الإعدادات · ${esc(USER?USER.name:"")}</span><button class="mut" id="x">إغلاق</button></div>
     <label class="f">الكاش المتاح (ريال)<input data-k="cash_sar" inputmode="decimal" value="${Math.round(cashSar())}"></label>
     <div class="mut" style="padding:6px 0 2px">رأس المال = الكاش + قيمة صفقاتك = ${N(f0(capitalSar()))} ر — يتحدث تلقائيًا مع كل دخول وخروج</div>
     <label class="f">الكميات (%)<input data-k="lots" value="${s.lots.join(",")}"></label>
@@ -308,6 +315,7 @@ function settingsSheet(){
     ${F("time_stop_min","مدة الوقف بالوقت (دقيقة)")}
     ${F("max_adds","حد دفعات التعزيز")}${F("add_spacing_pct","مسافة التعزيز %")}
     ${F("bb_len","بولينجر — الطول")}${F("bb_mult","بولينجر — الانحراف")}${F("rsi_len","RSI — الطول")}
+    <label class="f">تيليجرام هذا الحساب (Chat ID)<input data-k="telegram_chat_id" data-str="1" inputmode="numeric" value="${esc(s.telegram_chat_id||"")}"></label>
     ${F("min_quality","أقل جودة للتنبيه")}${F("close_warn_min","تنبيه قبل الإغلاق (دقيقة)")}
     <div class="sec">كلمة سر الصفقات (التشفير) — نفس اللي في GitHub Secrets باسم STATE_KEY</div>
     <input class="wide" id="pw" type="password" autocomplete="off" placeholder="كلمة سر طويلة" value="${esc(pass())}">
@@ -318,7 +326,7 @@ function settingsSheet(){
   $("#ts").onclick=e=>{e.preventDefault();const b=$("#ts");b.classList.toggle("on");b.setAttribute("aria-checked",b.classList.contains("on"))};
   $("#x").onclick=closeSheet;
   $("#ok").onclick=()=>{const ns={...s};
-    document.querySelectorAll("[data-k]").forEach(i=>{const k=i.dataset.k;ns[k]=k==="lots"?i.value.split(",").map(Number).filter(x=>x>0):Number(i.value)});
+    document.querySelectorAll("[data-k]").forEach(i=>{const k=i.dataset.k;ns[k]=k==="lots"?i.value.split(",").map(Number).filter(x=>x>0):i.dataset.str?i.value.trim():Number(i.value)});
     ns.time_stop_enabled=$("#ts").classList.contains("on");
     try{const v=$("#tk").value.trim();v?localStorage.setItem("gh_token",v):localStorage.removeItem("gh_token")}catch(e){}
     const oldPw=pass();try{const v=$("#pw").value;v?localStorage.setItem("state_pass",v):localStorage.removeItem("state_pass")}catch(e){}
@@ -341,11 +349,23 @@ document.addEventListener("click",e=>{
 });
 $("#gear").onclick=settingsSheet;
 async function refresh(){await Promise.all([loadData(),loadState()]);render()}
-$("#refresh").onclick=()=>refresh().then(()=>toast("تحدّث"));
-try{const s=JSON.parse(localStorage.getItem("state"));if(s)STATE=s;const d=JSON.parse(localStorage.getItem("last"));if(d)DATA=d}catch(e){}
-render();refresh();
-setInterval(()=>{if(!document.hidden&&!$("#sheet").classList.contains("show"))refresh()},60000);
-setInterval(()=>{if(Object.keys(STATE.open).length&&!$("#sheet").classList.contains("show"))render()},1000);
+$("#refresh").onclick=()=>USER&&refresh().then(()=>toast("تحدّث"));
+function showPick(){
+  $("#pickList").innerHTML=USERS.map(u=>`<button class="pickbtn" data-user="${esc(u.id)}">${esc(u.name)}</button>`).join("");
+  $("#pick").style.display="flex";
+}
+function pickUser(id){
+  USER=USERS.find(u=>u.id===id);SHA=null;LOCKED=false;OPENED=new Set();
+  STATE={settings:{...DEF},open:{},closed:[]};
+  try{const s=JSON.parse(localStorage.getItem(SK()));if(s)STATE=s}catch(e){}
+  $("#who").textContent=`· ${USER.name} ⇄`;$("#pick").style.display="none";render();refresh();
+}
+$("#pickList").addEventListener("click",e=>{const b=e.target.closest("[data-user]");if(b)pickUser(b.dataset.user)});
+$("#who").onclick=showPick;
+try{const d=JSON.parse(localStorage.getItem("last"));if(d)DATA=d}catch(e){}
+fetch("config.json",{cache:"no-cache"}).then(r=>r.json()).then(c=>{if(c.users&&c.users.length)USERS=c.users}).catch(()=>{}).finally(showPick);
+setInterval(()=>{if(USER&&!document.hidden&&!$("#sheet").classList.contains("show"))refresh()},60000);
+setInterval(()=>{if(USER&&Object.keys(STATE.open).length&&!$("#sheet").classList.contains("show"))render()},1000);
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 </body>

@@ -1,17 +1,50 @@
 {
-  "tickers": ["NVDA", "SPCX", "ORCL"],
+  "tickers": [
+    "NVDA",
+    "SPCX",
+    "ORCL"
+  ],
   "finviz_base": "https://elite.finviz.com",
   "signal_timeframe": "i5",
   "price_timeframe": "i1",
   "loop_seconds": 60,
   "fundamentals_refresh_minutes": 30,
   "alert_cooldown_minutes": 30,
-  "weights": { "technical": 0.6, "fundamental": 0.4 },
-  "verdict": { "buy_at_or_above": 65, "sell_at_or_below": 35 },
+  "weights": {
+    "technical": 0.6,
+    "fundamental": 0.4
+  },
+  "verdict": {
+    "buy_at_or_above": 65,
+    "sell_at_or_below": 35
+  },
   "strategies": {
-    "ready": { "enabled": true, "name": "الاستراتيجية الجاهزة (MACD + RSI + EMA50)" },
-    "custom": { "enabled": false, "name": "استراتيجيتي" }
+    "ready": {
+      "enabled": true,
+      "name": "الاستراتيجية الجاهزة (MACD + RSI + EMA50)"
+    },
+    "custom": {
+      "enabled": false,
+      "name": "استراتيجيتي"
+    }
   },
   "stop_atr_multiple": 1.5,
-  "target_atr_multiple": 3.0
+  "target_atr_multiple": 3.0,
+  "users": [
+    {
+      "id": "rami",
+      "name": "رامي",
+      "file": "state.json"
+    },
+    {
+      "id": "badr",
+      "name": "بدر",
+      "file": "state_badr.json"
+    },
+    {
+      "id": "asem",
+      "name": "عاصم",
+      "file": "state_asem.json"
+    }
+  ]
 }

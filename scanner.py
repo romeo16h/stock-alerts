@@ -311,23 +311,39 @@ DEFAULT_SETTINGS = {
 USD_SAR = 3.75
 
 
-def load_state():
-    """مراكزك وإعداداتك — تكتبها اللوحة في فرع state."""
+def load_state(fname="state.json"):
+    """مراكز وإعدادات حساب واحد — تكتبها اللوحة في فرع state."""
     st = None
     if OFFLINE_DIR:
-        p = os.path.join(OFFLINE_DIR, "state.json")
+        p = os.path.join(OFFLINE_DIR, fname)
         st = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
     elif GH_TOKEN and REPO:
         try:
-            st = json.loads(http_get(f"https://api.github.com/repos/{REPO}/contents/state.json?ref=state",
+            st = json.loads(http_get(f"https://api.github.com/repos/{REPO}/contents/{fname}?ref=state",
                                      headers={"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github.raw"}))
         except Exception:
             st = None
-    st = open_box(st, "ملف الصفقات") if st else None
+    st = open_box(st, f"ملف الصفقات ({fname})") if st else None
     st = st or {}
     st["settings"] = {**DEFAULT_SETTINGS, **(st.get("settings") or {})}
     st.setdefault("open", {})
+    S = st["settings"]
+    cost_usd = sum(e["px"] * e["qty"] for p in st["open"].values() for e in p.get("entries", []))
+    cash_sar = S.get("cash_sar")
+    S["_cash_usd"] = (cash_sar if cash_sar is not None else max(0, S["capital_sar"] - cost_usd * USD_SAR)) / USD_SAR
+    S["_capital_usd"] = S["_cash_usd"] + cost_usd
     return st
+
+
+def users():
+    return CFG.get("users") or [{"id": "rami", "name": "", "file": "state.json"}]
+
+
+def user_chat(u, st):
+    """كل حساب له تيليجرامه — وإذا ما حدده، يروح لتيليجرام المالك مع اسمه."""
+    c = str(st["settings"].get("telegram_chat_id") or "").strip()
+    c = "" if c in ("0", "None") else c
+    return c or TG_CHAT
 
 
 def open_box(obj, what):
@@ -382,7 +398,7 @@ def fmt(x, d=2):
     return "-" if x is None else f"{x:,.{d}f}"
 
 
-def guard(sym, pos, price, ind, S, now, alerts, out_alerts):
+def guard(sym, pos, price, ind, S, now, alerts, out_alerts, uid="rami", uname="", chat=None):
     """يراقب صفقتك المفتوحة ويرسل التنبيهات."""
     ent = pos.get("entries") or []
     if not ent:
@@ -390,7 +406,7 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts):
     q = sum(e["qty"] for e in ent)
     avg = sum(e["px"] * e["qty"] for e in ent) / q
     last_px = ent[-1]["px"]
-    pid = f"{sym}|{ent[0]['t']}"
+    pid = f"{uid}|{sym}|{ent[0]['t']}"
     pnl = (price / avg - 1) * 100
     stop_px, tgt_px = avg * (1 - S["stop_pct"] / 100), avg * (1 + S["target_pct"] / 100)
     t0 = datetime.fromisoformat(ent[0]["t"].replace("Z", "+00:00"))
@@ -403,7 +419,7 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts):
             return
         alerts[k] = now.isoformat(timespec="seconds")
         out_alerts.append(key)
-        tg_send(text)
+        tg_send((f"👤 {uname}\n" if uname else "") + text, chat=chat)
 
     head = f"{sym} · {q:g} سهم · متوسط {fmt(avg)} · الآن {fmt(price)} ({pnl:+.2f}%)"
     if price <= stop_px:
@@ -440,18 +456,18 @@ BASE_Q = {"pullback": 60, "lower_band": 55, "breakout": 55}
 
 def cycle(prev, fund, test=False):
     now = datetime.now(timezone.utc)
-    st = load_state()
+    US = users()
+    states = {u["id"]: load_state(u["file"]) for u in US}
+    st = states[US[0]["id"]]  # إعدادات الرادار من حساب المالك
     S = st["settings"]
-    cost_usd = sum(e["px"] * e["qty"] for p in st["open"].values() for e in p.get("entries", []))
-    cash_sar = S.get("cash_sar")
-    S["_cash_usd"] = (cash_sar if cash_sar is not None else max(0, S["capital_sar"] - cost_usd * USD_SAR)) / USD_SAR
-    S["_capital_usd"] = S["_cash_usd"] + cost_usd
+    all_open = {t for x in states.values() for t in x["open"]}
+    chats = list(dict.fromkeys(c for c in [TG_CHAT] + [str(x["settings"].get("telegram_chat_id") or "").strip() for x in states.values()] if c and c != "0"))
     alerts = prev.get("_alerts", {})
     out = {"updated": now.isoformat(timespec="seconds"), "market_open": market_open(now),
-           "settings": S, "tickers": {}, "_alerts": alerts}
+           "tickers": {}, "_alerts": alerts}
     bt_cache = prev.get("_bt", {})
     summary = []
-    syms = list(dict.fromkeys(CFG["tickers"] + list(st["open"].keys())))
+    syms = list(dict.fromkeys(CFG["tickers"] + sorted(all_open)))
     for t in syms:
         old = prev.get("tickers", {}).get(t, {})
         try:
@@ -502,17 +518,24 @@ def cycle(prev, fund, test=False):
                 setup = {"key": key, "name": strategies.NAMES[key], "reason": reason, "quality": q,
                          "rate": rate, "n": bt[key]["n"]}
                 k = f"{t}|setup|{c1[i]['t']}"
-                if status == "buy" and k not in alerts and t not in st["open"]:
+                if status == "buy" and k not in alerts:
                     alerts[k] = now.isoformat(timespec="seconds")
                     cap = S["_capital_usd"]
                     lots = " · ".join(f"{p}%={int(cap * p / 100 / price)}" for p in S["lots"])
                     rate_txt = f"\nنجح تاريخيًا {rate}% من {bt[key]['n']} مرة" if rate is not None else ""
-                    tg_send(f"🟢 فرصة — {t} عند {fmt(price)}\n{strategies.NAMES[key]}\n{reason}\n"
-                            f"الجودة {q}{rate_txt}\nالوقف {fmt(price * (1 - S['stop_pct'] / 100))} · "
-                            f"الهدف {fmt(price * (1 + S['target_pct'] / 100))}\nالكميات: {lots}")
+                    for ch in chats:
+                        tg_send(f"🟢 فرصة — {t} عند {fmt(price)}\n{strategies.NAMES[key]}\n{reason}\n"
+                                f"الجودة {q}{rate_txt}\nالوقف {fmt(price * (1 - S['stop_pct'] / 100))} · "
+                                f"الهدف {fmt(price * (1 + S['target_pct'] / 100))}\nالكميات ({US[0]['name'] or 'حسابك'}): {lots}", chat=ch)
                     log(f"{t}: فرصة {key} ({q})")
 
-        g = guard(t, st["open"][t], price, ind, S, now, alerts, []) if t in st["open"] else None
+        g = {}
+        for u in US:
+            us = states[u["id"]]
+            if t in us["open"]:
+                ch = user_chat(u, us)
+                g[u["id"]] = guard(t, us["open"][t], price, ind, us["settings"], now, alerts, [], u["id"],
+                                   u["name"] if (ch == TG_CHAT and u["id"] != US[0]["id"]) else "", ch)
 
         pc = f.get("prev_close")
         atr_d = f.get("atr_d")
@@ -527,7 +550,7 @@ def cycle(prev, fund, test=False):
         out["tickers"][t] = {
             "price": round(price, 2),
             "change_pct": round((price / pc - 1) * 100, 2) if pc else None,
-            "company": f.get("company"), "status": status, "setup": setup, "guard": g,
+            "company": f.get("company"), "status": status, "setup": setup, "guards": g,
             "score": score, "tech": ts, "fund": fs, "reasons": (tw + fw)[:5],
             "ind": {"vwap": round(ind["vwap"][-1], 2), "bb_up": round(ind["bb_up"][-1], 2),
                     "bb_mid": round(ind["bb_mid"][-1], 2), "bb_lo": round(ind["bb_lo"][-1], 2),
