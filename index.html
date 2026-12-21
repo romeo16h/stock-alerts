@@ -711,11 +711,13 @@ function settingsSheet(){
     <div class="seg2" style="margin-top:0"><button id="tpA" class="${(s.tp_mode||"auto")==="auto"?"on":""}">تلقائي — مقترح لكل سهم</button><button id="tpM" class="${s.tp_mode==="manual"?"on":""}">يدوي</button></div>
     <div class="mut" style="font-size:13px">التلقائي يتحدث بعد إغلاق كل يوم حسب نتائج آخر أسبوعين. السهم اللي ما فيه تركيبة رابحة يستخدم أرقامك اليدوية.</div>
     ${Object.entries(DATA?.suggest||{}).map(([t,v])=>`<div class="kv"><span>${esc(t)}</span><span>${v.best?N(`هدف ${v.best.tg}% · وقف ${v.best.sp}%`):`<span class="mut">ما فيه تركيبة رابحة</span>`}</span></div>`).join("")}
+    <div id="manualBox" ${(s.tp_mode||"auto")==="auto"?"hidden":""}>
     ${F("stop_pct","وقف بالسعر % (يدوي)")}${F("target_pct","الهدف % (يدوي)")}
     <label class="f">وقف بالوقت<button class="sw ${s.time_stop_enabled?"on":""}" id="ts" role="switch" aria-checked="${s.time_stop_enabled}" aria-label="وقف بالوقت"></button></label>
     ${F("time_stop_min","مدة الوقف بالوقت (دقيقة)")}
     ${F("max_adds","حد دفعات التعزيز")}${F("add_spacing_pct","مسافة التعزيز %")}
     ${F("bb_len","بولينجر — الطول")}${F("bb_mult","بولينجر — الانحراف")}${F("rsi_len","RSI — الطول")}
+    </div>
     ${owner?"":`<div class="sec">مفتاح GitHub الخاص بحساب ${esc(USER.name)} — يتشفّر ويتخزن معه، وصاحبه يكفيه يكتب كلمة سر الصفقات</div>
     <input class="wide" data-k="gh_token" data-str="1" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(s.gh_token||"")}">
     <div class="sec">تيليجرام ${esc(USER.name)}</div>
@@ -753,7 +755,7 @@ function settingsSheet(){
     <button class="btn bg" id="ok" style="margin-top:14px">حفظ</button>`);
   if(!owner)tgSetup();
   let tpm=s.tp_mode==="manual"?"manual":"auto";
-  [["tpA","auto"],["tpM","manual"]].forEach(([id,v])=>$("#"+id).onclick=e=>{e.preventDefault();tpm=v;$("#tpA").classList.toggle("on",v==="auto");$("#tpM").classList.toggle("on",v==="manual")});
+  [["tpA","auto"],["tpM","manual"]].forEach(([id,v])=>$("#"+id).onclick=e=>{e.preventDefault();tpm=v;$("#tpA").classList.toggle("on",v==="auto");$("#tpM").classList.toggle("on",v==="manual");$("#manualBox").hidden=v==="auto"});
   $("#nTG").onclick=e=>{e.preventDefault();const b=$("#nTG");b.classList.toggle("on");b.setAttribute("aria-checked",b.classList.contains("on"))};
   $("#nAPP").onclick=async e=>{e.preventDefault();const b=$("#nAPP"),on=!b.classList.contains("on");
     if(on){const r=await pushEnable();if(!r.ok){$("#nMsg").textContent=r.msg;return}
