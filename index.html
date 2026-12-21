@@ -244,7 +244,14 @@ function render(){
         <div class="kv"><span class="mut">VWAP</span>${N(f2(iv.vwap))}</div>
         <div class="kv"><span class="mut">بولينجر (علوي · منتصف · سفلي)</span>${N(`${f2(iv.bb_up)} · ${f2(iv.bb_mid)} · ${f2(iv.bb_lo)}`)}</div>
         <div class="kv"><span class="mut">RSI · الحجم/المتوسط</span>${N(`${iv.rsi??"-"} · ${iv.vol_ratio??"-"}×`)}</div>
-        <div class="kv"><span class="mut">نسب نجاح الإعدادات (30 يوم)</span><span class="n" style="font-size:12px">${Object.entries(x.backtest||{}).map(([k,v])=>`${{pullback:"ارتداد",lower_band:"سفلي",breakout:"اختراق"}[k]} ${v.rate??"-"}%`).join(" · ")}</span></div>
+        ${(()=>{const k=(st&&st.key&&st.key!=="avoid")?st.key:"pullback",b=(x.backtest||{})[k]||{},bn={pre:"قبل الافتتاح",open:"أول الجلسة",mid:"منتصف الجلسة",close:"آخر الجلسة",post:"بعد الإغلاق"};
+          const bb=Object.entries(b.buckets||{}).filter(([,v])=>v.n>=5).sort((a,c)=>c[1].rate-a[1].rate)[0],you=(x.you||{})[k],lv=x.levels||{};
+          return `<div class="kv"><span class="mut">وقف · هدف مقترح للسهم</span>${x.best&&x.best.n>=15&&x.best.ev>0?N(`${x.best.stop}% · ${x.best.target}%`):"-"}</div>
+          <div class="kv"><span class="mut">أفضل وقت (${{pullback:"ارتداد",lower_band:"سفلي",breakout:"اختراق"}[k]})</span>${bb?`<span>${bn[bb[0]]} ${N(bb[1].rate+"%")}</span>`:"-"}</div>
+          <div class="kv"><span class="mut">حركة معتادة بعد الإشارة (لك · ضدك)</span>${b.mfe!=null?N(`+${b.mfe}% · −${b.mae}%`):"-"}</div>
+          <div class="kv"><span class="mut">مقاومة · دعم قريب</span>${N(`${lv.res?f2(lv.res[0]):"-"} · ${lv.sup?f2(lv.sup[0]):"-"}`)}</div>
+          ${you&&you.n>=5?`<div class="kv"><span class="mut">فوزك أنت على هالإعداد</span>${N(you.rate+"% ("+you.n+")")}</div>`:""}`})()}
+        <div class="kv"><span class="mut">نسب نجاح الإعدادات (آخر أسبوعين)</span><span class="n" style="font-size:12px">${Object.entries(x.backtest||{}).map(([k,v])=>`${{pullback:"ارتداد",lower_band:"سفلي",breakout:"اختراق"}[k]} ${v.rate??"-"}%`).join(" · ")}</span></div>
         <div class="kv"><span class="mut">مدى اليوم المتوقع</span>${x.range?N(f2(x.range.low)+" – "+f2(x.range.high)):"-"}</div>
         <div class="kv"><span class="mut">هدف المحللين</span>${N(f2(fu.target))}${x.upside_pct!=null?` <span class="n ${x.upside_pct>=0?"up":"dn"}">(${sgn(x.upside_pct)})</span>`:""}</div>
         <div class="kv"><span class="mut">التقييم (فني · مالي)</span>${N(`${x.score} (${x.tech} · ${x.fund})`)}</div>

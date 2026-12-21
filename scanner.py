@@ -19,6 +19,7 @@ from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 
 import crypto_box
+import history
 import indicators
 import strategies
 
@@ -480,7 +481,15 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts, uid="rami", uname=""
         free = S["_cash_usd"]
         cash_note = "" if add_q * price <= free else f"⚠️ الكاش ما يكفي — المتاح تقريبًا {free / price:,.0f} سهم"
         loss_at_stop = (q + add_q) * new_avg * S["stop_pct"] / 100
-        fire(f"add{n_adds + 1}", msg(f"➕ نقطة تعزيز {n_adds + 1}/{S['max_adds']}➕",
+        odds_line = ""
+        if f"{pid}|add{n_adds + 1}" not in alerts:
+            try:
+                od = history.add_odds(ind, (avg - price) / avg * 100, S["target_pct"], S["stop_pct"])
+                if od["rate"] is not None and od["n"] >= 5:
+                    odds_line = f"📊 تاريخيًا رجع لمتوسطك + الهدف {od['rate']}% من {times_ar(od['n'])}"
+            except Exception:
+                pass
+        fire(f"add{n_adds + 1}", msg(f"➕ نقطة تعزيز {n_adds + 1}/{S['max_adds']}➕", odds_line,
                                      f"التعزيز {add_q:g} سهم (المجموع {q + add_q:g})",
                                      f"المتوسط الجديد {usd(new_avg)}",
                                      f"الخسارة لو ضرب الوقف {sar(loss_at_stop)}", cash_note))
@@ -562,6 +571,15 @@ def team_watch(US, states, prev_seen):
     return seen
 
 
+def times_ar(n, one="مرة", two="مرتين", few="مرات"):
+    """صيغة العدد بالعربي: مرة، مرتين، 3–10 مرات، 11+ مرة."""
+    if n == 1:
+        return f"{one} واحدة" if one == "مرة" else f"{one} وحدة"
+    if n == 2:
+        return two
+    return f"{n} {few}" if 3 <= n <= 10 else f"{n} {one}"
+
+
 BASE_Q = {"pullback": 60, "lower_band": 55, "breakout": 55}
 
 
@@ -578,6 +596,7 @@ def cycle(prev, fund, test=False):
     out = {"updated": now.isoformat(timespec="seconds"), "market_open": market_open(now), "session": session(now),
            "tickers": {}, "_alerts": alerts}
     bt_cache = prev.get("_bt", {})
+    setup_hist = prev.get("_setup_hist", {})
     summary = []
     syms = list(dict.fromkeys(CFG["tickers"] + sorted(all_open)))
     for t in syms:
@@ -603,12 +622,18 @@ def cycle(prev, fund, test=False):
         score = clamp(ts * CFG["weights"]["technical"] + fs * CFG["weights"]["fundamental"])
 
         # نسب النجاح التاريخية — تنحسب كل 15 دقيقة
+        cfg = [S["target_pct"], S["stop_pct"], S["bb_len"], S["bb_mult"], len(c1) // 500]
         bt = bt_cache.get(t)
-        if not bt or (time.time() - bt.get("_at", 0)) > 900 or bt.get("_cfg") != [S["target_pct"], S["stop_pct"], S["bb_len"], S["bb_mult"]]:
-            bt = {k: strategies.backtest(ind, k, S["target_pct"], S["stop_pct"]) for k in strategies.BUY_SETUPS}
+        if not bt or (time.time() - bt.get("_at", 0)) > 900 or bt.get("_cfg") != cfg:
+            st_ = history.setup_stats(ind, c1, S["target_pct"], S["stop_pct"])
+            bt = {k: v for k, v in st_.items()}
+            bt["_levels"] = history.levels(ind)
             bt["_at"] = time.time()
-            bt["_cfg"] = [S["target_pct"], S["stop_pct"], S["bb_len"], S["bb_mult"]]
+            bt["_cfg"] = cfg
             bt_cache[t] = bt
+        best = bt.get("_best")
+        res_lvl, sup_lvl = history.nearest_levels(bt.get("_levels") or [], price)
+        user_stats = history.user_setup_stats(states[US[0]["id"]].get("closed"), setup_hist)
 
         found = strategies.scan(ind, i)
         setup, status = None, "wait"
@@ -618,16 +643,25 @@ def cycle(prev, fund, test=False):
                 status = "avoid"
                 setup = {"key": key, "name": strategies.NAMES[key], "reason": reason}
             else:
+                hist_list = setup_hist.setdefault(t, [])
+                if not hist_list or hist_list[-1][2] != c1[i]["t"]:
+                    hist_list.append([now.isoformat(timespec="seconds"), key, c1[i]["t"]])
+                    del hist_list[:-300]
+                bk = history.bucket_of(c1[i]["t"])
+                kb = bt[key].get("buckets", {}).get(bk) if bk else None
                 q = BASE_Q[key]
                 va = ind["vol_avg"][i]
                 q += 10 if ind["close"][i] > ind["vwap"][i] else -10
                 q += 10 if va and ind["vol"][i] > 1.2 * va else 0
-                ny = now.astimezone(NY)
-                q += 10 if 9 * 60 + 30 <= ny.hour * 60 + ny.minute <= 12 * 60 else 0
                 q -= 10 if session(now) in ("pre", "post") else 0  # سيولة أقل برا الجلسة
                 rate = bt[key]["rate"]
                 if rate is not None and bt[key]["n"] >= 5:
                     q += 10 if rate >= 60 else -10 if rate < 45 else 0
+                if kb and kb["n"] >= 5 and rate is not None:  # وقته المفضل أو لا
+                    q += 10 if kb["rate"] >= rate + 10 else -10 if kb["rate"] <= rate - 10 else 0
+                us_ = user_stats.get(key)
+                if us_ and us_["n"] >= 5:
+                    q += 5 if us_["rate"] >= 70 else -5 if us_["rate"] < 45 else 0
                 q = clamp(q)
                 status = "buy" if q >= S["min_quality"] else "wait"
                 setup = {"key": key, "name": strategies.NAMES[key], "reason": reason, "quality": q,
@@ -635,13 +669,33 @@ def cycle(prev, fund, test=False):
                 k = f"{t}|setup|{c1[i]['t']}"
                 if status == "buy" and k not in alerts:
                     alerts[k] = now.isoformat(timespec="seconds")
+                    use_best = best and best["ev"] > 0 and best["n"] >= 15
+                    dt_, ds_ = (best["target"], best["stop"]) if use_best else (S["target_pct"], S["stop_pct"])
+                    idx = history.occurrences(ind, key)
+                    r_disp = history.rate(ind, idx, dt_, ds_)
+                    sub = [x for x in idx if history.bucket_of(c1[x]["t"]) == bk]
+                    r_b = history.rate(ind, sub, dt_, ds_)
+                    lines = [f"🟢 فرصة {t} · {fmt(price)}$", strategies.NAMES[key], "━━━━━━━━━━"]
+                    if r_disp["rate"] is not None and r_disp["n"] >= 5:
+                        lines.append(f"📊 نجح {r_disp['rate']}% من {times_ar(r_disp['n'])}")
+                    elif r_disp["n"]:
+                        lines.append(f"📊 عينة صغيرة: ظهر {times_ar(r_disp['n'])} بس")
+                    if r_b["n"] >= 5 and r_disp["rate"] is not None:
+                        tag = "وقته المفضل" if r_b["rate"] >= r_disp["rate"] + 5 else "وقت أضعف" if r_b["rate"] <= r_disp["rate"] - 5 else "وقت عادي"
+                        lines.append(f"⏰ {tag} ({history.bucket_name(bk)}: {r_b['rate']}% من {times_ar(r_b['n'])})")
+                    lines.append(f"🎯 هدف {fmt(price * (1 + dt_ / 100))}$ · 🛑 وقف {fmt(price * (1 - ds_ / 100))}$"
+                                 + (" (مقترحة للسهم)" if use_best else ""))
+                    if r_disp["min_to_tgt"]:
+                        lines.append(f"⏱ يوصل الهدف عادة خلال {r_disp['min_to_tgt']} دقيقة")
+                    if res_lvl:
+                        lines.append(f"🧱 مقاومة قريبة {fmt(res_lvl[0])}$ (لمسها {times_ar(res_lvl[1])})")
+                    if us_ and us_["n"] >= 5:
+                        lines.append(f"👤 فوزك أنت على هالإعداد {us_['rate']}% ({times_ar(us_['n'], 'صفقة', 'صفقتين', 'صفقات')})")
                     cap = S["_capital_usd"]
                     lots = " · ".join(f"{p}%={int(cap * p / 100 / price)}" for p in S["lots"])
-                    rate_txt = f"\nنجح تاريخيًا {rate}% من {bt[key]['n']} مرة" if rate is not None else ""
+                    lines += ["━━━━━━━━━━", f"الجودة {q} · الكميات: {lots}", when()]
                     for ch in chats:
-                        tg_send(f"🟢 فرصة — {t} عند {fmt(price)}\n{strategies.NAMES[key]}\n{reason}\n"
-                                f"الجودة {q}{rate_txt}\nالوقف {fmt(price * (1 - S['stop_pct'] / 100))} · "
-                                f"الهدف {fmt(price * (1 + S['target_pct'] / 100))}\nالكميات ({US[0]['name'] or 'حسابك'}): {lots}\n{when()}", chat=ch)
+                        tg_send("\n".join(lines), chat=ch)
                     log(f"{t}: فرصة {key} ({q})")
 
         g = {}
@@ -672,6 +726,10 @@ def cycle(prev, fund, test=False):
                     "rsi": round(ind["rsi"][-1], 1) if ind["rsi"][-1] else None,
                     "vol_ratio": round(ind["vol"][-2] / va, 2) if va else None},
             "backtest": {k: v for k, v in bt.items() if not k.startswith("_")},
+            "best": best,
+            "levels": {"res": [round(res_lvl[0], 2), res_lvl[1]] if res_lvl else None,
+                       "sup": [round(sup_lvl[0], 2), sup_lvl[1]] if sup_lvl else None},
+            "you": user_stats,
             "fundamental": {k: (round(f[k], 2) if isinstance(f.get(k), float) else f.get(k))
                             for k in ("pe", "fpe", "peg", "target", "recom", "eps_next_y", "market_cap", "earnings")},
             "upside_pct": round((f["target"] / price - 1) * 100, 1) if f.get("target") else None,
@@ -685,6 +743,7 @@ def cycle(prev, fund, test=False):
     cutoff = now - timedelta(days=2)
     out["_alerts"] = {k: v for k, v in alerts.items() if datetime.fromisoformat(v) > cutoff}
     out["_bt"] = bt_cache
+    out["_setup_hist"] = setup_hist
     out["_seen"] = seen
     publish(out)
     if test:
