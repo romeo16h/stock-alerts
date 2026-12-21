@@ -1273,6 +1273,74 @@ def analyze_entry(t, uid, px=None):
     return res, "\n".join(L)
 
 
+def run_replay():
+    """تشخيص: يعيد يوم التداول الأخير شمعة شمعة ويقارن الفرص الفعلية بقرار الرادار (للسجل فقط)."""
+    t = (os.environ.get("TICKER") or "NVDA").strip().upper()
+    S = load_state(users()[0]["file"])["settings"]
+    c1 = candles(t, "i1")
+    ind = indicators.compute_scalp(c1, int(S["bb_len"]), float(S["bb_mult"]), int(S["rsi_len"]))
+    day = c1[-1]["t"][:10]
+    tg, sp = S["target_pct"], S["stop_pct"]
+    bt = history.setup_stats(ind, c1, tg, sp)
+    log(f"{t} {day}: هدف {tg}% وقف {sp}% · نجاح تاريخي: " + ", ".join(f"{k}={bt[k]['rate']}%/{bt[k]['n']}" for k in ("pullback", "lower_band", "breakout")))
+    from collections import Counter
+    said, opp_said, why = Counter(), Counter(), Counter()
+    opps, flagged = [], []
+    for i in range(30, len(c1) - 1):
+        if c1[i]["t"][:10] != day or not ("09:30" <= c1[i]["t"][11:16] < "16:00"):
+            continue
+        f_ = strategies.scan(ind, i)
+        k = f_[0] if f_ else "none"
+        q = None
+        if f_ and k != "avoid":
+            q = BASE_Q[k] + (10 if ind["close"][i] > ind["vwap"][i] else -10)
+            va = ind["vol_avg"][i]
+            q += 10 if va and ind["vol"][i] > 1.2 * va else 0
+            r = bt[k]
+            if r["rate"] is not None and r["n"] >= 5:
+                q += 10 if r["rate"] >= 60 else -10 if r["rate"] < 45 else 0
+            k = f"{k}:{'buy' if q >= S['min_quality'] else 'wait'}"
+        said[k] += 1
+        if k.endswith(":buy"):
+            flagged.append(c1[i]["t"][11:16])
+        e = c1[i]["close"]
+        win = None
+        for j in range(i + 1, min(i + 31, len(c1))):
+            if c1[j]["low"] <= e * (1 - sp / 100):
+                win = False
+                break
+            if c1[j]["high"] >= e * (1 + tg / 100):
+                win = True
+                break
+        if win:
+            opps.append(i)
+            opp_said[k] += 1
+            c, vw, mid, rsi, rp = ind["close"][i], ind["vwap"][i], ind["bb_mid"][i], ind["rsi"][i], ind["rsi"][i - 1]
+            if vw and c < vw:
+                why["تحت VWAP"] += 1
+            if rp is not None and not (38 <= rp <= 55):
+                why["RSI برا 38-55"] += 1
+            if rsi is not None and rp is not None and rsi <= rp:
+                why["RSI ما لف لفوق"] += 1
+            if mid and min(ind["low"][i], ind["low"][i - 1]) > ind["bb_mid"][i - 1] * 1.0005:
+                why["ما لمس المنتصف"] += 1
+    n = sum(said.values())
+    log(f"شموع الجلسة {n} · قرار الرادار: " + ", ".join(f"{k}={v}" for k, v in said.most_common()))
+    log(f"دخولات كانت بتنجح (هدف قبل وقف خلال 30د): {len(opps)} من {n} = {round(100 * len(opps) / max(n, 1))}%")
+    log("وش قال الرادار عند هالدخولات: " + ", ".join(f"{k}={v}" for k, v in opp_said.most_common()))
+    log("ليش ما انطبق الارتداد عندها: " + ", ".join(f"{k}={v}" for k, v in why.most_common()))
+    log("أوقات تنبيهات الشراء: " + (", ".join(flagged[:40]) or "ولا وحدة"))
+    lows = []
+    for i in opps:
+        tt = c1[i]["t"][11:16]
+        if not lows or tt > lows[-1][0]:
+            lows.append((tt, round(c1[i]["close"], 2)))
+    log("عينة من الدخولات الناجحة: " + ", ".join(f"{a}@{b}" for a, b in lows[::max(1, len(lows) // 25)][:25]))
+    hi = max(x["high"] for x in c1 if x["t"][:10] == day)
+    lo = min(x["low"] for x in c1 if x["t"][:10] == day)
+    log(f"مدى اليوم {lo:.2f}–{hi:.2f} ({(hi / lo - 1) * 100:.2f}%)")
+
+
 def run_analyze():
     import re
     t = str(os.environ.get("TICKER", "")).strip().upper()
@@ -1319,6 +1387,9 @@ def main():
         return
     if MODE == "analyze":
         run_analyze()
+        return
+    if MODE == "replay":
+        run_replay()
         return
     if MODE == "tglink":
         run_tglink()
