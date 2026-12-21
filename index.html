@@ -39,6 +39,7 @@ h1{font-size:19px;font-weight:650;margin:0}
 .fold .car{font-size:14px;transition:transform .2s}.fold[aria-expanded="false"] .car{transform:rotate(90deg)}
 .fbody[hidden]{display:none}.fc{font-size:11px;color:var(--g)}
 .tpinfo summary::-webkit-details-marker{display:none}
+.hold summary::-webkit-details-marker{display:none}
 .sec{font-size:12px;color:var(--mut);margin:14px 2px 8px;letter-spacing:.02em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -299,6 +300,11 @@ function render(){
       <div class="bar"><i style="right:0;width:${pos}%;background:${p.pnl>=0?"var(--g)":"var(--r)"}"></i></div>
       <div class="row mut" style="margin-top:4px"><span>وقف ${N(f2(p.stop))}</span><span>${tsOn?`<span class="${over?"dn":""}">⏱ ${N(mmss(p.mins))} / ${s.time_stop_min}د</span>`:N(mmss(p.mins))}</span><span>هدف ${N(f2(p.tgt))}</span></div>
       <div class="mut" style="margin-top:4px">${p.nextAdd?`التعزيز ${p.adds+1}/${s.max_adds} عند ${N(f2(p.nextAdd))}`:`استخدمت كل دفعات التعزيز (${s.max_adds})`}</div>
+      ${(hv=>hv?`<details class="hold" style="margin-top:10px"><summary style="list-style:none;cursor:pointer;border-radius:10px;padding:9px 12px;display:flex;justify-content:space-between;align-items:center;font-weight:700;background:${{sell_profit:"var(--gbg)",sell_loss:"rgba(240,93,93,.13)",close_risk:"rgba(242,193,78,.13)",wait:"rgba(242,193,78,.13)"}[hv.v]};color:${{sell_profit:"var(--g)",sell_loss:"var(--r)",close_risk:"#f2c14e",wait:"#f2c14e"}[hv.v]}">
+          <span>${{sell_profit:"🟢 بيع بربح",sell_loss:"🔴 بيع بخسارة",close_risk:"⚠️ قرّب الإغلاق وأنت خسران",wait:"🟡 انتظر"}[hv.v]}</span><span class="mut" style="font-weight:400;font-size:13px">ليش؟ ▾</span></summary>
+        <div style="padding:6px 2px 0">${hv.why.map(([k,x])=>`<div style="display:flex;gap:8px;padding:3px 0;font-size:14px"><b style="color:${k==="ok"?"var(--g)":k==="no"?"var(--r)":"#f2c14e"};min-width:12px">${k==="ok"?"✓":k==="no"?"✗":"!"}</b><span>${esc(x).replace(/-?[\d,]+ ريال/g,m=>M(+m.replace(/[^\d-]/g,"")))}</span></div>`).join("")}
+          ${hv.flip?`<div class="mut" style="font-size:13px;margin-top:4px">${esc(hv.flip)}</div>`:""}
+          <div class="mut" style="font-size:12px;margin-top:4px">مؤشرات مساعدة وليست توصية · القرار لك</div></div></details>`:"")(DATA?.hold?.[USER?.id]?.[t])}
       <div class="row" style="margin-top:8px"><span class="mut">نبهني لما يرجع فوق متوسطي</span><button class="sw ${STATE.open[t].be_alert?"on":""}" data-be="${esc(t)}" role="switch" aria-checked="${!!STATE.open[t].be_alert}" aria-label="تنبيه الرجوع فوق المتوسط لـ ${esc(t)}"></button></div>
       <div class="vbox">
         <div><span class="mut">التكلفة</span><b class="n">${M(p.avg*p.q*USD_SAR)}</b><span class="n mut">${M(p.avg*p.q*USD_SAR,0,1)}</span></div>

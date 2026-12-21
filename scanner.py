@@ -972,6 +972,92 @@ def tp_for(S, t, suggest):
     return S["target_pct"], S["stop_pct"]
 
 
+ODDS_CACHE = {}
+
+
+def hold_view(t, pos, price, ind, c1, S, lv, f, now):
+    """بيع أو انتظر؟ حكم للصفقة المفتوحة مع المبررات."""
+    ent = pos.get("entries") or []
+    q = sum(e["qty"] for e in ent)
+    if not q or not price:
+        return None
+    avg = sum(e["px"] * e["qty"] for e in ent) / q
+    tg_px, st_px = avg * (1 + S["target_pct"] / 100), avg * (1 - S["stop_pct"] / 100)
+    pnl = (price / avg - 1) * 100
+    sar_now = (price - avg) * q * USD_SAR
+    sar_stop = (st_px - avg) * q * USD_SAR
+    i = len(c1) - 1
+    R, score = [], 0
+
+    def add(k, txt, pts=0):
+        nonlocal score
+        R.append([k, txt])
+        score += pts
+    if price >= tg_px:
+        return {"v": "sell_profit", "why": [["ok", f"وصل هدفك {fmt(tg_px)}$"]], "pnl": round(pnl, 2), "sar_now": round(sar_now)}
+    if price <= st_px:
+        return {"v": "sell_loss", "why": [["no", f"ضرب الوقف {fmt(st_px)}$"]], "pnl": round(pnl, 2), "sar_now": round(sar_now)}
+    vw = ind["vwap"][i]
+    if vw:
+        if price >= vw:
+            add("ok", f"السعر فوق VWAP ({fmt(vw)}$) — الاتجاه اليومي معك", 1)
+        else:
+            add("no", f"السعر تحت VWAP ({fmt(vw)}$) — الاتجاه اليومي ضدك", -1)
+    if strategies.avoid(ind, i - 1):
+        add("no", "الحد السفلي للبولينجر ينزل — ضغط بيع", -1)
+    hint = strategies.exit_hint(ind, i - 1)
+    rsi = ind["rsi"][i]
+    if rsi is not None and rsi <= 30:
+        add("ok", f"RSI متشبع بيع ({rsi:.0f}) — احتمال ارتداد", 1)
+    sup, res_ = (lv or {}).get("sup"), (lv or {}).get("res")
+    if sup and 0 <= (price / sup - 1) * 100 <= 0.3:
+        add("ok", f"قريب من دعم {fmt(sup)}$", 1)
+    if res_ and price < res_ < tg_px:
+        add("warn", f"مقاومة {fmt(res_)}$ قبل هدفك {fmt(tg_px)}$")
+    up, dn = (tg_px / price - 1) * 100, (1 - st_px / price) * 100
+    key = (t, round(up, 2), round(dn, 2))
+    od = ODDS_CACHE.get(key)
+    if od is None:
+        od = ODDS_CACHE[key] = history.reach_odds(c1, up, dn)
+    if od:
+        txt = f"تاريخيًا من وضع مثل هذا وصل هدفك قبل الوقف {od['rate']}% من {times_ar(od['n'])}"
+        if od["rate"] >= 60:
+            add("ok", txt, 1)
+        elif od["rate"] <= 40:
+            add("no", txt, -1)
+        else:
+            add("warn", txt)
+    ny = now.astimezone(NY)
+    close_in = (ny.replace(hour=16, minute=0, second=0, microsecond=0) - ny).total_seconds() / 60
+    near_close = session(now) == "regular" and 0 < close_in <= max(15, int(S.get("close_warn_min") or 15))
+    if near_close:
+        add("warn", f"باقي على الإغلاق {close_in:.0f} دقيقة")
+    en = earnings_next(f.get("earnings"), now) if f else None
+    if en and 0 <= en["days"] <= 1:
+        add("warn", "الأرباح " + ("اليوم" if en["days"] == 0 else "بكرة") + " — حركة الافتتاح ممكن تكون كبيرة")
+    if hint and pnl > 0:
+        v = "sell_profit"
+        R.insert(0, ["ok", f"إشارة خروج: {hint} وأنت رابح"])
+    elif score <= -2:
+        v = "sell_loss" if pnl < 0 else "sell_profit"
+    elif near_close and pnl < 0 and score < 0:
+        v = "close_risk"
+    else:
+        v = "wait"
+    if sar_now < 0:
+        add("warn", f"البيع الحين خسارته ≈ {money(sar_now, S.get('currency') or 'SAR')} · لو ضرب الوقف ≈ {money(sar_stop, S.get('currency') or 'SAR')}")
+    flip = None
+    if v == "wait":
+        lvl = max(x for x in (vw if vw and vw < price else None, st_px) if x)
+        flip = f"ينقلب «بيع» لو نزل تحت {fmt(lvl)}$" + (" (VWAP)" if vw and lvl == vw else " (الوقف)")
+    return {"v": v, "why": R, "flip": flip, "pnl": round(pnl, 2), "sar_now": round(sar_now), "sar_stop": round(sar_stop),
+            "odds": od, "tg": round(tg_px, 2), "st": round(st_px, 2)}
+
+
+HOLD_AR = {"sell_profit": "🟢 بيع بربح", "sell_loss": "🔴 بيع بخسارة", "close_risk": "⚠️ قرّب الإغلاق وأنت خسران",
+           "wait": "🟡 انتظر"}
+
+
 def cycle(prev, fund, test=False):
     now = datetime.now(timezone.utc)
     US = users()
@@ -989,6 +1075,7 @@ def cycle(prev, fund, test=False):
     bt_cache = prev.get("_bt", {})
     setup_hist = prev.get("_setup_hist", {})
     perf = prev.get("_perf", [])
+    hold, hold_last = {}, dict(prev.get("_hold_last") or {})
     suggest = dict(prev.get("suggest") or {})
     ny_now = now.astimezone(NY)
     after_close = ny_now.weekday() < 5 and ny_now.strftime("%H:%M") >= "16:05"
@@ -1120,8 +1207,21 @@ def cycle(prev, fund, test=False):
             if t in us["open"]:
                 ch = user_chat(u, us)
                 tg_, sp_ = tp_for(us["settings"], t, suggest)
-                g[u["id"]] = guard(t, us["open"][t], price, ind, {**us["settings"], "target_pct": tg_, "stop_pct": sp_},
-                                   now, alerts, [], u["id"], "", ch)
+                S_u = {**us["settings"], "target_pct": tg_, "stop_pct": sp_}
+                g[u["id"]] = guard(t, us["open"][t], price, ind, S_u, now, alerts, [], u["id"], "", ch)
+                try:
+                    hv = hold_view(t, us["open"][t], price, ind, c1, S_u, {"res": res_lvl[0] if res_lvl else None, "sup": sup_lvl[0] if sup_lvl else None}, f, now)
+                except Exception as e:
+                    hv = None
+                    log(f"{t}: تعذر حكم بيع/انتظر ({e})")
+                if hv:
+                    hold.setdefault(u["id"], {})[t] = hv
+                    hk = f"{u['id']}|{t}|{us['open'][t]['entries'][0]['t']}"
+                    last = hold_last.get(hk)
+                    if hv["v"] != "wait" and last is not None and hv["v"] != last and ch:
+                        why = "\n".join(("✓ " if k == "ok" else "✗ " if k == "no" else "! ") + x for k, x in hv["why"][:4])
+                        tg_send(f"{t} · حكم الصفقة تغيّر\n{HOLD_AR[hv['v']]}\nالان {fmt(price)}$ ({hv['pnl']:+.2f}%)\n{why}\n{when()}", chat=ch)
+                    hold_last[hk] = hv["v"]
 
         pc = f.get("prev_close")
         atr_d = f.get("atr_d")
@@ -1186,6 +1286,8 @@ def cycle(prev, fund, test=False):
     out["_bt"] = bt_cache
     out["_setup_hist"] = setup_hist
     out["suggest"] = {k: v for k, v in suggest.items() if k in watch}
+    out["hold"] = hold
+    out["_hold_last"] = {k: v for k, v in hold_last.items() if any(k.startswith(f"{u['id']}|{t}|") for u in US for t in states[u["id"]]["open"])}
     out["_perf"] = perf[-600:]
     out["perf"] = perf_summary(perf[-600:])
     out["_seen"] = seen

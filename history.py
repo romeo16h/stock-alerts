@@ -203,3 +203,26 @@ def user_setup_stats(closed, setup_hist, window_min=10):
             s[0] += 1
             s[1] += 1 if (c.get("pnl_sar") or 0) > 0 else 0
     return {k: {"n": v[0], "rate": round(v[1] / v[0] * 100)} for k, v in stats.items()}
+
+
+def reach_odds(c1, up_pct, dn_pct, horizon=60, step=3, session_only=True):
+    """من أي شمعة في آخر أسبوعين: كم مرة طلع السعر +up% قبل ما ينزل −dn% خلال horizon دقيقة."""
+    if up_pct <= 0 or dn_pct <= 0:
+        return None
+    w = n = 0
+    for i in range(0, len(c1) - horizon, step):
+        if session_only and not ("09:30" <= c1[i]["t"][11:16] < "15:30"):
+            continue
+        e = c1[i]["close"]
+        up, dn = e * (1 + up_pct / 100), e * (1 - dn_pct / 100)
+        for j in range(i + 1, i + 1 + horizon):
+            if c1[j]["t"][:10] != c1[i]["t"][:10]:
+                break
+            if c1[j]["low"] <= dn:
+                n += 1
+                break
+            if c1[j]["high"] >= up:
+                n += 1
+                w += 1
+                break
+    return {"rate": round(100 * w / n), "n": n} if n >= 30 else None
