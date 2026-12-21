@@ -1345,6 +1345,8 @@ def run_research():
     import research
     S = load_state(users()[0]["file"])["settings"]
     tg, sp = S["target_pct"], S["stop_pct"]
+    if "/" in (os.environ.get("REQ_KIND") or ""):  # تجربة هدف/وقف مختلفين
+        tg, sp = (float(x) for x in os.environ["REQ_KIND"].split("/")[:2])
     be = round(100 * sp / (tg + sp))
     log(f"هدف {tg}% · وقف {sp}% · نقطة التعادل {be}% نجاح")
     tot = {}
