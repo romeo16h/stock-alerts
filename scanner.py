@@ -594,6 +594,8 @@ def event_text(name, e):
         dur = f" · المدة {e.get('minutes', 0):.0f} دقيقة" if T == "sell" else f" · {e.get('day', '')}"
         return (f"{'🟢' if pnl >= 0 else '🔴'} 👤 {name} باع {e['sym']}{tag}\n{e['qty']:g} سهم · متوسط {f(e.get('avg'))}$ ← بيع {f(e.get('px'))}$\n"
                 f"{'ربح' if pnl >= 0 else 'خسارة'} {e.get('pnl_pct', 0):+.2f}% ({money(pnl, c, True)}){dur}")
+    if T == "watch_add":
+        return f"📡 👤 {name} أضاف {e.get('sym', '')} للرادار"
     if T == "del_trade":
         pnl = e.get("pnl_sar") or 0
         return (f"🗑 👤 {name} حذف صفقة من السجل\n{e['sym']} · {e['qty']:g} سهم · {e.get('day', '')}\n"
@@ -763,9 +765,26 @@ MAX_TICKERS = 15
 WATCH = {"list": None}  # آخر قائمة أسهم قرأها الماسح من حساب المالك
 
 
+def shared_watch():
+    """قائمة الرادار المشتركة (watch.json في فرع state) — يعدّلها المالك والموظفين."""
+    try:
+        if OFFLINE_DIR:
+            p = os.path.join(OFFLINE_DIR, "watch.json")
+            raw = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
+        elif GH_TOKEN and REPO:
+            raw = json.loads(http_get(f"https://api.github.com/repos/{REPO}/contents/watch.json?ref=state",
+                                      headers={"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github.raw"}))
+        else:
+            raw = None
+        w = open_box(raw, "قائمة الرادار") if raw else None
+        return w.get("tickers") if isinstance(w, dict) else None
+    except Exception:
+        return None
+
+
 def watchlist(st):
-    """قائمة الأسهم المراقبة: يحددها المالك من التطبيق، وإلا القائمة الافتراضية."""
-    lst = st["settings"].get("tickers")
+    """قائمة الأسهم المراقبة: القائمة المشتركة، وإلا قائمة المالك، وإلا الافتراضية."""
+    lst = shared_watch() or st["settings"].get("tickers")
     if not isinstance(lst, list) or not lst:
         lst = CFG["tickers"]
     clean = []
