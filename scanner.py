@@ -301,6 +301,48 @@ def send_chat_id():
     log("أرسلت رقم المحادثة على تيليجرام.")
 
 
+def bot_username():
+    try:
+        return json.loads(http_get(f"https://api.telegram.org/bot{TG_TOKEN}/getMe"))["result"]["username"]
+    except Exception:
+        return None
+
+
+def run_tglink():
+    """ربط تيليجرام الموظف: يدور على رسالة /start <الكود> ويحفظ رقم المحادثة لحسابه."""
+    import re
+    uid = str(os.environ.get("REQ_USER", "")).strip()
+    code = str(os.environ.get("REQ_ID", "")).strip()
+    US = users()
+    u = next((x for x in US if x["id"] == uid), None)
+    if not u or uid == US[0]["id"] or not re.fullmatch(r"[a-z0-9]{6,20}", code):
+        log("طلب ربط غير صالح")
+        return
+    chat, name = None, ""
+    for _ in range(6):  # ننتظر لين يضغط Start (حوالي دقيقة)
+        try:
+            res = json.loads(http_get(f"https://api.telegram.org/bot{TG_TOKEN}/getUpdates")).get("result", [])
+        except Exception:
+            res = []
+        for upd in res:
+            m = upd.get("message") or {}
+            if (m.get("text") or "").strip() == f"/start {code}":
+                chat = m["chat"]["id"]
+                name = m["chat"].get("first_name") or ""
+        if chat:
+            break
+        time.sleep(10)
+    out = {"id": code, "at": datetime.now(timezone.utc).isoformat()}
+    if chat:
+        out["chat_id"] = str(chat)
+        tg_send(f"✅ تم ربط تيليجرام بحساب {u['name']} في رادار الأسهم\nبتوصلك هنا تنبيهات صفقاتك وتنبيهات الأسعار والفرص.", chat=chat)
+        log(f"تم ربط تيليجرام {uid}")
+    else:
+        out["error"] = "ما لقيت ضغطة Start — افتح البوت واضغط Start وجرّب مرة ثانية"
+        log(f"ما لقيت رسالة الربط لـ {uid}")
+    put_state_file(f"tglink_{uid}.json", out)
+
+
 # ---------------- النشر للوحة ----------------
 def load_previous():
     if OFFLINE_DIR or not (GH_TOKEN and REPO):
@@ -913,6 +955,7 @@ def cycle(prev, fund, test=False):
                          "entry_t": ent[0]["t"], "adds": len(ent) - 1,
                          "price": (out["tickers"].get(t) or {}).get("price")})
     out["team"] = team
+    out["bot"] = prev.get("bot") or (bot_username() if TG_TOKEN and not OFFLINE_DIR else None)
     mk = market_snapshot()
     out["market"] = {"QQQ": mk} if mk else prev.get("market")
 
@@ -1091,8 +1134,10 @@ def run_analyze():
                                "at": datetime.now(timezone.utc).isoformat()})
         return
     put_state_file(fname, {"id": rid, "at": datetime.now(timezone.utc).isoformat(), **res})
-    if uid == US[0]["id"]:  # تيليجرام للمالك فقط
-        tg_send(text)
+    u = next(x for x in US if x["id"] == uid)
+    chat = user_chat(u, load_state(u["file"]))
+    if chat:  # المالك، أو الموظف اللي ربط تيليجرامه
+        tg_send(text, chat=chat)
     log(f"{t}: تم التحليل ({res['status']})")
 
 
@@ -1105,6 +1150,9 @@ def main():
         return
     if MODE == "analyze":
         run_analyze()
+        return
+    if MODE == "tglink":
+        run_tglink()
         return
     if MODE == "presence":
         uid = os.environ.get("PRESENCE_USER", "")

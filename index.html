@@ -369,6 +369,26 @@ function addPASheet(){const wl=watchList().filter(t=>DATA?.tickers?.[t]&&!DATA.t
     if(!DATA?.tickers?.[sym]&&!outside.has(sym)&&outside.size>=15){$("#paErr").textContent="الحد 15 سهم من برا الرادار";return}
     STATE.price_alerts=(STATE.price_alerts||[]).concat([{id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),sym,dir,px:Math.round(px*100)/100,t:new Date().toISOString()}]);
     saveState("",true);closeSheet();render();toast(`بيجيك تنبيه لما ${sym} ${dir==="below"?"ينزل تحت":"يوصل"} ${f2(px)}`)}}
+function tgCode(){let c="";try{c=localStorage.getItem("tg_code_"+USER.id)||""}catch(e){}
+  if(!/^[a-z0-9]{6,20}$/.test(c)){c=(Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g,"").slice(0,12);try{localStorage.setItem("tg_code_"+USER.id,c)}catch(e){}}return c}
+function tgSetup(){const msg=t=>{$("#tgMsg")&&($("#tgMsg").textContent=t)};
+  $("#tgOpen").onclick=()=>{if(!DATA?.bot){msg("اسم البوت يطلع بعد أول تحديث للماسح — جرّب بعد شوي");return}
+    location.href=`https://t.me/${encodeURIComponent(DATA.bot)}?start=${tgCode()}`};
+  $("#tgLink").onclick=async()=>{if(!tok()){msg("لازم مفتاح GitHub للحساب أول");return}
+    const code=tgCode(),uid=USER.id,start=Date.now();msg("⏳ جاري التأكد… (حوالي دقيقة)");
+    try{const r=await fetch(`${API}/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({event_type:"tglink",client_payload:{user:uid,id:code}})});if(!r.ok)throw 0}
+    catch(e){msg("ما قدرت أرسل الطلب — تأكد من النت");return}
+    const poll=async()=>{if(Date.now()-start>150000){msg("ما وصل رد — تأكد إنك ضغطت Start في البوت وجرّب مرة ثانية");return}
+      try{const r=await fetch(`${API}/contents/tglink_${uid}.json?ref=state&_=${Date.now()}`,{headers:hdr(true),cache:"no-store"});
+        if(r.ok){const x=await openBox(await r.json());if(x&&x.id===code){
+          if(x.chat_id){STATE.settings={...S(),telegram_chat_id:x.chat_id};const i=document.querySelector("[data-k='telegram_chat_id']");if(i)i.value=x.chat_id;
+            try{localStorage.removeItem("tg_code_"+uid)}catch(e){}
+            saveState("",true);msg("✅ انربط تيليجرام — وصلتك رسالة تأكيد");const st=$("#tgSt");if(st){st.textContent="✓ مربوط";st.className="up"}}
+          else msg(x.error||"ما انربط — جرّب مرة ثانية");return}}}catch(e){}
+      setTimeout(poll,5000)};setTimeout(poll,8000)};
+  const off=$("#tgOff");if(off)off.onclick=()=>{if(!confirm("تبي توقف تنبيهات تيليجرام لهالحساب؟"))return;
+    STATE.settings={...S(),telegram_chat_id:""};const i=document.querySelector("[data-k='telegram_chat_id']");if(i)i.value="";
+    saveState("",true);msg("انلغى الربط");const st=$("#tgSt");if(st){st.textContent="مو مربوط";st.className="mut"}off.remove()}}
 function setWatch(list,msg){STATE.settings={...S(),tickers:list};saveState(msg,true);render()}
 function delTicker(t){
   if(STATE.open[t]){toast(`عندك صفقة مفتوحة على ${t} — اقفلها أول`);return}
@@ -564,7 +584,23 @@ function settingsSheet(){
     ${F("bb_len","بولينجر — الطول")}${F("bb_mult","بولينجر — الانحراف")}${F("rsi_len","RSI — الطول")}
     ${owner?"":`<div class="sec">مفتاح GitHub الخاص بحساب ${esc(USER.name)} — يتشفّر ويتخزن معه، وصاحبه يكفيه يكتب كلمة سر الصفقات</div>
     <input class="wide" data-k="gh_token" data-str="1" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(s.gh_token||"")}">
-    <label class="f">تيليجرام ${esc(USER.name)} (Chat ID)<input data-k="telegram_chat_id" data-str="1" inputmode="numeric" value="${esc(s.telegram_chat_id||"")}"></label>`}
+    <div class="sec">تيليجرام ${esc(USER.name)}</div>
+    <div class="card" style="padding:12px 14px">
+      <div class="row"><b>التنبيهات على تيليجرام</b><span id="tgSt" class="${s.telegram_chat_id?"up":"mut"}">${s.telegram_chat_id?"✓ مربوط":"مو مربوط"}</span></div>
+      <div class="mut" style="font-size:13px;margin-top:4px">توصلك تنبيهات صفقاتك، وتنبيهات الأسعار حقتك، والفرص، ونتائج التحليل.</div>
+      <details style="margin-top:8px"><summary style="color:var(--g);font-weight:600">الخطوات</summary>
+        <ol style="margin:8px 0 0;padding-inline-start:20px;line-height:1.9;font-size:14px">
+          <li>نزّل تطبيق <b>Telegram</b> من App Store وسجّل برقم جوالك.</li>
+          <li>اضغط <b>«١. افتح البوت»</b> تحت — يفتح لك بوت رادار الأسهم.</li>
+          <li>في البوت اضغط <b>Start</b> (أو «ابدأ») تحت.</li>
+          <li>ارجع هنا واضغط <b>«٢. تأكيد الربط»</b> — خلال دقيقة توصلك رسالة «تم ربط تيليجرام».</li>
+        </ol></details>
+      <div class="grid2" style="margin-top:10px"><button class="btn bn" id="tgOpen">١. افتح البوت</button><button class="btn bg" id="tgLink">٢. تأكيد الربط</button></div>
+      <div id="tgMsg" class="mut" style="font-size:13px;margin-top:8px;min-height:18px" aria-live="polite"></div>
+      ${s.telegram_chat_id?`<button class="mut" id="tgOff" style="text-decoration:underline">إلغاء الربط</button>`:""}
+      <details style="margin-top:6px"><summary class="mut" style="font-size:13px">أو اكتب رقم المحادثة يدويًا</summary>
+        <label class="f">Chat ID<input data-k="telegram_chat_id" data-str="1" inputmode="numeric" value="${esc(s.telegram_chat_id||"")}"></label></details>
+    </div>`}
     ${F("vol_window_min","الأسهم المتداولة — آخر كم دقيقة (1–30)")}
     ${F("min_quality","أقل جودة للتنبيه")}${F("close_warn_min","تنبيه قبل الإغلاق (دقيقة)")}
     <div class="sec">كلمة سر الصفقات (التشفير) — نفس اللي في GitHub Secrets باسم STATE_KEY</div>
@@ -573,6 +609,7 @@ function settingsSheet(){
     ${owner?`<div class="sec">مفتاح GitHub حقك (يتخزن على جوالك فقط)</div>
     <input class="wide" id="tk" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(localStorage.getItem("gh_token")||"")}">`:""}
     <button class="btn bg" id="ok" style="margin-top:14px">حفظ</button>`);
+  if(!owner)tgSetup();
   let cur=s.currency==="USD"?"USD":"SAR";
   ["SAR","USD"].forEach(c=>$("#c"+c).onclick=e=>{e.preventDefault();cur=c;$("#cSAR").classList.toggle("on",c==="SAR");$("#cUSD").classList.toggle("on",c==="USD")});
   $("#ts").onclick=e=>{e.preventDefault();const b=$("#ts");b.classList.toggle("on");b.setAttribute("aria-checked",b.classList.contains("on"))};
