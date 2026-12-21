@@ -419,9 +419,9 @@ function addPASheet(){const wl=watchList().filter(t=>DATA?.tickers?.[t]&&!DATA.t
 function tgCode(){let c="";try{c=localStorage.getItem("tg_code_"+USER.id)||""}catch(e){}
   if(!/^[a-z0-9]{6,20}$/.test(c)){c=(Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g,"").slice(0,12);try{localStorage.setItem("tg_code_"+USER.id,c)}catch(e){}}return c}
 async function tgAutoCheck(){ // لو ضغط Start في البوت، الماسح يربطه — نلتقط الرقم أول ما يفتح التطبيق
-  if(!USER||isOwner()||S().telegram_chat_id||LOCKED||!tok())return;let c="";try{c=localStorage.getItem("tg_code_"+USER.id)||""}catch(e){}if(!c)return;
+  if(!USER||isOwner()||S().telegram_chat_id||LOCKED||!tok())return;let c="";try{c=localStorage.getItem("tg_code_"+USER.id)||""}catch(e){}
   try{const r=await fetch(`${API}/contents/tglink_${USER.id}.json?ref=state&_=${Date.now()}`,{headers:hdr(true),cache:"no-store"});if(!r.ok)return;
-    const x=await openBox(await r.json());if(x&&x.id===c&&x.chat_id){STATE.settings={...S(),telegram_chat_id:x.chat_id};try{localStorage.removeItem("tg_code_"+USER.id)}catch(e){}saveState("",true);toast("✅ انربط تيليجرام")}}catch(e){}}
+    const x=await openBox(await r.json());if(x&&(x.id===c||x.force)&&x.chat_id){STATE.settings={...S(),telegram_chat_id:x.chat_id};try{localStorage.removeItem("tg_code_"+USER.id)}catch(e){}saveState("",true);toast("✅ انربط تيليجرام")}}catch(e){}}
 function tgSetup(){const msg=t=>{$("#tgMsg")&&($("#tgMsg").textContent=t)};
   $("#tgOpen").onclick=()=>{if(!DATA?.bot){msg("اسم البوت يطلع بعد أول تحديث للماسح — جرّب بعد شوي");return}
     location.href=`https://t.me/${encodeURIComponent(DATA.bot)}?start=${USER.id}-${tgCode()}`};

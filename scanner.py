@@ -396,7 +396,7 @@ def run_tglink():
     code = str(os.environ.get("REQ_ID", "")).strip()
     US = users()
     u = next((x for x in US if x["id"] == uid), None)
-    if not u or uid == US[0]["id"] or not re.fullmatch(r"[a-z0-9]{6,20}", code):
+    if not u or uid == US[0]["id"] or not re.fullmatch(r"(admin)?[a-z0-9]{6,20}", code):
         log("طلب ربط غير صالح")
         return
     chat, name = None, ""
@@ -412,8 +412,23 @@ def run_tglink():
                 name = m["chat"].get("first_name") or ""
         if chat:
             break
+        # بديل: لو فيه محادثة وحدة بس (مو مربوطة بأحد) ضغطت Start بدون كود خلال آخر يوم — نربطها
+        linked = {str(TG_CHAT)} | {str(load_state(x["file"])["settings"].get("telegram_chat_id") or "") for x in US}
+        cand = {}
+        for upd in res:
+            m = upd.get("message") or {}
+            if (m.get("text") or "").startswith("/start") and time.time() - m.get("date", 0) < 86400:
+                c_ = str(m["chat"]["id"])
+                if c_ not in linked:
+                    cand[c_] = m["chat"].get("first_name") or ""
+        log(f"رسائل Start: {sum(1 for x in res if ((x.get('message') or {}).get('text') or '').startswith('/start'))} · محادثات غير مربوطة: {len(cand)}")
+        if len(cand) == 1:
+            chat, name = next(iter(cand.items()))
+            break
         time.sleep(10)
     out = {"id": code, "at": datetime.now(timezone.utc).isoformat()}
+    if code.startswith("admin"):
+        out["force"] = True
     if chat:
         out["chat_id"] = str(chat)
         tg_send(f"✅ تم ربط تيليجرام بحساب {u['name']} في رادار الأسهم\nبتوصلك هنا تنبيهات صفقاتك وتنبيهات الأسعار والفرص.", chat=chat)
