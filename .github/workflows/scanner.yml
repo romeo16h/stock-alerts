@@ -9,7 +9,7 @@ on:
     - cron: "15 18 * * 1-5"   # الثالثة: لين نهاية ما بعد الإغلاق
     - cron: "*/10 * * * *"    # برا وقت السوق: تنبيهات صفقات الموظفين كل 10 دقائق
   repository_dispatch:
-    types: [notify, recover, presence]   # يطلبها التطبيق مباشرة (تكفيها صلاحية Contents)
+    types: [notify, recover, presence, analyze]   # يطلبها التطبيق مباشرة (تكفيها صلاحية Contents)
   workflow_dispatch:
     inputs:
       mode:
@@ -22,7 +22,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: scanner-${{ inputs.mode || github.event.action || (github.event.schedule == '*/10 * * * *' && 'notify') || 'loop' }}
+  group: scanner-${{ inputs.mode || github.event.action || (github.event.schedule == '*/10 * * * *' && 'notify') || 'loop' }}${{ github.event.action == 'analyze' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -43,6 +43,9 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           STATE_KEY: ${{ secrets.STATE_KEY }}
           PRESENCE_USER: ${{ github.event.client_payload.user }}
+          REQ_USER: ${{ github.event.client_payload.user }}
+          TICKER: ${{ github.event.client_payload.ticker }}
+          REQ_ID: ${{ github.event.client_payload.id }}
           WHATSAPP_PHONE: ${{ secrets.WHATSAPP_PHONE }}
           WHATSAPP_APIKEY: ${{ secrets.WHATSAPP_APIKEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

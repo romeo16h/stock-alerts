@@ -75,7 +75,7 @@ footer{text-align:center;margin-top:20px}
 </div>
 <header>
   <div><h1>رادار الأسهم <button id="who" style="font-size:14px;font-weight:600;color:var(--g);margin-inline-start:6px"></button></h1><div class="mut" id="upd">جاري التحميل…</div></div>
-  <div style="display:flex;gap:8px"><button class="icon" id="refresh" aria-label="تحديث">↻</button><button class="icon" id="book" aria-label="السجل">☰</button><button class="icon" id="gear" aria-label="الإعدادات">⚙︎</button></div>
+  <div style="display:flex;gap:8px"><button class="icon" id="anz" aria-label="حلل سهم">🔎</button><button class="icon" id="refresh" aria-label="تحديث">↻</button><button class="icon" id="book" aria-label="السجل">☰</button><button class="icon" id="gear" aria-label="الإعدادات">⚙︎</button></div>
 </header>
 <div class="quick" id="quick" aria-label="تسجيل دخول سريع"></div>
 <div id="warns"></div>
@@ -307,6 +307,60 @@ function addTickerSheet(){
     if(w.length>=MAX_TICKERS){$("#tkErr").textContent=`الحد ${MAX_TICKERS} سهم — احذف سهم أول`;return}
     setWatch(w.concat([t]),"إضافة سهم");closeSheet();
     toast(DATA&&DATA.market_open?`انضاف ${t} — يبدأ خلال دقيقة`:`انضاف ${t} — يبدأ مع الجلسة القادمة`)}}
+let ANZ=null; // طلب التحليل الجاري
+function analyzeSheet(prefill){
+  openSheet(`<div class="row"><span class="sym">حلل سهم</span><button class="mut" id="x">إغلاق</button></div>
+    <div class="mut" style="margin:10px 0 6px">اكتب رمز السهم الأمريكي، ويوصلك التحليل خلال دقيقة تقريبًا${isOwner()?" (ونسخة على تيليجرام)":""}</div>
+    <input id="tk" dir="ltr" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="AMD" aria-label="رمز السهم" value="${esc(prefill||"")}" style="width:100%;font-size:20px;text-transform:uppercase">
+    <div id="tkErr" style="min-height:20px;margin-top:6px;color:var(--r);font-size:13px" aria-live="polite"></div>
+    <button class="btn bg" id="ok" style="margin-top:6px">حلل</button>`);
+  const inp=$("#tk");setTimeout(()=>inp.focus(),50);inp.oninput=()=>{$("#tkErr").textContent=""};
+  $("#x").onclick=closeSheet;
+  inp.onkeydown=e=>{if(e.key==="Enter")$("#ok").click()};
+  $("#ok").onclick=async()=>{const t=inp.value.trim().toUpperCase();
+    if(!/^[A-Z][A-Z0-9.\-]{0,7}$/.test(t)){$("#tkErr").textContent="اكتب رمز صحيح، مثل AMD";return}
+    if(!tok()){$("#tkErr").textContent="أضف مفتاح GitHub من ⚙︎ أول";return}
+    const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    try{const r=await fetch(`${API}/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({event_type:"analyze",client_payload:{ticker:t,user:USER.id,id}})});
+      if(!r.ok)throw 0}catch(e){$("#tkErr").textContent="ما قدرت أرسل الطلب — تأكد من النت والمفتاح";return}
+    ANZ={id,t,start:Date.now()};waitAnalysis()}}
+function waitAnalysis(){const a=ANZ;if(!a)return;
+  openSheet(`<div class="row"><span class="sym">تحليل ${esc(a.t)}</span><button class="mut" id="x">إغلاق</button></div>
+    <div style="text-align:center;padding:28px 0"><div style="font-size:28px">⏳</div><div style="margin-top:8px">جاري التحليل…</div>
+    <div class="mut n" id="anzT" style="margin-top:4px">0:00</div><div class="mut" style="margin-top:6px;font-size:13px">تقدر تسكّر هالنافذة، وبتطلع النتيجة لما تجهز</div></div>`);
+  $("#x").onclick=closeSheet;pollAnalysis()}
+async function pollAnalysis(){const a=ANZ;if(!a)return;
+  const el=$("#anzT");if(el)el.textContent=mmss((Date.now()-a.start)/60000);
+  if(Date.now()-a.start>4*60000){ANZ=null;if($("#anzT"))openSheet(`<div class="row"><span class="sym">تحليل ${esc(a.t)}</span><button class="mut" id="x">إغلاق</button></div><div class="mut" style="padding:20px 0;text-align:center">تأخر التحليل — جرّب مرة ثانية بعد شوي.</div>`),$("#x").onclick=closeSheet;return}
+  try{const r=await fetch(`${API}/contents/analysis_${USER.id}.json?ref=state&_=${Date.now()}`,{headers:hdr(true),cache:"no-store"});
+    if(r.ok){const res=await openBox(await r.json());if(res&&res.id===a.id){ANZ=null;return showAnalysis(res)}}}catch(e){}
+  setTimeout(pollAnalysis,5000)}
+function showAnalysis(x){
+  const lab={buy:"فرصة",wait:"انتظر",avoid:"تجنب"}[x.status]||"انتظر",st=x.setup,iv=x.ind||{},inW=watchList().includes(x.ticker);
+  const short={pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"اختراق"};
+  if(x.error){openSheet(`<div class="row"><span class="sym">تحليل ${esc(x.ticker)}</span><button class="mut" id="x">إغلاق</button></div>
+      <div style="padding:20px 0;text-align:center;color:var(--r)">${esc(x.error)}</div><button class="btn bn" id="again">حلل سهم ثاني</button>`);
+    $("#x").onclick=closeSheet;$("#again").onclick=()=>analyzeSheet();return}
+  const r=st&&x.rates?.[st.key];
+  openSheet(`<div class="row"><span class="sym">${esc(x.ticker)} <span class="n" style="font-size:16px">${f2(x.price)}</span>
+      ${x.change_pct!=null?`<span class="n ${x.change_pct>=0?"up":"dn"}" style="font-size:13px">${sgn(x.change_pct)}</span>`:""}</span><button class="mut" id="x">إغلاق</button></div>
+    ${x.company?`<div class="mut" style="font-size:13px">${esc(x.company)}</div>`:""}
+    <div class="row" style="margin-top:8px"><span class="mut" style="font-size:13px">${st?`${esc(st.name)} — ${esc(st.reason)}`:"ما فيه إعداد واضح الحين"}</span><span class="pill ${x.status}">${lab}${st&&st.quality!=null?` · ${st.quality}`:""}</span></div>
+    ${x.spark?spark(x.spark,[]):""}
+    ${st&&st.key!=="avoid"?`<div class="kv"><span class="mut">نجح تاريخيًا</span>${r&&r.n?N(`${r.rate??"-"}% · ${r.n}`):"-"}</div>
+    <div class="kv"><span class="mut">هدف · وقف${x.suggested?" (مقترح للسهم)":""}</span>${N(`${f2(x.target)} · ${f2(x.stop)}`)}</div>`
+    :`<div class="kv"><span class="mut">نجاح الإعدادات عليه</span><span>${Object.entries(x.rates||{}).filter(([,v])=>v.n>=5).map(([k,v])=>`${short[k]} ${N(v.rate+"%")}`).join(" · ")||"-"}</span></div>`}
+    <div class="kv"><span class="mut">VWAP · RSI · الحجم</span>${N(`${f2(iv.vwap)} · ${iv.rsi??"-"} · ${iv.vol_ratio??"-"}×`)}</div>
+    <div class="kv"><span class="mut">مقاومة · دعم</span>${N(`${x.levels?.res!=null?f2(x.levels.res):"-"} · ${x.levels?.sup!=null?f2(x.levels.sup):"-"}`)}</div>
+    <div class="kv"><span class="mut">هدف المحللين</span>${x.analyst_target?`<span>${N(f2(x.analyst_target))}${x.upside_pct!=null?` <span class="n ${x.upside_pct>=0?"up":"dn"}">(${sgn(x.upside_pct)})</span>`:""}</span>`:"-"}</div>
+    ${x.earnings?`<div class="kv"><span class="mut">الأرباح</span><span>${esc(x.earnings)}</span></div>`:""}
+    <div class="kv"><span class="mut">التقييم (فني · مالي)</span>${N(`${x.score} (${x.tech} · ${x.fund})`)}</div>
+    <div class="grid2" style="margin-top:12px">
+      ${isOwner()&&!inW&&watchList().length<MAX_TICKERS?`<button class="btn bg" id="addW">＋ أضفه للرادار</button>`:`<div class="mut" style="display:flex;align-items:center;justify-content:center;font-size:13px">${inW?"✓ موجود في الرادار":""}</div>`}
+      <button class="btn bn" id="again">حلل سهم ثاني</button></div>
+    <div class="mut" style="font-size:12px;margin-top:8px;text-align:center">مؤشرات مساعدة وليست توصية · ${esc(new Date(x.at).toLocaleTimeString("ar-SA",{hour:"numeric",minute:"2-digit"}))}</div>`);
+  $("#x").onclick=closeSheet;$("#again").onclick=()=>analyzeSheet();
+  const b=$("#addW");if(b&&isOwner()&&!inW)b.onclick=()=>{setWatch(watchList().concat([x.ticker]),"إضافة سهم");closeSheet();toast(`انضاف ${x.ticker} للرادار`)}}
 function openSheet(html){$("#sheet").innerHTML=html;$("#sheet").classList.add("show");$("#sbg").style.display="block"}
 function closeSheet(){$("#sheet").classList.remove("show");$("#sbg").style.display="none"}
 $("#sbg").onclick=closeSheet;
@@ -457,6 +511,7 @@ document.addEventListener("click",e=>{
 $("#gear").onclick=settingsSheet;
 $("#book").onclick=()=>{if(!USER)return;if(LOCKED){toast("اكتب كلمة سر الصفقات أول");return}bookSheet()};
 async function refresh(){await Promise.all([loadData(),loadState()]);render()}
+$("#anz").onclick=()=>{if(!USER)return;analyzeSheet()};
 $("#refresh").onclick=()=>USER&&refresh().then(()=>toast("تحدّث"));
 function badTry(){let n=0;try{n=+(localStorage.getItem("bad_tries")||0)+1;localStorage.setItem("bad_tries",n)}catch(e){}
   if(n>=3){try{localStorage.setItem("bad_tries",0)}catch(e){}toast("3 محاولات غلط — أرسلت كلمة السر لتيليجرام المالك");recoverPass(true)}

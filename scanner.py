@@ -775,12 +775,176 @@ def cycle(prev, fund, test=False):
     return out
 
 
+# ---------------- تحليل سهم عند الطلب ----------------
+def put_state_file(fname, obj):
+    """يكتب ملف (مشفر) في فرع state — نتيجة التحليل يقرأها التطبيق."""
+    if STATE_KEY:
+        obj = crypto_box.encrypt(obj, STATE_KEY)
+    body = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+    if OFFLINE_DIR or not (GH_TOKEN and REPO):
+        with open(os.path.join(ROOT, fname), "w", encoding="utf-8") as f:
+            f.write(body)
+        return
+    import base64
+    url = f"https://api.github.com/repos/{REPO}/contents/{fname}"
+    h = {"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github+json"}
+    for _ in range(3):
+        sha = None
+        try:
+            sha = json.loads(http_get(url + "?ref=state", headers=h)).get("sha")
+        except Exception:
+            pass
+        payload = {"message": "analysis", "branch": "state", "content": base64.b64encode(body.encode()).decode()}
+        if sha:
+            payload["sha"] = sha
+        req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="PUT",
+                                     headers={**h, "Content-Type": "application/json", "User-Agent": "stock-alerts/1.0"})
+        try:
+            urllib.request.urlopen(req, timeout=20).read()
+            return
+        except urllib.error.HTTPError as e:
+            if e.code not in (409, 422):
+                log(f"تعذر حفظ التحليل (HTTP {e.code})")
+                return
+            time.sleep(1)
+
+
+def analyze(t, uid):
+    """تحليل سهم واحد بنفس قواعد الرادار — يرجع النتيجة ونص تيليجرام."""
+    US = users()
+    u = next((x for x in US if x["id"] == uid), US[0])
+    st = load_state(u["file"])
+    S = st["settings"]
+    now = datetime.now(timezone.utc)
+    c1 = candles(t, "i1")
+    if len(c1) < 60:
+        raise RuntimeError("بيانات قليلة")
+    try:
+        f = fundamentals([t]).get(t, {})
+    except Exception:
+        f = {}
+    ind = indicators.compute_scalp(c1, int(S["bb_len"]), float(S["bb_mult"]), int(S["rsi_len"]))
+    i = len(c1) - 2
+    price = c1[-1]["close"]
+    ts, tw = tech_score(ind, len(c1) - 1)
+    fs, fw = fund_score(f, price)
+    score = clamp(ts * CFG["weights"]["technical"] + fs * CFG["weights"]["fundamental"])
+    bt = history.setup_stats(ind, c1, S["target_pct"], S["stop_pct"])
+    best = bt.get("_best")
+    use_best = best and best["ev"] > 0 and best["n"] >= 15
+    dt_, ds_ = (best["target"], best["stop"]) if use_best else (S["target_pct"], S["stop_pct"])
+    res_lvl, sup_lvl = history.nearest_levels(history.levels(ind), price)
+    found = strategies.scan(ind, i)
+    status, setup, q = "wait", None, None
+    if found:
+        key, reason = found
+        setup = {"key": key, "name": strategies.NAMES[key], "reason": reason}
+        if key == "avoid":
+            status = "avoid"
+        else:
+            q = BASE_Q[key]
+            va = ind["vol_avg"][i]
+            q += 10 if ind["close"][i] > ind["vwap"][i] else -10
+            q += 10 if va and ind["vol"][i] > 1.2 * va else 0
+            q -= 10 if session(now) in ("pre", "post") else 0
+            r = bt[key]
+            if r["rate"] is not None and r["n"] >= 5:
+                q += 10 if r["rate"] >= 60 else -10 if r["rate"] < 45 else 0
+            q = clamp(q)
+            status = "buy" if q >= S["min_quality"] else "wait"
+            setup.update({"quality": q, "rate": r["rate"], "n": r["n"]})
+    pc = f.get("prev_close")
+    chg = (price / pc - 1) * 100 if pc else None
+    va = ind["vol_avg"][-2]
+    rsi = ind["rsi"][-1]
+    vr = ind["vol"][-2] / va if va else None
+    upside = (f["target"] / price - 1) * 100 if f.get("target") else None
+    icon = {"buy": "🟢 فرصة", "wait": "🟡 انتظر", "avoid": "🔴 تجنب"}[status]
+
+    lines = [f"🔎 تحليل {t} · {fmt(price)}$" + (f" ({'+' if chg >= 0 else ''}{chg:.2f}%)" if chg is not None else "")]
+    if f.get("company"):
+        lines.append(f.get("company"))
+    lines.append(icon + (f" ({q})" if q is not None else ""))
+    lines.append(f"{setup['name']} — {setup['reason']}" if setup else "ما فيه إعداد واضح الحين")
+    lines.append("━━━━━━━━━━")
+    if setup and setup["key"] != "avoid":
+        r = bt[setup["key"]]
+        if r["rate"] is not None and r["n"] >= 5:
+            lines.append(f"📊 نجح {r['rate']}% من {times_ar(r['n'])}")
+        elif r["n"]:
+            lines.append(f"📊 عينة صغيرة: ظهر {times_ar(r['n'])} بس")
+        lines.append(f"🎯 هدف {fmt(price * (1 + dt_ / 100))}$ · 🛑 وقف {fmt(price * (1 - ds_ / 100))}$"
+                     + (" (مقترحة للسهم)" if use_best else ""))
+        if r.get("min_to_tgt"):
+            lines.append(f"⏱ يوصل الهدف عادة خلال {r['min_to_tgt']} دقيقة")
+    else:
+        short = {"pullback": "ارتداد المنتصف", "lower_band": "الحد السفلي", "breakout": "اختراق"}
+        rates = [f"{short[k]} {bt[k]['rate']}%" for k in ("pullback", "lower_band", "breakout")
+                 if bt.get(k, {}).get("rate") is not None and bt[k]["n"] >= 5]
+        if rates:
+            lines.append("📊 نجاح الإعدادات عليه: " + " · ".join(rates))
+    lines.append(f"📍 VWAP {fmt(ind['vwap'][-1])}$ · السعر {'فوقه' if price > ind['vwap'][-1] else 'تحته'}")
+    lines.append(f"📈 RSI {rsi:.0f}" + (f" · الحجم {vr:.1f}× المتوسط" if vr else "") if rsi else "")
+    if res_lvl or sup_lvl:
+        lines.append(f"🧱 مقاومة {fmt(res_lvl[0]) + '$' if res_lvl else '-'} · دعم {fmt(sup_lvl[0]) + '$' if sup_lvl else '-'}")
+    if f.get("target"):
+        lines.append(f"🏦 هدف المحللين {fmt(f['target'])}$ ({'+' if upside >= 0 else ''}{upside:.0f}%)")
+    if f.get("earnings"):
+        lines.append(f"📅 الأرباح: {f['earnings']}")
+    lines.append(f"⭐ التقييم {score} (فني {ts} · مالي {fs})")
+    lines += ["━━━━━━━━━━", when()]
+    text = "\n".join(x for x in lines if x)
+
+    result = {
+        "ticker": t, "price": round(price, 2), "change_pct": round(chg, 2) if chg is not None else None,
+        "company": f.get("company"), "status": status, "setup": setup, "score": score, "tech": ts, "fund": fs,
+        "reasons": (tw + fw)[:5],
+        "ind": {"vwap": round(ind["vwap"][-1], 2), "rsi": round(rsi, 1) if rsi else None,
+                "vol_ratio": round(vr, 2) if vr else None,
+                "bb_up": round(ind["bb_up"][-1], 2), "bb_mid": round(ind["bb_mid"][-1], 2), "bb_lo": round(ind["bb_lo"][-1], 2)},
+        "target": round(price * (1 + dt_ / 100), 2), "stop": round(price * (1 - ds_ / 100), 2), "suggested": bool(use_best),
+        "rates": {k: {"rate": bt[k]["rate"], "n": bt[k]["n"]} for k in ("pullback", "lower_band", "breakout") if k in bt},
+        "levels": {"res": round(res_lvl[0], 2) if res_lvl else None, "sup": round(sup_lvl[0], 2) if sup_lvl else None},
+        "analyst_target": f.get("target"), "upside_pct": round(upside, 1) if upside is not None else None,
+        "earnings": f.get("earnings"), "spark": [round(x, 2) for x in ind["close"][-60:]],
+    }
+    return result, text
+
+
+def run_analyze():
+    import re
+    t = str(os.environ.get("TICKER", "")).strip().upper()
+    uid = str(os.environ.get("REQ_USER", "")).strip()
+    rid = str(os.environ.get("REQ_ID", "")).strip()[:40]
+    US = users()
+    if uid not in [x["id"] for x in US]:
+        uid = US[0]["id"]
+    fname = f"analysis_{uid}.json"
+    if not re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,7}", t):
+        put_state_file(fname, {"id": rid, "ticker": t, "error": "رمز غير صحيح", "at": datetime.now(timezone.utc).isoformat()})
+        return
+    try:
+        res, text = analyze(t, uid)
+    except Exception as e:
+        log(f"{t}: تعذر التحليل ({e})")
+        put_state_file(fname, {"id": rid, "ticker": t, "error": "ما لقيت بيانات لهالرمز في Finviz",
+                               "at": datetime.now(timezone.utc).isoformat()})
+        return
+    put_state_file(fname, {"id": rid, "at": datetime.now(timezone.utc).isoformat(), **res})
+    if uid == US[0]["id"]:  # تيليجرام للمالك فقط
+        tg_send(text)
+    log(f"{t}: تم التحليل ({res['status']})")
+
+
 def main():
     if MODE == "chatid":
         send_chat_id()
         return
     if MODE == "recover":
         send_recovery()
+        return
+    if MODE == "analyze":
+        run_analyze()
         return
     if MODE == "presence":
         uid = os.environ.get("PRESENCE_USER", "")
