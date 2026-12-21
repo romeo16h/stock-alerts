@@ -92,6 +92,8 @@ footer{text-align:center;margin-top:20px}
 </header>
 <div class="quick" id="quick" aria-label="تسجيل دخول سريع"></div>
 <div id="warns"></div>
+<div id="wq"></div>
+<div id="online"></div>
 <div class="sec">سجل اليوم</div>
 <div id="journal"></div>
 <div id="guards"></div>
@@ -154,11 +156,14 @@ function earnRow(e){if(!e)return"";const [y,m,d]=e.date.split("-"),w={after:" ·
 const isOwner=()=>!!(USER&&USERS[0]&&USER.id===USERS[0].id);
 let WATCH_LOCAL=null; // آخر تعديل من هالجوال لين يوصل للماسح
 function watchList(){if(WATCH_LOCAL&&Date.now()-WATCH_LOCAL.at<5*60000)return WATCH_LOCAL.list;
-  const own=isOwner()&&Array.isArray(STATE.settings?.tickers)&&STATE.settings.tickers.length?STATE.settings.tickers:null;
-  return DATA?.watch||own||(DATA?Object.keys(DATA.tickers):["NVDA","SPCX","ORCL"])}
+  const s=STATE.settings||{};if(s.watch_v2&&Array.isArray(s.tickers)&&s.tickers.length)return s.tickers;
+  return DATA?.watch_by?.[USER?.id]||DATA?.watch||(DATA?Object.keys(DATA.tickers):["NVDA","SPCX","ORCL"])}
+function migrateWatch(){ // كل حساب صار له راداره — ننسخ القائمة الحالية مرة وحدة
+  if(!USER||LOCKED||!DATA||S().watch_v2)return;const l=(DATA.watch_by?.[USER.id]||DATA.watch||[]).slice();if(!l.length)return;
+  STATE.settings={...S(),tickers:l,watch_v2:true};saveState("",true)}
 const teamHolds=t=>!!STATE.open[t]||!!(DATA?.team||[]).some(p=>p.sym===t);
 function shownTickers(){const w=watchList(),d=DATA?.tickers||{};
-  return Object.keys(d).filter(t=>!d[t].invalid&&(w.includes(t)||STATE.open[t]))}
+  return w.filter(t=>d[t]&&!d[t].invalid).concat(Object.keys(STATE.open).filter(t=>!w.includes(t)&&d[t]))}
 const tok=()=>{try{return (USER&&localStorage.getItem("gh_token_"+USER.id))||localStorage.getItem("gh_token")||""}catch(e){return""}};
 const hdr=(raw)=>{const h={Accept:raw?"application/vnd.github.raw":"application/vnd.github+json"};if(tok())h.Authorization="Bearer "+tok();return h};
 
@@ -291,6 +296,7 @@ function render(){
   else if(!pass()&&!LOCKED)w+=`<div class="warn">صفقاتك محفوظة بدون تشفير — حط كلمة سر للصفقات من ⚙︎.</div>`;
   if(d&&d.market_open&&Date.now()-new Date(d.updated)>5*60000)w+=`<div class="warn">البيانات متأخرة أكثر من 5 دقائق — تأكد إن الماسح شغال.</div>`;
   $("#warns").innerHTML=w;
+  if(isOwner()){migrateWatch();renderOwnerPanels()}else{migrateWatch()}
 
   $("#guards").innerHTML=Object.keys(STATE.open).map(t=>{const p=posCalc(t);if(!p)return"";
     const pos=Math.min(100,Math.max(0,(p.px-p.stop)/((p.tgt-p.stop)||1)*100)),tsOn=s.time_stop_enabled,over=tsOn&&p.mins>=s.time_stop_min;
@@ -321,9 +327,9 @@ function render(){
    $("#fc_team").textContent=T.length?`· ${T.length}`:"";$("#fc_palerts").textContent=A.length?`· ${A.length}`:"";
    $("#fc_radar").textContent=buys?`· ${buys} فرصة`:""}
   const wl=watchList();
-  $("#watch").innerHTML=USER?wl.map(t=>{const x=d?.tickers?.[t],bad=x&&x.invalid,lock=teamHolds(t)&&!(bad);
+  $("#watch").innerHTML=USER?wl.map(t=>{const x=d?.tickers?.[t],bad=x&&x.invalid,lock=!!STATE.open[t]&&!bad;
       return `<span class="wchip ${bad?"bad":""}">${esc(t)}${bad?` <span style="font-weight:400;font-size:12px">غير موجود</span>`:(!x&&d?` <span class="mut" style="font-weight:400;font-size:12px">يبدأ قريب</span>`:"")}
-        ${lock?`<span class="wx" role="img" aria-label="${esc(t)} عليه صفقة مفتوحة">🔒</span>`:isOwner()?`<button class="wx" data-wdel="${esc(t)}" aria-label="حذف ${esc(t)}">✕</button>`:""}</span>`}).join("")
+        ${lock?`<span class="wx" role="img" aria-label="${esc(t)} عليه صفقة مفتوحة">🔒</span>`:`<button class="wx" data-wdel="${esc(t)}" aria-label="حذف ${esc(t)}">✕</button>`}</span>`}).join("")
       +(wl.length<MAX_TICKERS?`<button class="wchip add" data-wadd="1">＋ سهم</button>`:""):"";
   if(!d){$("#radar").innerHTML=`<div class="card mut">أول ما يشتغل الماسح بتظهر الفرص هنا.</div>`;}
   else $("#radar").innerHTML=Object.entries(d.tickers).filter(([t,x])=>!x.invalid&&(wl.includes(t)||STATE.open[t])).map(([t,x])=>{
@@ -379,6 +385,28 @@ function renderTeam(){const T=DATA?.team;
 const FOLD_DEF={team:false,palerts:false,radar:true};
 function foldOpen(k){try{const v=localStorage.getItem("fold_"+k);return v===null?FOLD_DEF[k]:v==="1"}catch(e){return FOLD_DEF[k]}}
 function applyFolds(){document.querySelectorAll("[data-fold]").forEach(b=>{const k=b.dataset.fold,o=foldOpen(k);b.setAttribute("aria-expanded",o);document.querySelector(`[data-fb="${k}"]`).hidden=!o})}
+let PRES={};
+async function loadPresence(){if(!isOwner()||!tok()||!pass())return;
+  await Promise.all(USERS.slice(1).map(async u=>{try{const r=await fetch(`${API}/contents/presence_${u.id}.json?ref=state&_=${Date.now()}`,{headers:hdr(true),cache:"no-store"});
+    if(r.ok)PRES[u.id]=await openBox(await r.json())}catch(e){}}));renderOwnerPanels()}
+function agoAr(ms){const m=Math.round(ms/60000);if(m<1)return"الحين";if(m<60)return`قبل ${m} دقيقة`;const h=Math.round(m/60);if(h<24)return`قبل ${h} ساعة`;const d=Math.round(h/24);return`قبل ${d} يوم`}
+function renderOwnerPanels(){if(!isOwner()){$("#online").innerHTML="";$("#wq").innerHTML="";return}
+  const rows=USERS.slice(1).map(u=>{const p=PRES[u.id],t=p&&p.t?new Date(p.t):null,on=t&&Date.now()-t<3*60000&&p.state!=="hidden";
+    return `<span style="display:inline-flex;align-items:center;gap:6px;margin-inline-end:14px"><span style="width:9px;height:9px;border-radius:50%;background:${on?"var(--g)":"#5b616d"}"></span><b>${esc(u.name)}</b>
+      <span class="mut" style="font-size:12px">${on?`متصل الحين${p.kind==="home"?" · 📱":p.kind==="web"?" · 🌐":""}`:t?`آخر ظهور ${agoAr(Date.now()-t)}`:"ما ظهر بعد التحديث"}</span></span>`}).join("");
+  $("#online").innerHTML=`<div class="card" style="padding:10px 14px;font-size:14px;display:flex;flex-wrap:wrap;gap:4px">${rows}</div>`;
+  const dis=new Set(S().watch_dismissed||[]),own=new Set(watchList());
+  const Q=(DATA?.watch_q||[]).filter(q=>!dis.has(q.id)&&(q.type==="watch_add"?!own.has(q.sym):own.has(q.sym)));
+  $("#wq").innerHTML=Q.map(q=>`<div class="card" style="padding:12px 14px;border-color:#2f6b52">
+    <div>📡 <b>${esc(q.name)}</b> ${q.type==="watch_add"?"أضاف":"حذف"} <b>${esc(q.sym)}</b> ${q.type==="watch_add"?"لراداره":"من راداره"}</div>
+    <div class="mut" style="font-size:13px">${q.type==="watch_add"?"تبي تضيفه لرادارك؟":"تبي تحذفه من رادارك؟"}</div>
+    <div class="grid2" style="margin-top:8px"><button class="btn ${q.type==="watch_add"?"bg":"br"}" data-wqy="${esc(q.id)}">${q.type==="watch_add"?"أضفه عندي":"احذفه عندي"}</button><button class="btn bn" data-wqn="${esc(q.id)}">لا، خله</button></div></div>`).join("")}
+function wqAnswer(id,yes){const q=(DATA?.watch_q||[]).find(x=>x.id===id);if(!q)return;
+  const dis=(S().watch_dismissed||[]).concat([id]).slice(-300),w=watchList();
+  STATE.settings={...S(),watch_dismissed:dis};
+  if(yes){if(q.type==="watch_add"&&!w.includes(q.sym)){if(w.length>=MAX_TICKERS){toast(`الحد ${MAX_TICKERS} سهم`);return}setWatch(w.concat([q.sym]),"إضافة سهم");toast(`انضاف ${q.sym} لرادارك`)}
+    else if(q.type==="watch_del"){if(STATE.open[q.sym]){toast(`عندك صفقة مفتوحة على ${q.sym}`);return}setWatch(w.filter(x=>x!==q.sym),"حذف سهم");toast(`انحذف ${q.sym} من رادارك`)}}
+  else{saveState("",true);render()}}
 function pxInfo(t){const x=DATA?.tickers?.[t]||DATA?.alert_px?.[t];return x?(x.invalid?{invalid:true}:{price:x.price}):{}}
 function paFired(a){return a.fired||(DATA&&DATA._alerts&&USER&&DATA._alerts[`pa|${USER.id}|${a.id}`])||null}
 function renderPA(){const L=STATE.price_alerts||[];let ch=false;
@@ -452,23 +480,15 @@ function tgSetup(){const msg=t=>{$("#tgMsg")&&($("#tgMsg").textContent=t)};
     STATE.settings={...S(),telegram_chat_id:""};const i=document.querySelector("[data-k='telegram_chat_id']");if(i)i.value="";
     saveState("",true);msg("انلغى الربط");const st=$("#tgSt");if(st){st.textContent="مو مربوط";st.className="mut"}off.remove()}}
 async function setWatch(list,msg,ev){
-  WATCH_LOCAL={list,at:Date.now()};render();
-  if(isOwner()){STATE.settings={...S(),tickers:list}}
-  if(ev){logEvent(ev.type,{sym:ev.sym})}
-  if(isOwner()||ev)saveState(msg,true);
-  if(!tok()||!pass())return;
-  const url=`${API}/contents/watch.json`;
-  for(let a=0;a<3;a++){try{
-    let sha;const g=await fetch(url+"?ref=state&_="+Date.now(),{headers:hdr(false),cache:"no-store"});if(g.ok)sha=(await g.json()).sha;
-    const body={message:"watch",branch:"state",content:b64(JSON.stringify(await encObj({tickers:list,by:USER.id,t:new Date().toISOString()},pass())))};if(sha)body.sha=sha;
-    const r=await fetch(url,{method:"PUT",headers:hdr(false),body:JSON.stringify(body)});if(r.ok)return;if(r.status!==409&&r.status!==422)break}catch(e){}}
-  toast("ما وصل تعديل الرادار — جرّب مرة ثانية")}
+  WATCH_LOCAL={list,at:Date.now()};
+  STATE.settings={...S(),tickers:list,watch_v2:true};
+  if(ev&&!isOwner()){logEvent(ev.type,{sym:ev.sym})}
+  saveState(msg,true);render()}
 function delTicker(t){
-  if(!isOwner())return;
-  if(teamHolds(t)){toast(`فيه صفقة مفتوحة على ${t} — تنقفل أول`);return}
+  if(STATE.open[t]){toast(`عندك صفقة مفتوحة على ${t} — اقفلها أول`);return}
   const w=watchList();if(w.length<=1){toast("لازم يبقى سهم واحد على الأقل");return}
   if(!confirm(`متأكد تبي تحذف ${t} من الرادار؟\nبتوقف تنبيهاته.`))return;
-  setWatch(w.filter(x=>x!==t),"حذف سهم");toast(`انحذف ${t} ✓`)}
+  setWatch(w.filter(x=>x!==t),"حذف سهم",{type:"watch_del",sym:t});toast(`انحذف ${t} من رادارك ✓`)}
 function addTickerSheet(){
   openSheet(`<div class="row"><span class="sym">إضافة سهم</span><button class="mut" id="x">إغلاق</button></div>
     <div class="mut" style="margin:10px 0 6px">اكتب رمز السهم الأمريكي كما هو في Finviz</div>
@@ -481,7 +501,7 @@ function addTickerSheet(){
     if(!/^[A-Z][A-Z0-9.\-]{0,7}$/.test(t)){$("#tkErr").textContent="اكتب رمز صحيح، مثل TSLA";return}
     if(w.includes(t)){$("#tkErr").textContent=`${t} موجود في الرادار`;return}
     if(w.length>=MAX_TICKERS){$("#tkErr").textContent=`الحد ${MAX_TICKERS} سهم — احذف سهم أول`;return}
-    setWatch(w.concat([t]),"إضافة سهم",isOwner()?null:{type:"watch_add",sym:t});closeSheet();
+    setWatch(w.concat([t]),"إضافة سهم",{type:"watch_add",sym:t});closeSheet();
     toast(DATA&&DATA.market_open?`انضاف ${t} — يبدأ خلال دقيقة`:`انضاف ${t} — يبدأ مع الجلسة القادمة`)}}
 let ANZ=null; // طلب التحليل الجاري
 let ANZ_KIND="live";
@@ -611,7 +631,7 @@ function showAnalysis(x){
       <button class="btn bn" id="again">حلل سهم ثاني</button></div>
     <div class="mut" style="font-size:12px;margin-top:8px;text-align:center">مؤشرات مساعدة وليست توصية · ${esc(new Date(x.at).toLocaleTimeString("ar-SA",{hour:"numeric",minute:"2-digit"}))}</div>`);
   $("#x").onclick=closeSheet;$("#again").onclick=()=>analyzeSheet();
-  const b=$("#addW");if(b&&!inW)b.onclick=()=>{setWatch(watchList().concat([x.ticker]),"إضافة سهم",isOwner()?null:{type:"watch_add",sym:x.ticker});closeSheet();toast(`انضاف ${x.ticker} للرادار`)}}
+  const b=$("#addW");if(b&&!inW)b.onclick=()=>{setWatch(watchList().concat([x.ticker]),"إضافة سهم",{type:"watch_add",sym:x.ticker});closeSheet();toast(`انضاف ${x.ticker} للرادار`)}}
 function openSheet(html){$("#sheet").innerHTML=html;$("#sheet").classList.add("show");$("#sbg").style.display="block"}
 function closeSheet(){$("#sheet").classList.remove("show");$("#sbg").style.display="none"}
 $("#sbg").onclick=closeSheet;
@@ -823,6 +843,8 @@ document.addEventListener("click",e=>{
   if(e.target.closest("[data-paadd]")){e.stopPropagation();if(LOCKED){toast("اكتب كلمة سر الصفقات أول");return}return addPASheet()}
   const pd=e.target.closest("[data-padel]");if(pd){e.stopPropagation();return delPA(pd.dataset.padel)}
   const fo=e.target.closest("[data-fold]");if(fo){const k=fo.dataset.fold;try{localStorage.setItem("fold_"+k,foldOpen(k)?"0":"1")}catch(_){}applyFolds();return}
+  const wy=e.target.closest("[data-wqy]");if(wy){e.stopPropagation();return wqAnswer(wy.dataset.wqy,true)}
+  const wn=e.target.closest("[data-wqn]");if(wn){e.stopPropagation();return wqAnswer(wn.dataset.wqn,false)}
   const be=e.target.closest("[data-be]");if(be){e.stopPropagation();const p=STATE.open[be.dataset.be];if(!p)return;
     p.be_alert=!p.be_alert;saveState("",true);render();toast(p.be_alert?"بيجيك تنبيه لما يرجع فوق متوسطك":"وقّفت تنبيه المتوسط");return}
   const wd=e.target.closest("[data-wdel]");if(wd){e.stopPropagation();return delTicker(wd.dataset.wdel)}
@@ -833,7 +855,7 @@ document.addEventListener("click",e=>{
 });
 $("#gear").onclick=settingsSheet;
 $("#book").onclick=()=>{if(!USER)return;if(LOCKED){toast("اكتب كلمة سر الصفقات أول");return}bookSheet()};
-async function refresh(){await Promise.all([loadData(),loadState()]);render()}
+async function refresh(){await Promise.all([loadData(),loadState()]);render();heartbeat();loadPresence()}
 $("#anz").onclick=()=>{if(!USER)return;analyzeSheet()};
 $("#perfBtn").onclick=()=>{if(!USER)return;perfSheet()};
 $("#refresh").onclick=()=>USER&&refresh().then(()=>toast("تحدّث"));
@@ -873,6 +895,13 @@ function cashSheet(){let cc=isUSD()?"USD":"SAR";
   document.querySelectorAll("[data-cc]").forEach(b=>b.onclick=()=>{cc=b.dataset.cc;document.querySelectorAll("[data-cc]").forEach(x=>x.classList.toggle("on",x===b))});
   $("#cok").onclick=go;$("#cashIn").onkeydown=e=>{if(e.key==="Enter")go()};setTimeout(()=>$("#cashIn").focus(),250);
 }
+let HB_AT=0;
+async function heartbeat(state){ // الموظف: "متصل الحين / آخر ظهور" للمالك بس
+  try{if(!USER||isOwner()||LOCKED||!tok()||!pass())return;if(state!=="hidden"&&Date.now()-HB_AT<110000)return;HB_AT=Date.now();
+    const url=`${API}/contents/presence_${USER.id}.json`,kind=(matchMedia("(display-mode: standalone)").matches||navigator.standalone)?"home":"web";
+    const body={message:"presence",branch:"state",content:b64(JSON.stringify(await encObj({t:new Date().toISOString(),kind,state:state||"visible"},pass())))};
+    const g=await fetch(url+"?ref=state&_="+Date.now(),{headers:hdr(false),cache:"no-store"});if(g.ok)body.sha=(await g.json()).sha;
+    await fetch(url,{method:"PUT",headers:hdr(false),body:JSON.stringify(body),keepalive:state==="hidden"})}catch(e){}}
 function presencePing(){
   // يبلّغ المالك إن الموظف فتح التطبيق — مو من جوال المالك، ومرة كل 15 دقيقة كحد أقصى
   try{if(!USER||!USERS[0]||USER.id===USERS[0].id||localStorage.getItem("gh_token")||LOCKED||!tok())return;
@@ -880,7 +909,8 @@ function presencePing(){
     localStorage.setItem(k,Date.now());
     fetch(`${API}/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({event_type:"presence",client_payload:{user:USER.id,kind:(matchMedia("(display-mode: standalone)").matches||navigator.standalone)?"home":"web"}})}).catch(()=>{})}catch(e){}
 }
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)presencePing()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){presencePing();heartbeat()}else heartbeat("hidden")});
+setInterval(()=>{if(USER&&!document.hidden){heartbeat();if(isOwner())loadPresence()}},30000);
 function showPick(){
   $("#pickList").innerHTML=USERS.map(u=>`<button class="pickbtn" data-user="${esc(u.id)}">${esc(u.name)}</button>`).join("");
   $("#pick").style.display="flex";

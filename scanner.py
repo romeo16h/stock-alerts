@@ -711,7 +711,9 @@ def event_text(name, e):
         return (f"{'🟢' if pnl >= 0 else '🔴'} 👤 {name} باع {e['sym']}{tag}\n{e['qty']:g} سهم · متوسط {f(e.get('avg'))}$ ← بيع {f(e.get('px'))}$\n"
                 f"{'ربح' if pnl >= 0 else 'خسارة'} {e.get('pnl_pct', 0):+.2f}% ({money(pnl, c, True)}){dur}")
     if T == "watch_add":
-        return f"📡 👤 {name} أضاف {e.get('sym', '')} للرادار"
+        return f"📡 👤 {name} أضاف {e.get('sym', '')} لراداره\nتبي تضيفه لرادارك؟ افتح التطبيق وقرر"
+    if T == "watch_del":
+        return f"📡 👤 {name} حذف {e.get('sym', '')} من راداره\nتبي تحذفه من رادارك؟ افتح التطبيق وقرر"
     if T == "del_trade":
         pnl = e.get("pnl_sar") or 0
         return (f"🗑 👤 {name} حذف صفقة من السجل\n{e['sym']} · {e['qty']:g} سهم · {e.get('day', '')}\n"
@@ -739,7 +741,7 @@ def team_watch(US, states, prev_seen):
         seen[uid] = {"ev_ids": (list(old.get("ev_ids") or []) + [i for i in ids if i not in sent])[-600:]}
         # إضافات الرادار لها متابعة خاصة (عشان ما تضيع لو سجلها ماسح قديم ما يعرفها)
         wa_old = set(old.get("wa_ids") or [])
-        was = [e for e in events if e.get("type") == "watch_add" and e.get("id") and (e.get("t") or "") >= "2026-12-21T21:00:00"]
+        was = [e for e in events if e.get("type") in ("watch_add", "watch_del") and e.get("id") and (e.get("t") or "") >= "2026-12-21T21:00:00"]
         seen[uid]["wa_ids"] = (list(wa_old) + [e["id"] for e in was if e["id"] not in wa_old])[-200:]
         if uid == owner:
             continue
@@ -750,7 +752,7 @@ def team_watch(US, states, prev_seen):
         for e in events:
             if first and (e.get("t") or "") < EVENTS_SINCE:
                 continue
-            if e.get("id") and e["id"] not in sent and e.get("type") != "watch_add":
+            if e.get("id") and e["id"] not in sent and e.get("type") not in ("watch_add", "watch_del"):
                 txt = event_text(u["name"], e)
                 if txt:
                     tg_send(f"{txt}\n{when(e.get('t'))}")
@@ -903,6 +905,19 @@ def shared_watch():
         return w.get("tickers") if isinstance(w, dict) else None
     except Exception:
         return None
+
+
+def user_watch(st, shared):
+    """رادار الحساب: كل حساب له قائمته (بعد التحديث)، وإلا القائمة المشتركة القديمة."""
+    S = st["settings"]
+    lst = S.get("tickers") if S.get("watch_v2") else None
+    lst = lst or shared or S.get("tickers") or CFG["tickers"]
+    clean = []
+    for t in lst:
+        t = str(t).strip().upper()
+        if t and len(t) <= 8 and all(ch.isalnum() or ch in ".-" for ch in t) and t not in clean:
+            clean.append(t)
+    return clean[:MAX_TICKERS] or CFG["tickers"]
 
 
 def watchlist(st):
@@ -1087,10 +1102,28 @@ def cycle(prev, fund, test=False):
     ny_now = now.astimezone(NY)
     after_close = ny_now.weekday() < 5 and ny_now.strftime("%H:%M") >= "16:05"
     summary = []
-    watch = watchlist(st)
+    shared = shared_watch()
+    watch_by = {u["id"]: user_watch(states[u["id"]], shared) for u in US}
+    watch = list(dict.fromkeys(t for u in US for t in watch_by[u["id"]]))[:40]  # كل أسهم الفريق
     WATCH["list"] = watch
     syms = list(dict.fromkeys(watch + sorted(all_open)))
-    out["watch"] = watch
+    out["watch"] = watch_by[US[0]["id"]]
+    out["watch_by"] = watch_by
+    # أسئلة للمالك: موظف أضاف/حذف سهم — تبي تسوي نفسه؟
+    own_w = set(watch_by[US[0]["id"]])
+    dismissed = set(S.get("watch_dismissed") or [])
+    wq = []
+    for u in US[1:]:
+        for e in states[u["id"]].get("events") or []:
+            ty, sy = e.get("type"), e.get("sym")
+            if ty not in ("watch_add", "watch_del") or not e.get("id") or e["id"] in dismissed:
+                continue
+            if (ty == "watch_add" and sy not in own_w) or (ty == "watch_del" and sy in own_w):
+                wq.append({"id": e["id"], "uid": u["id"], "name": u["name"], "type": ty, "sym": sy, "t": e.get("t")})
+    last = {}
+    for q in wq:  # آخر عملية لكل سهم بس
+        last[q["sym"]] = q
+    out["watch_q"] = sorted(last.values(), key=lambda q: q["t"] or "")[-20:]
     for t in syms:
         old = prev.get("tickers", {}).get(t, {})
         try:
@@ -1204,7 +1237,7 @@ def cycle(prev, fund, test=False):
                     cap = S["_capital_usd"]
                     lots = " · ".join(f"{p}%={int(cap * p / 100 / price)}" for p in S["lots"])
                     lines += ["━━━━━━━━━━", f"الجودة {q} · الكميات: {lots}", when()]
-                    for ch in chats:
+                    for ch in [c for c in chats if t in watch_by.get(c[5:], [])]:  # بس اللي السهم في راداره
                         tg_send("\n".join(lines), chat=ch)
                     log(f"{t}: فرصة {key} ({q})")
 
