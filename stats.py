@@ -166,3 +166,39 @@ def text(t, price, s, when_line):
               f"• صعد بعد الإعلان {e['up']} من {e['n']}"]
     L += ["━━━━━━━━━━", "احتمالات من التاريخ وما تضمن المستقبل", when_line]
     return "\n".join(L)
+
+
+def overnight(daily, c1=None, years=2):
+    """دخول اليوم ولا انتظار افتتاح بكرة؟ فجوة الافتتاح تاريخيًا + حركة أول 30 دقيقة."""
+    d = daily[-(252 * years + 2):]
+    if len(d) < 60:
+        return None
+    gaps, gaps_up_day, gaps_dn_day = [], [], []
+    for i in range(1, len(d) - 1):
+        g = d[i + 1]["open"] / d[i]["close"] - 1
+        gaps.append(g)
+        (gaps_up_day if d[i]["close"] > d[i - 1]["close"] else gaps_dn_day).append(g)
+    today_up = d[-1]["close"] > d[-2]["close"]
+    same = gaps_up_day if today_up else gaps_dn_day
+    pct = lambda xs, f: round(100 * sum(1 for x in xs if f(x)) / len(xs)) if xs else None
+    avg = lambda xs: round(100 * sum(xs) / len(xs), 2) + 0.0 if xs else None
+    out = {"n": len(gaps), "down": pct(gaps, lambda x: x < 0), "avg": avg(gaps),
+           "abs": round(100 * sum(abs(x) for x in gaps) / len(gaps), 2),
+           "big": pct(gaps, lambda x: abs(x) >= 0.02),
+           "today": "up" if today_up else "down", "same_n": len(same),
+           "same_down": pct(same, lambda x: x < 0), "same_avg": avg(same)}
+    # أول 30 دقيقة بعد الافتتاح (من شموع الدقيقة): كم ينزل تحت سعر الافتتاح عادة
+    if c1:
+        days = sorted({x["t"][:10] for x in c1})
+        dips, ends = [], []
+        for dd in days:
+            bars = [x for x in c1 if x["t"][:10] == dd and "09:30" <= x["t"][11:16] < "10:00"]
+            if len(bars) >= 20:
+                o = bars[0]["open"]
+                dips.append(min(x["low"] for x in bars) / o - 1)
+                ends.append(bars[-1]["close"] / o - 1)
+        if dips:
+            dips.sort()
+            out["open30"] = {"days": len(dips), "dip_med": round(100 * dips[len(dips) // 2], 2),
+                             "dip_03": pct(dips, lambda x: x <= -0.003), "end_up": pct(ends, lambda x: x > 0)}
+    return out

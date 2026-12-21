@@ -1363,9 +1363,14 @@ def analyze_entry(t, uid, px=None):
     cur = live["price"]
     px = px if px and px > 0 else cur
     try:
-        hs = stats.analyze(candles(t, "d"), float(S.get("stat_move_pct") or 3), int(S.get("stat_days") or 5))
+        daily = candles(t, "d")
+        hs = stats.analyze(daily, float(S.get("stat_move_pct") or 3), int(S.get("stat_days") or 5))
     except Exception:
-        hs = None
+        daily, hs = None, None
+    try:
+        on = stats.overnight(daily, candles(t, "i1")) if daily else None
+    except Exception:
+        on = None
     iv = live["ind"]
     checks, score = [], 50
 
@@ -1453,12 +1458,32 @@ def analyze_entry(t, uid, px=None):
         cands = [x for x in (sup, iv.get("vwap"), iv.get("bb_mid")) if x and x < px]
         better = round(max(cands), 2) if cands else None
     verdict = "good" if score >= 70 else "wait" if score >= 50 else "no"
+    # اليوم ولا بكرة؟
+    tm = None
+    if on:
+        en_days = (live.get("earnings_next") or {}).get("days")
+        cheaper = on["same_down"] if on["same_n"] >= 30 else on["down"]
+        risk = on["abs"]
+        reasons = []
+        if en_days is not None and 0 <= en_days <= 1:
+            pick = "today_no"
+            reasons.append("الأرباح قريبة — الفجوة بكرة ممكن تكون كبيرة جدًا")
+        elif verdict == "good" and cheaper is not None and cheaper < 55:
+            pick = "today"
+        elif cheaper is not None and cheaper >= 55:
+            pick = "tomorrow"
+        elif verdict == "no":
+            pick = "tomorrow"
+        else:
+            pick = "either"
+        tm = {"pick": pick, "cheaper": cheaper, "gap_abs": risk, "gap_avg": on["same_avg"] if on["same_n"] >= 30 else on["avg"],
+              "big": on["big"], "today": on["today"], "same_n": on["same_n"], "open30": on.get("open30"), "notes": reasons}
     cap = S.get("_capital_usd") or 0
     lot = 30
     qty = int(cap * lot / 100 / px) if cap else None
     lo = sup if sup and sup < px and (px / sup - 1) < 0.01 else None
     res = {"kind": "entry", "ticker": t, "price": cur, "entry": round(px, 2), "company": live.get("company"),
-           "score": score, "verdict": verdict, "checks": checks, "better": better,
+           "score": score, "verdict": verdict, "checks": checks, "better": better, "timing": tm,
            "plan": {"target": round(eff_tgt, 2), "stop": round(stop_, 2), "rr": round(rr, 2),
                     "zone": [round(lo, 2), round(min(px, lo * 1.003), 2)] if lo else None, "lot": lot, "qty": qty}}
     head = {"good": "✅ فرصة دخول جيدة", "wait": "🟡 انتظر سعر أفضل", "no": "🔴 لا تدخل"}[verdict]
@@ -1469,6 +1494,15 @@ def analyze_entry(t, uid, px=None):
     L += ["━━━━━━━━━━", f"🎯 هدف {fmt(eff_tgt)}$ · 🛑 وقف {fmt(stop_)}$ · العائد/المخاطرة {rr:.1f}"]
     if better:
         L.append(f"💡 دخول أفضل قرب {fmt(better)}$")
+    if tm:
+        pk = {"today": "✅ الدخول اليوم أفضل", "tomorrow": "⏳ الانتظار لافتتاح بكرة أفضل تاريخيًا",
+              "either": "⚖️ ما فيه فرق واضح بين اليوم وبكرة", "today_no": "⚠️ لا تدخل قبل الأرباح"}[tm["pick"]]
+        L += ["━━━━━━━━━━", f"📅 اليوم ولا بكرة؟ {pk}",
+              f"• بعد يوم {'أخضر' if tm['today'] == 'up' else 'أحمر'} مثل اليوم: فتح بكرة أرخص {tm['cheaper']}% من المرات (متوسط الفجوة {tm['gap_avg']:+.2f}%)",
+              f"• الفجوة المعتادة ±{tm['gap_abs']}% · فجوة فوق 2%: {tm['big']}% من الأيام"]
+        o3 = tm.get("open30")
+        if o3:
+            L.append(f"• أول 30 دقيقة: ينزل عادة {abs(o3['dip_med'])}% تحت الافتتاح · قفل أعلى من الافتتاح {o3['end_up']}% ({o3['days']} يوم)")
     if qty:
         L.append(f"📦 الكمية ({lot}% من رأس المال): {qty:,} سهم")
     L += ["مؤشرات مساعدة وليست توصية", when()]

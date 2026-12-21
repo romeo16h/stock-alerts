@@ -479,6 +479,12 @@ let ANZ=null; // طلب التحليل الجاري
 let ANZ_KIND="live";
 function analyzeSheet(prefill){
   openSheet(`<div class="row"><span class="sym">حلل سهم</span><button class="mut" id="x">إغلاق</button></div>
+    <details style="margin-top:6px"><summary style="color:var(--g);font-size:13px;cursor:pointer">ⓘ وش الفرق بين التحليلات الثلاثة؟</summary>
+      <div class="card" style="padding:12px 14px;font-size:14px;line-height:1.8;margin-top:6px">
+        <b>⚡ لحظي:</b> يشوف السهم الحين على شموع الدقيقة: هل فيه إعداد دخول (ارتداد، حد سفلي، اختراق)، ووين السعر من VWAP والبولينجر، و RSI وحجم التداول، والدعم والمقاومة. ينفع للسكالب في نفس اللحظة.<br>
+        <b>📊 إحصائي:</b> يرجع لتاريخ السهم اليومي آخر 5 سنوات ويحسب احتمالات: كم مرة طلع بكرة، أو بعد أسبوع أو شهر، ووش صار بعد أوضاع مثل اليوم، ونطاق حركته، وأفضل أيامه وشهوره، وحركته بعد الأرباح. ما يقول لك ادخل الحين، يعطيك الصورة الكبيرة.<br>
+        <b>🎯 فرصة دخول؟:</b> يجمع اللحظي + الإحصائي + التقييم المالي في حكم واحد على سعر تحدده (أو الحالي): ✅ ادخل، 🟡 انتظر سعر أفضل، أو 🔴 لا تدخل — مع الأسباب والخطة (هدف، وقف، كمية)، ويقارن الدخول اليوم بالانتظار لافتتاح بكرة.
+      </div></details>
     <div class="seg2" style="grid-template-columns:1fr 1fr 1fr"><button data-ak="live" class="${ANZ_KIND==="live"?"on":""}">⚡ لحظي</button><button data-ak="stats" class="${ANZ_KIND==="stats"?"on":""}">📊 إحصائي</button><button data-ak="entry" class="${ANZ_KIND==="entry"?"on":""}">🎯 فرصة دخول؟</button></div>
     ${(()=>{const q=DATA?.market?.QQQ;return `<div class="card" style="margin:10px 0 4px;padding:12px">
       <div class="row"><div><b>ناسداك 100</b> <span class="mut" style="font-size:12px">· عبر QQQ</span></div>
@@ -556,6 +562,15 @@ function showEntry(x){const p=x.plan||{},V={good:["✅ فرصة دخول جيد�
     ${x.better?kv("💡 دخول أفضل قرب",N(f2(x.better))):""}
     ${p.zone?kv("منطقة دخول قرب الدعم",N(`${f2(p.zone[0])} – ${f2(p.zone[1])}`)):""}
     ${p.qty?kv(`الكمية المقترحة (${p.lot}%)`,`${N(p.qty.toLocaleString("en-US"))} سهم`):""}
+    ${(tm=>tm?`<div style="font-weight:700;margin-top:12px">📅 اليوم ولا بكرة؟</div>
+      <div style="background:var(--card2);border-radius:12px;padding:10px 12px;margin-top:6px;font-weight:700">${{today:"✅ الدخول اليوم أفضل",tomorrow:"⏳ الانتظار لافتتاح بكرة أفضل تاريخيًا",either:"⚖️ ما فيه فرق واضح بين اليوم وبكرة",today_no:"⚠️ لا تدخل قبل الأرباح"}[tm.pick]}</div>
+      ${tm.notes.map(n=>`<div style="color:#f2c14e;font-size:13px;margin-top:4px">! ${esc(n)}</div>`).join("")}
+      ${kv(`بعد يوم ${tm.today==="up"?"أخضر":"أحمر"} مثل اليوم، فتح بكرة أرخص`,`${N(tm.cheaper+"%")} <span class="mut" style="font-size:12px">من المرات</span>`)}
+      ${kv("متوسط فجوة الافتتاح",`<span class="n ${tm.gap_avg>=0?"up":"dn"}">${sgn(tm.gap_avg)}</span>`)}
+      ${kv("الفجوة المعتادة (ترفع أو تنزل)",N("±"+tm.gap_abs+"%"))}
+      ${kv("أيام فجوتها فوق 2%",N(tm.big+"%"))}
+      ${tm.open30?kv("أول 30 دقيقة بعد الافتتاح",`ينزل عادة ${N(Math.abs(tm.open30.dip_med)+"%")} <span class="mut" style="font-size:12px">· يقفل أعلى ${tm.open30.end_up}%</span>`):""}
+      <div class="mut" style="font-size:12px;margin-top:4px">لو انتظرت بكرة: تتجنب مخاطرة الليل، بس ممكن يفتح أعلى وتفوتك.</div>`:"")(x.timing)}
     <div class="grid2" style="margin-top:14px"><button class="btn bn" id="st">📊 إحصائي له</button><button class="btn bn" id="again">حلل سهم ثاني</button></div>
     <div class="mut" style="font-size:12px;margin-top:8px;text-align:center">مؤشرات مساعدة وليست توصية · القرار لك</div>`);
   $("#x").onclick=closeSheet;$("#again").onclick=()=>analyzeSheet();
