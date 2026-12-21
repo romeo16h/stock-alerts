@@ -1637,6 +1637,24 @@ def main():
     if MODE == "analyze":
         run_analyze()
         return
+    if MODE == "vapid":  # ينشر مفتاح الإشعارات العام (مو سر) عشان التطبيق يقدر يفعّلها
+        pub = vapid()[1]
+        if pub:
+            import base64
+            url = f"https://api.github.com/repos/{REPO}/contents/vapid.json"
+            h = {"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github+json"}
+            sha = None
+            try:
+                sha = json.loads(http_get(url + "?ref=state", headers=h)).get("sha")
+            except Exception:
+                pass
+            body = {"message": "vapid", "branch": "state", "content": base64.b64encode(json.dumps({"vapid": pub}).encode()).decode()}
+            if sha:
+                body["sha"] = sha
+            urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(body).encode(), method="PUT",
+                                   headers={**h, "Content-Type": "application/json", "User-Agent": "stock-alerts/1.0"}), timeout=20).read()
+            log("نشرت مفتاح الإشعارات")
+        return
     if MODE == "grid":
         run_grid()
         return

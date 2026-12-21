@@ -228,10 +228,12 @@ function b64u(s){const p="=".repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,
 async function pushEndpoint(){try{const r=await navigator.serviceWorker.ready,x=await r.pushManager.getSubscription();return x?x.endpoint:null}catch(e){return null}}
 function upsertSub(list,sub){list=(list||[]).filter(x=>x.endpoint!==sub.endpoint);return list.concat([sub]).slice(-5)}
 async function pushEnable(){const h=pushHint();if(h)return{ok:false,msg:h};
-  if(!DATA?.vapid)return{ok:false,msg:"مفتاح الإشعارات يطلع بعد أول تحديث للماسح — جرّب بعد شوي"};
+  let vk=DATA?.vapid;
+  if(!vk){try{const r=await fetch(`${API}/contents/vapid.json?ref=state&_=${Date.now()}`,{headers:hdr(true),cache:"no-store"});if(r.ok)vk=(await r.json()).vapid}catch(e){}}
+  if(!vk)return{ok:false,msg:"مفتاح الإشعارات لسا ما جهز — جرّب بعد شوي"};
   try{const perm=await Notification.requestPermission();if(perm!=="granted")return{ok:false,msg:"ما سمحت بالإشعارات"};
     const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
-    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(DATA.vapid)});
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(vk)});
     return{ok:true,sub:JSON.parse(JSON.stringify(sub))}}catch(e){return{ok:false,msg:"ما قدرت أفعّل الإشعارات: "+(e.message||e)}}}
 function perfSheet(){const P=DATA?.perf,lab={pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"اختراق"},bk={pre:"قبل الافتتاح",open:"أول الجلسة",mid:"منتصف الجلسة",close:"آخر الجلسة",post:"بعد الإغلاق"};
   const row=(name,a)=>a?`<div class="kv"><span>${name} <span class="mut" style="font-size:12px">· ${a.n}</span></span><span>${N(Math.round(100*a.win/a.n)+"%")} ✅ · ${N(Math.round(100*a.loss/a.n)+"%")} ❌ · <span class="n ${a.ev>=0?"up":"dn"}">${a.ev>=0?"+":""}${a.ev.toFixed(2)}%</span></span></div>`:"";
