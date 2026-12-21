@@ -413,7 +413,7 @@ let ANZ=null; // طلب التحليل الجاري
 let ANZ_KIND="live";
 function analyzeSheet(prefill){
   openSheet(`<div class="row"><span class="sym">حلل سهم</span><button class="mut" id="x">إغلاق</button></div>
-    <div class="seg2"><button data-ak="live" class="${ANZ_KIND==="live"?"on":""}">⚡ تحليل لحظي</button><button data-ak="stats" class="${ANZ_KIND==="stats"?"on":""}">📊 تحليل إحصائي</button></div>
+    <div class="seg2" style="grid-template-columns:1fr 1fr 1fr"><button data-ak="live" class="${ANZ_KIND==="live"?"on":""}">⚡ لحظي</button><button data-ak="stats" class="${ANZ_KIND==="stats"?"on":""}">📊 إحصائي</button><button data-ak="entry" class="${ANZ_KIND==="entry"?"on":""}">🎯 فرصة دخول؟</button></div>
     ${(()=>{const q=DATA?.market?.QQQ;return `<div class="card" style="margin:10px 0 4px;padding:12px">
       <div class="row"><div><b>ناسداك 100</b> <span class="mut" style="font-size:12px">· عبر QQQ</span></div>
         <div>${q?`${N(f2(q.price))} ${q.change_pct!=null?`<span class="n ${q.change_pct>=0?"up":"dn"}" style="font-size:13px">${sgn(q.change_pct)}</span>`:""}`:`<span class="mut">بيظهر مع أول تحديث</span>`}</div></div>
@@ -422,22 +422,23 @@ function analyzeSheet(prefill){
       <button class="btn bn" id="anzQ" style="margin-top:8px">حلل QQQ</button></div>`})()}
     <div class="mut" style="margin:10px 0 6px">أو اكتب رمز السهم، ويوصلك التحليل خلال دقيقة تقريبًا${isOwner()?" (ونسخة على تيليجرام)":""}</div>
     <input id="tk" dir="ltr" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="AMD" aria-label="رمز السهم" value="${esc(prefill||"")}" style="width:100%;font-size:20px;text-transform:uppercase">
+    <input id="epx" dir="ltr" inputmode="decimal" placeholder="سعر الدخول — اختياري (الحالي)" aria-label="سعر الدخول" ${ANZ_KIND==="entry"?"":"hidden"} style="width:100%;font-size:17px;margin-top:8px">
     <div id="tkErr" style="min-height:20px;margin-top:6px;color:var(--r);font-size:13px" aria-live="polite"></div>
     <button class="btn bg" id="ok" style="margin-top:6px">حلل</button>`);
   const inp=$("#tk");inp.oninput=()=>{$("#tkErr").textContent=""};
   $("#x").onclick=closeSheet;
   inp.onkeydown=e=>{if(e.key==="Enter")$("#ok").click()};
   $("#anzQ").onclick=()=>{inp.value="QQQ";$("#ok").click()};
-  document.querySelectorAll("[data-ak]").forEach(b=>b.onclick=()=>{ANZ_KIND=b.dataset.ak;document.querySelectorAll("[data-ak]").forEach(x=>x.classList.toggle("on",x===b))});
+  document.querySelectorAll("[data-ak]").forEach(b=>b.onclick=()=>{ANZ_KIND=b.dataset.ak;document.querySelectorAll("[data-ak]").forEach(x=>x.classList.toggle("on",x===b));$("#epx").hidden=ANZ_KIND!=="entry"});
   $("#ok").onclick=async()=>{const t=inp.value.trim().toUpperCase();
     if(!/^[A-Z][A-Z0-9.\-]{0,7}$/.test(t)){$("#tkErr").textContent="اكتب رمز صحيح، مثل AMD";return}
     if(!tok()){$("#tkErr").textContent="أضف مفتاح GitHub من ⚙︎ أول";return}
     const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-    try{const r=await fetch(`${API}/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({event_type:"analyze",client_payload:{ticker:t,user:USER.id,id,kind:ANZ_KIND}})});
+    try{const r=await fetch(`${API}/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({event_type:"analyze",client_payload:{ticker:t,user:USER.id,id,kind:ANZ_KIND,px:ANZ_KIND==="entry"?(String(+String($("#epx").value).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[٫,]/g,".").replace(/[^\d.]/g,"")||"")||""):""}})});
       if(!r.ok)throw 0}catch(e){$("#tkErr").textContent="ما قدرت أرسل الطلب — تأكد من النت والمفتاح";return}
     ANZ={id,t,start:Date.now(),kind:ANZ_KIND};waitAnalysis()}}
 function waitAnalysis(){const a=ANZ;if(!a)return;
-  openSheet(`<div class="row"><span class="sym">${a.kind==="stats"?"تحليل إحصائي":"تحليل"} ${esc(a.t)}</span><button class="mut" id="x">إغلاق</button></div>
+  openSheet(`<div class="row"><span class="sym">${a.kind==="stats"?"تحليل إحصائي":a.kind==="entry"?"فرصة دخول؟":"تحليل"} ${esc(a.t)}</span><button class="mut" id="x">إغلاق</button></div>
     <div style="text-align:center;padding:28px 0"><div style="font-size:28px">⏳</div><div style="margin-top:8px">جاري التحليل…</div>
     <div class="mut n" id="anzT" style="margin-top:4px">0:00</div><div class="mut" style="margin-top:6px;font-size:13px">تقدر تسكّر هالنافذة، وبتطلع النتيجة لما تجهز</div></div>`);
   $("#x").onclick=closeSheet;pollAnalysis()}
@@ -474,7 +475,27 @@ function showStats(x){const s=x.stats,u=s.up,p=s.pattern,g=s.range,w=s.weekday,m
     <div class="mut" style="font-size:12px;margin-top:8px;text-align:center">احتمالات من تاريخ السهم وما تضمن المستقبل</div>`);
   $("#x").onclick=closeSheet;$("#again").onclick=()=>analyzeSheet();
   $("#live").onclick=()=>{ANZ_KIND="live";analyzeSheet(x.ticker);setTimeout(()=>$("#ok").click(),50)}}
+function showEntry(x){const p=x.plan||{},V={good:["✅ فرصة دخول جيدة","var(--g)","var(--gbg)"],wait:["🟡 انتظر سعر أفضل","#f2c14e","rgba(242,193,78,.12)"],no:["🔴 لا تدخل","var(--r)","rgba(255,107,107,.12)"]}[x.verdict]||["",""];
+  const ic={ok:["✓","var(--g)"],warn:["!","#f2c14e"],no:["✗","var(--r)"]};
+  const kv=(l,v)=>`<div class="kv"><span class="mut">${l}</span><span>${v}</span></div>`;
+  openSheet(`<div class="row"><span class="sym">${esc(x.ticker)}</span><button class="mut" id="x">إغلاق</button></div>
+    <div class="mut" style="font-size:13px">سعر الدخول ${N(f2(x.entry))}${x.entry!==x.price?` · الحالي ${N(f2(x.price))}`:" (السعر الحالي)"}</div>
+    <div style="background:${V[2]};border-radius:14px;padding:14px;text-align:center;margin:10px 0">
+      <div style="font-size:20px;font-weight:700;color:${V[1]}">${V[0]}</div><div class="mut">الدرجة ${N(x.score)} من 100</div></div>
+    <div style="font-weight:700;margin-top:4px">ليش؟</div>
+    ${(x.checks||[]).map(([k,t])=>`<div style="display:flex;gap:8px;padding:4px 0;font-size:14px"><b style="color:${ic[k][1]};min-width:12px">${ic[k][0]}</b><span>${esc(t)}</span></div>`).join("")}
+    <div style="font-weight:700;margin-top:12px">الخطة المقترحة</div>
+    ${kv("هدف · وقف",N(`${f2(p.target)} · ${f2(p.stop)}`))}
+    ${kv("العائد مقابل المخاطرة",N(`${p.rr} : 1`))}
+    ${x.better?kv("💡 دخول أفضل قرب",N(f2(x.better))):""}
+    ${p.zone?kv("منطقة دخول قرب الدعم",N(`${f2(p.zone[0])} – ${f2(p.zone[1])}`)):""}
+    ${p.qty?kv(`الكمية المقترحة (${p.lot}%)`,`${N(p.qty.toLocaleString("en-US"))} سهم`):""}
+    <div class="grid2" style="margin-top:14px"><button class="btn bn" id="st">📊 إحصائي له</button><button class="btn bn" id="again">حلل سهم ثاني</button></div>
+    <div class="mut" style="font-size:12px;margin-top:8px;text-align:center">مؤشرات مساعدة وليست توصية · القرار لك</div>`);
+  $("#x").onclick=closeSheet;$("#again").onclick=()=>analyzeSheet();
+  $("#st").onclick=()=>{ANZ_KIND="stats";analyzeSheet(x.ticker);setTimeout(()=>$("#ok").click(),50)}}
 function showAnalysis(x){
+  if(x.kind==="entry"&&!x.error)return showEntry(x);
   if(x.kind==="stats"&&x.stats&&!x.error)return showStats(x);
   const lab={buy:"فرصة",wait:"انتظر",avoid:"تجنب"}[x.status]||"انتظر",st=x.setup,iv=x.ind||{},inW=watchList().includes(x.ticker);
   const short={pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"اختراق"};

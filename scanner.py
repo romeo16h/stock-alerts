@@ -1132,6 +1132,128 @@ def analyze_stats(t, uid):
     return res, stats.text(t, price, st, when())
 
 
+def analyze_entry(t, uid, px=None):
+    """هل هو فرصة دخول بهالسعر؟ يجمع اللحظي + الإحصائي + المالي في درجة وحكم."""
+    US = users()
+    u = next((x for x in US if x["id"] == uid), US[0])
+    st_ = load_state(u["file"])
+    S = st_["settings"]
+    live, _ = analyze(t, uid)
+    cur = live["price"]
+    px = px if px and px > 0 else cur
+    try:
+        hs = stats.analyze(candles(t, "d"), float(S.get("stat_move_pct") or 3), int(S.get("stat_days") or 5))
+    except Exception:
+        hs = None
+    iv = live["ind"]
+    checks, score = [], 50
+
+    def add(kind, txt, pts):
+        nonlocal score
+        score += pts
+        checks.append([kind, txt])
+
+    stp = live["setup"]
+    if stp and stp["key"] == "avoid":
+        add("no", f"إشارة تجنب: {stp['reason']}", -25)
+    elif stp:
+        r = live["rates"].get(stp["key"]) or {}
+        if r.get("rate") is not None and r.get("n", 0) >= 5:
+            pts = 15 if r["rate"] >= 60 else 8 if r["rate"] >= 50 else -5
+            add("ok" if pts > 0 else "warn", f"{stp['name']} — نجح {r['rate']}% من {times_ar(r['n'])}", pts)
+        else:
+            add("ok", f"{stp['name']} (عينة صغيرة)", 5)
+    else:
+        add("warn", "ما فيه إعداد دخول واضح على شمعة الدقيقة الحين", -5)
+
+    if iv.get("vwap"):
+        if px >= iv["vwap"]:
+            add("ok", f"السعر فوق VWAP ({fmt(iv['vwap'])}$)", 8)
+        else:
+            add("no", f"السعر تحت VWAP ({fmt(iv['vwap'])}$) — الاتجاه اليومي ضعيف", -8)
+    vr = iv.get("vol_ratio")
+    if vr is not None:
+        if vr >= 1.2:
+            add("ok", f"حجم التداول {vr:g}× المعتاد — فيه اهتمام", 5)
+        elif vr < 0.5:
+            add("warn", f"حجم التداول ضعيف ({vr:g}× المعتاد)", -5)
+    rsi = iv.get("rsi")
+    if rsi is not None:
+        if rsi >= 75:
+            add("warn", f"RSI مرتفع ({rsi:.0f}) — متشبع شراء", -6)
+        elif rsi <= 30:
+            add("ok", f"RSI منخفض ({rsi:.0f}) — متشبع بيع", 4)
+
+    # الوقف والهدف نسبةً لسعر الدخول
+    dt_ = (live["target"] / cur - 1) * 100
+    ds_ = (1 - live["stop"] / cur) * 100
+    tgt, stop_ = px * (1 + dt_ / 100), px * (1 - ds_ / 100)
+    lv = live["levels"]
+    sup, res_ = lv.get("sup"), lv.get("res")
+    if sup and 0 <= (px / sup - 1) * 100 <= 0.3:
+        add("ok", f"قريب من دعم {fmt(sup)}$ — المخاطرة صغيرة", 8)
+    eff_tgt = tgt
+    if res_ and px < res_ < tgt:
+        eff_tgt = res_
+        add("warn", f"مقاومة {fmt(res_)}$ قبل الهدف", -8)
+    reward, risk = eff_tgt - px, px - stop_
+    rr = reward / risk if risk > 0 else 0
+    if rr >= 1.5:
+        add("ok", f"العائد مقابل المخاطرة {rr:.1f} : 1", 6)
+    elif rr < 1:
+        add("no", f"العائد أقل من المخاطرة ({rr:.1f} : 1)", -8)
+
+    if hs:
+        p = hs["pattern"]
+        if p["n"] >= 20 and p["up_rate"] is not None:
+            if p["up_rate"] >= 58:
+                add("ok", f"تاريخيًا بعد وضع مثل اليوم ({p['label']}) طلع {p['up_rate']}%", 8)
+            elif p["up_rate"] <= 42:
+                add("no", f"تاريخيًا بعد وضع مثل اليوم ({p['label']}) طلع {p['up_rate']}% بس", -8)
+        if hs["up"]["5"]["rate"] and hs["up"]["5"]["rate"] >= 55:
+            add("ok", f"أعلى بعد أسبوع {hs['up']['5']['rate']}% من الوقت تاريخيًا", 4)
+
+    en = live.get("earnings_next")
+    if en and 0 <= en["days"] <= 5:
+        mv = f" — حركة متوقعة ±{hs['earnings']['avg_abs']}%" if hs and hs.get("earnings") else ""
+        add("no", f"الأرباح بعد {en['days']} يوم{mv}", -10)
+    elif en and en["days"] <= 10:
+        add("warn", f"الأرباح بعد {en['days']} يوم", -4)
+    if live["fund"] >= 70:
+        add("ok", f"التقييم المالي قوي ({live['fund']})", 4)
+    elif live["fund"] <= 30:
+        add("warn", f"التقييم المالي ضعيف ({live['fund']})", -4)
+    if px > cur * 1.002:
+        add("warn", f"سعرك أعلى من السعر الحالي ({fmt(cur)}$)", -3)
+
+    score = clamp(score)
+    better = None
+    if score < 70:
+        cands = [x for x in (sup, iv.get("vwap"), iv.get("bb_mid")) if x and x < px]
+        better = round(max(cands), 2) if cands else None
+    verdict = "good" if score >= 70 else "wait" if score >= 50 else "no"
+    cap = S.get("_capital_usd") or 0
+    lot = 30
+    qty = int(cap * lot / 100 / px) if cap else None
+    lo = sup if sup and sup < px and (px / sup - 1) < 0.01 else None
+    res = {"kind": "entry", "ticker": t, "price": cur, "entry": round(px, 2), "company": live.get("company"),
+           "score": score, "verdict": verdict, "checks": checks, "better": better,
+           "plan": {"target": round(eff_tgt, 2), "stop": round(stop_, 2), "rr": round(rr, 2),
+                    "zone": [round(lo, 2), round(min(px, lo * 1.003), 2)] if lo else None, "lot": lot, "qty": qty}}
+    head = {"good": "✅ فرصة دخول جيدة", "wait": "🟡 انتظر سعر أفضل", "no": "🔴 لا تدخل"}[verdict]
+    icon = {"ok": "✓", "warn": "!", "no": "✗"}
+    L = [f"🎯 فرصة دخول؟ {t} · {fmt(px)}$" + ("" if px == cur else f" (الحالي {fmt(cur)}$)"),
+         f"{head} — الدرجة {score}/100", "━━━━━━━━━━"]
+    L += [f"{icon[k]} {x}" for k, x in checks]
+    L += ["━━━━━━━━━━", f"🎯 هدف {fmt(eff_tgt)}$ · 🛑 وقف {fmt(stop_)}$ · العائد/المخاطرة {rr:.1f}"]
+    if better:
+        L.append(f"💡 دخول أفضل قرب {fmt(better)}$")
+    if qty:
+        L.append(f"📦 الكمية ({lot}% من رأس المال): {qty:,} سهم")
+    L += ["مؤشرات مساعدة وليست توصية", when()]
+    return res, "\n".join(L)
+
+
 def run_analyze():
     import re
     t = str(os.environ.get("TICKER", "")).strip().upper()
@@ -1144,9 +1266,18 @@ def run_analyze():
     if not re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,7}", t):
         put_state_file(fname, {"id": rid, "ticker": t, "error": "رمز غير صحيح", "at": datetime.now(timezone.utc).isoformat()})
         return
-    kind = "stats" if os.environ.get("REQ_KIND") == "stats" else "live"
+    kind = os.environ.get("REQ_KIND") or "live"
     try:
-        res, text = analyze_stats(t, uid) if kind == "stats" else analyze(t, uid)
+        px = float(os.environ.get("REQ_PX") or 0)
+    except ValueError:
+        px = 0
+    try:
+        if kind == "stats":
+            res, text = analyze_stats(t, uid)
+        elif kind == "entry":
+            res, text = analyze_entry(t, uid, px if 0 < px < 100000 else None)
+        else:
+            res, text = analyze(t, uid)
     except Exception as e:
         log(f"{t}: تعذر التحليل ({e})")
         put_state_file(fname, {"id": rid, "ticker": t, "error": "ما لقيت بيانات لهالرمز في Finviz",
@@ -1157,7 +1288,7 @@ def run_analyze():
     chat = user_chat(u, load_state(u["file"]))
     if chat:  # المالك، أو الموظف اللي ربط تيليجرامه
         tg_send(text, chat=chat)
-    log(f"{t}: تم التحليل ({res.get('status') or 'إحصائي ' + str(res.get('stats', {}).get('days')) + ' يوم'})")
+    log(f"{t}: تم التحليل ({kind}: {res.get('status') or res.get('verdict') or str(res.get('stats', {}).get('days')) + ' يوم'})")
 
 
 def main():

@@ -47,6 +47,7 @@ jobs:
           TICKER: ${{ github.event.client_payload.ticker }}
           REQ_ID: ${{ github.event.client_payload.id }}
           REQ_KIND: ${{ github.event.client_payload.kind }}
+          REQ_PX: ${{ github.event.client_payload.px }}
           WHATSAPP_PHONE: ${{ secrets.WHATSAPP_PHONE }}
           WHATSAPP_APIKEY: ${{ secrets.WHATSAPP_APIKEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
