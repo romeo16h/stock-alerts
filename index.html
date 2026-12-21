@@ -204,7 +204,7 @@ function spark(a,v){
 
 function render(){
   const d=DATA,s=S();
-  $("#upd").textContent=d?`آخر تحديث ${ago(d.updated)} · السوق ${d.market_open?"مفتوح":"مقفل"}`:"ما فيه بيانات للحين";
+  $("#upd").textContent=d?`آخر تحديث ${ago(d.updated)} · ${({pre:"قبل الافتتاح",regular:"السوق مفتوح",post:"بعد الإغلاق"})[d.session]||(d.market_open?"السوق مفتوح":"السوق مقفل")}`:"ما فيه بيانات للحين";
   const syms=d?Object.keys(d.tickers):["NVDA","SPCX","ORCL"];
   $("#quick").innerHTML=syms.map(t=>`<button class="chip ${STATE.open[t]?"on":""}" data-q="${esc(t)}">${esc(t)}</button>`).join("");
   let w="";

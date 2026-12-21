@@ -389,12 +389,27 @@ def publish(data):
 
 
 # ---------------- الدورة ----------------
-def market_open(now=None):
+def session(now=None):
+    """pre = قبل الافتتاح (4:00–9:30 نيويورك)، regular = الجلسة، post = بعد الإغلاق (16:00–20:00)، None = مقفل."""
     now = (now or datetime.now(timezone.utc)).astimezone(NY)
     if now.weekday() >= 5:
-        return False
+        return None
     t = now.hour * 60 + now.minute
-    return 9 * 60 + 30 <= t < 16 * 60
+    if 4 * 60 <= t < 9 * 60 + 30:
+        return "pre"
+    if 9 * 60 + 30 <= t < 16 * 60:
+        return "regular"
+    if 16 * 60 <= t < 20 * 60:
+        return "post"
+    return None
+
+
+SESSION_AR = {"pre": "قبل الافتتاح", "regular": "الجلسة", "post": "بعد الإغلاق"}
+
+
+def market_open(now=None):
+    """أي وقت فيه تداول: قبل الافتتاح أو الجلسة أو بعد الإغلاق."""
+    return session(now) is not None
 
 
 def fmt(x, d=2):
@@ -458,7 +473,7 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts, uid="rami", uname=""
                                      f"المتوسط الجديد {usd(new_avg)}",
                                      f"الخسارة لو ضرب الوقف {sar(loss_at_stop)}", cash_note))
     ny = now.astimezone(NY)
-    if ny.hour * 60 + ny.minute >= 16 * 60 - S["close_warn_min"] and market_open(now):
+    if ny.hour * 60 + ny.minute >= 16 * 60 - S["close_warn_min"] and session(now) == "regular":
         fire(f"close_{ny.date()}", msg(f"🔔 باقي {S['close_warn_min']} دقيقة على الإغلاق🔔", pl_line))
     return {"qty": q, "avg": round(avg, 4), "pnl_pct": round(pnl, 2), "pnl_sar": round((price - avg) * q * USD_SAR),
             "stop": round(stop_px, 2), "target": round(tgt_px, 2), "minutes": round(mins, 1), "adds": n_adds,
@@ -477,7 +492,9 @@ def when(iso=None):
         d = datetime.now(timezone.utc)
     d = d.astimezone(RIYADH)
     h = d.hour % 12 or 12
-    return f"🕒 {d:%d/%m/%Y} · {h}:{d:%M} {'ص' if d.hour < 12 else 'م'}"
+    ses = session(d) if not iso else None
+    tag = f" · {SESSION_AR[ses]}" if ses in ("pre", "post") else ""
+    return f"🕒 {d:%d/%m/%Y} · {h}:{d:%M} {'ص' if d.hour < 12 else 'م'}{tag}"
 
 
 def event_text(name, e):
@@ -546,7 +563,7 @@ def cycle(prev, fund, test=False):
     chats = list(dict.fromkeys(c for c in [TG_CHAT] + [str(x["settings"].get("telegram_chat_id") or "").strip() for x in states.values()] if c and c != "0"))
     seen = team_watch(US, states, prev.get("_seen", {}))
     alerts = prev.get("_alerts", {})
-    out = {"updated": now.isoformat(timespec="seconds"), "market_open": market_open(now),
+    out = {"updated": now.isoformat(timespec="seconds"), "market_open": market_open(now), "session": session(now),
            "tickers": {}, "_alerts": alerts}
     bt_cache = prev.get("_bt", {})
     summary = []
@@ -563,6 +580,8 @@ def cycle(prev, fund, test=False):
         if len(c1) < 60:
             log(f"{t}: بيانات قليلة ({len(c1)} شمعة)")
             continue
+        if test:
+            log(f"{t}: آخر شمعة {c1[-1]['t']} · السعر {c1[-1]['close']}")
         ind = indicators.compute_scalp(c1, int(S["bb_len"]), float(S["bb_mult"]), int(S["rsi_len"]))
         i = len(c1) - 2  # آخر شمعة مكتملة
         price = c1[-1]["close"]
@@ -593,6 +612,7 @@ def cycle(prev, fund, test=False):
                 q += 10 if va and ind["vol"][i] > 1.2 * va else 0
                 ny = now.astimezone(NY)
                 q += 10 if 9 * 60 + 30 <= ny.hour * 60 + ny.minute <= 12 * 60 else 0
+                q -= 10 if session(now) in ("pre", "post") else 0  # سيولة أقل برا الجلسة
                 rate = bt[key]["rate"]
                 if rate is not None and bt[key]["n"] >= 5:
                     q += 10 if rate >= 60 else -10 if rate < 45 else 0
@@ -713,10 +733,10 @@ def main():
         now = datetime.now(timezone.utc)
         if not market_open(now):
             ny = now.astimezone(NY)
-            if ny.weekday() < 5 and ny.hour * 60 + ny.minute < 9 * 60 + 30:
+            if ny.weekday() < 5 and ny.hour * 60 + ny.minute < 4 * 60:
                 time.sleep(30)
                 continue
-            log("السوق مقفل — إنهاء")
+            log("انتهى وقت التداول الممتد — إنهاء")
             break
         start = time.time()
         if time.time() - fund_at > CFG["fundamentals_refresh_minutes"] * 60:
