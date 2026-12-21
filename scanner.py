@@ -1157,7 +1157,7 @@ def run_analyze():
     chat = user_chat(u, load_state(u["file"]))
     if chat:  # المالك، أو الموظف اللي ربط تيليجرامه
         tg_send(text, chat=chat)
-    log(f"{t}: تم التحليل ({res['status']})")
+    log(f"{t}: تم التحليل ({res.get('status') or 'إحصائي ' + str(res.get('stats', {}).get('days')) + ' يوم'})")
 
 
 def main():
