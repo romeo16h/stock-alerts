@@ -737,13 +737,20 @@ def team_watch(US, states, prev_seen):
         sent = set(old.get("ev_ids") or [])
         ids = [e.get("id") for e in events if e.get("id")]
         seen[uid] = {"ev_ids": (list(old.get("ev_ids") or []) + [i for i in ids if i not in sent])[-600:]}
+        # إضافات الرادار لها متابعة خاصة (عشان ما تضيع لو سجلها ماسح قديم ما يعرفها)
+        wa_old = set(old.get("wa_ids") or [])
+        was = [e for e in events if e.get("type") == "watch_add" and e.get("id") and (e.get("t") or "") >= "2026-12-21T21:00:00"]
+        seen[uid]["wa_ids"] = (list(wa_old) + [e["id"] for e in was if e["id"] not in wa_old])[-200:]
         if uid == owner:
             continue
+        for e in was:
+            if e["id"] not in wa_old:
+                tg_send(f"{event_text(u['name'], e)}\n{when(e.get('t'))}")
         first = "ev_ids" not in old  # أول مرة: يرسل بس العمليات الجديدة من بعد تفعيل السجل
         for e in events:
             if first and (e.get("t") or "") < EVENTS_SINCE:
                 continue
-            if e.get("id") and e["id"] not in sent:
+            if e.get("id") and e["id"] not in sent and e.get("type") != "watch_add":
                 txt = event_text(u["name"], e)
                 if txt:
                     tg_send(f"{txt}\n{when(e.get('t'))}")
