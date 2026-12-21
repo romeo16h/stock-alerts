@@ -126,6 +126,15 @@ def candles(ticker, tf):
         out.append({"t": pick(r, "Date", "Datetime", "Time") or "", "open": o, "high": h, "low": l,
                     "close": c, "volume": num(pick(r, "Volume")) or 0})
     def key(x):
+        # Finviz يكتب الساعة بنظام 24 ومعها AM/PM (مثل 13:00 PM) — نشيل اللاحقة ونقرأها 24 ساعة
+        raw = x["t"].strip()
+        stripped = raw[:-2].strip() if raw[-2:] in ("AM", "PM") else raw
+        for cand in (stripped, raw):
+            for f in ("%m/%d/%Y %H:%M", "%m/%d/%Y %H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%m/%d/%Y", "%Y-%m-%d"):
+                try:
+                    return datetime.strptime(cand, f)
+                except ValueError:
+                    pass
         for fmt_ in ("%m/%d/%Y %I:%M %p", "%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y %H:%M", "%m/%d/%Y %H:%M:%S",
                      "%m/%d/%Y", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
             try:
@@ -135,9 +144,6 @@ def candles(ticker, tf):
         return None
     keys = [key(x) for x in out]
     good = [(x, k) for x, k in zip(out, keys) if k]
-    if MODE == "test" and out:
-        bad = [x["t"] for x, k in zip(out, keys) if not k][:3]
-        log(f"{ticker}: {len(out)} شمعة، المقروء {len(good)} · أول {out[0]['t']!r} · غير مقروء {bad!r} · أعمدة {list(rows[0].keys())!r}")
     if len(good) >= len(out) * 0.95:  # لو سطر أو سطرين بصيغة غريبة نتجاهلهم
         out = [x for x, _ in good]
         for x, k in good:
