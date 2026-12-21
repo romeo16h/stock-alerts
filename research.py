@@ -90,3 +90,43 @@ def evaluate(ind, c1, tg, sp, horizon=30, gap=5):
             pnl += tg if res else -sp
         out[name] = {"n": n, "rate": round(100 * w / n) if n else None, "ev": round(pnl / n, 3) if n else None}
     return out
+
+
+def grid(ind, c1, targets, stops, signal="setups", horizon=30, gap=5):
+    """كل تركيبة هدف/وقف: نسبة النجاح ومتوسط الربح لكل صفقة (والصفقة اللي ما حسمت تنقفل بعد 30 دقيقة)."""
+    sig = (lambda i: bool(strategies.scan(ind, i)) and strategies.scan(ind, i)[0] != "avoid") if signal == "setups" else (lambda i: True)
+    entries, last = [], -999
+    for i in range(30, len(c1) - horizon):
+        if not ("09:30" <= c1[i]["t"][11:16] < "15:30") or i - last < gap or not sig(i):
+            continue
+        last = i
+        entries.append(i)
+    rows = []
+    for tg in targets:
+        for sp in stops:
+            w = l = 0
+            pnl, mins = 0.0, 0
+            for i in entries:
+                e, res = c1[i]["close"], None
+                for j in range(i + 1, i + 1 + horizon):
+                    if c1[j]["t"][:10] != c1[i]["t"][:10]:
+                        break
+                    if c1[j]["low"] <= e * (1 - sp / 100):
+                        res, k = False, j
+                        break
+                    if c1[j]["high"] >= e * (1 + tg / 100):
+                        res, k = True, j
+                        break
+                if res is None:
+                    k = min(i + horizon, len(c1) - 1)
+                    pnl += (c1[k]["close"] / e - 1) * 100
+                else:
+                    w += res
+                    l += not res
+                    pnl += tg if res else -sp
+                mins += k - i
+            n = len(entries)
+            if n:
+                rows.append({"tg": tg, "sp": sp, "n": n, "win": round(100 * w / n), "loss": round(100 * l / n),
+                             "ev": round(pnl / n, 3), "min": round(mins / n)})
+    return rows

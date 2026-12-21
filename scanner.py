@@ -1367,6 +1367,27 @@ def run_research():
             log(f"   {k}: {n} مرة · نجاح {round(100 * w / n)}% · متوسط {e / n:+.3f}%")
 
 
+def run_grid():
+    import research
+    S = load_state(users()[0]["file"])["settings"]
+    T = [0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0]
+    P = [0.2, 0.3, 0.4, 0.5, 0.7, 1.0]
+    for t in (os.environ.get("TICKER") or "NVDA,SPCX,ORCL").split(","):
+        c1 = candles(t.strip(), "i1")
+        ind = indicators.compute_scalp(c1, int(S["bb_len"]), float(S["bb_mult"]), int(S["rsi_len"]))
+        for sig in ("setups", "any"):
+            rows = research.grid(ind, c1, T, P, sig)
+            rows.sort(key=lambda r: -r["ev"])
+            cur = next((r for r in rows if r["tg"] == S["target_pct"] and r["sp"] == S["stop_pct"]), None)
+            log(f"== {t} · {'تنبيهات الرادار' if sig == 'setups' else 'أي دخول'} ({rows[0]['n'] if rows else 0} صفقة)")
+            for r in rows[:6]:
+                log(f"   هدف {r['tg']} وقف {r['sp']}: نجاح {r['win']}% خسارة {r['loss']}% · متوسط {r['ev']:+.3f}% · {r['min']}د")
+            if cur:
+                rk = rows.index(cur) + 1
+                log(f"   حاليًا {cur['tg']}/{cur['sp']}: نجاح {cur['win']}% خسارة {cur['loss']}% · متوسط {cur['ev']:+.3f}% · ترتيبه {rk}/{len(rows)}")
+            log(f"   الأسوأ: هدف {rows[-1]['tg']} وقف {rows[-1]['sp']} · متوسط {rows[-1]['ev']:+.3f}%")
+
+
 def run_analyze():
     import re
     t = str(os.environ.get("TICKER", "")).strip().upper()
@@ -1413,6 +1434,9 @@ def main():
         return
     if MODE == "analyze":
         run_analyze()
+        return
+    if MODE == "grid":
+        run_grid()
         return
     if MODE == "research":
         run_research()
