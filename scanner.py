@@ -135,6 +135,9 @@ def candles(ticker, tf):
         return None
     keys = [key(x) for x in out]
     good = [(x, k) for x, k in zip(out, keys) if k]
+    if MODE == "test" and out:
+        bad = [x["t"] for x, k in zip(out, keys) if not k][:3]
+        log(f"{ticker}: {len(out)} شمعة، المقروء {len(good)} · أول {out[0]['t']!r} · غير مقروء {bad!r} · أعمدة {list(rows[0].keys())!r}")
     if len(good) >= len(out) * 0.95:  # لو سطر أو سطرين بصيغة غريبة نتجاهلهم
         out = [x for x, _ in good]
         for x, k in good:
