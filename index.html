@@ -571,7 +571,7 @@ try{const d=JSON.parse(localStorage.getItem("last"));if(d)DATA=d}catch(e){}
 fetch("config.json",{cache:"no-cache"}).then(r=>r.json()).then(c=>{if(c.users&&c.users.length)USERS=c.users}).catch(()=>{}).finally(showPick);
 setInterval(()=>{if(USER&&!document.hidden&&!$("#sheet").classList.contains("show"))refresh()},60000);
 setInterval(()=>{if(USER&&Object.keys(STATE.open).length&&!$("#sheet").classList.contains("show"))render()},1000);
-if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{});let _r=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(_r)return;_r=true;location.reload()})}
 </script>
 </body>
 </html>
