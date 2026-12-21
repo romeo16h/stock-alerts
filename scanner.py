@@ -463,6 +463,14 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts, uid="rami", uname=""
         return "\n".join(lines + [x for x in extra if x] + [when()])
 
     pl_line = f"{'الربح التقريبي' if pl >= 0 else 'الخسارة التقريبية'} {abs(pl) * USD_SAR:,.0f} ريال"
+    if pos.get("be_alert"):  # خيار من التطبيق: نبهني لما يرجع فوق متوسطي
+        kb = f"{pid}|be_below"
+        if price < avg:
+            alerts.setdefault(kb, now.isoformat(timespec="seconds"))
+        elif price > avg and kb in alerts:
+            del alerts[kb]
+            n = sum(1 for k in alerts if k.startswith(f"{pid}|be_up"))
+            fire(f"be_up{n + 1}", msg("✅ رجع فوق متوسطك✅", pl_line))
     if price <= stop_px:
         fire("stop", msg(f"🛑 وصل الوقف {usd(stop_px)}🛑", pl_line))
     elif pnl <= -0.8 * S["stop_pct"]:

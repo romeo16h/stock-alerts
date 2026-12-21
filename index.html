@@ -242,6 +242,7 @@ function render(){
       <div class="bar"><i style="right:0;width:${pos}%;background:${p.pnl>=0?"var(--g)":"var(--r)"}"></i></div>
       <div class="row mut" style="margin-top:4px"><span>وقف ${N(f2(p.stop))}</span><span>${tsOn?`<span class="${over?"dn":""}">⏱ ${N(mmss(p.mins))} / ${s.time_stop_min}د</span>`:N(mmss(p.mins))}</span><span>هدف ${N(f2(p.tgt))}</span></div>
       <div class="mut" style="margin-top:4px">${p.nextAdd?`التعزيز ${p.adds+1}/${s.max_adds} عند ${N(f2(p.nextAdd))}`:`استخدمت كل دفعات التعزيز (${s.max_adds})`}</div>
+      <div class="row" style="margin-top:8px"><span class="mut">نبهني لما يرجع فوق متوسطي</span><button class="sw ${STATE.open[t].be_alert?"on":""}" data-be="${esc(t)}" role="switch" aria-checked="${!!STATE.open[t].be_alert}" aria-label="تنبيه الرجوع فوق المتوسط لـ ${esc(t)}"></button></div>
       <div class="vbox">
         <div><span class="mut">التكلفة</span><b class="n">${f0(p.avg*p.q*USD_SAR)} ر</b><span class="n mut">$${f0(p.avg*p.q)}</span></div>
         <div><span class="mut">القيمة السوقية</span><b class="n">${f0(p.px*p.q*USD_SAR)} ر</b><span class="n mut">$${f0(p.px*p.q)}</span></div>
@@ -520,6 +521,8 @@ document.addEventListener("click",e=>{
   const q=e.target.closest("[data-q]"),a=e.target.closest("[data-add]"),x=e.target.closest("[data-exit]"),c=e.target.closest("[data-card]");
   if(e.target.closest("[data-recover]")){e.preventDefault();return recoverPass()}
   if(q){e.stopPropagation();return entrySheet(q.dataset.q)}
+  const be=e.target.closest("[data-be]");if(be){e.stopPropagation();const p=STATE.open[be.dataset.be];if(!p)return;
+    p.be_alert=!p.be_alert;saveState("",true);render();toast(p.be_alert?"بيجيك تنبيه لما يرجع فوق متوسطك":"وقّفت تنبيه المتوسط");return}
   const wd=e.target.closest("[data-wdel]");if(wd){e.stopPropagation();return delTicker(wd.dataset.wdel)}
   if(e.target.closest("[data-wadd]")){e.stopPropagation();return addTickerSheet()}
   if(a)return addSheet(a.dataset.add);
