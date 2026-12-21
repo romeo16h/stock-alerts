@@ -795,6 +795,44 @@ def watchlist(st):
     return clean[:MAX_TICKERS] or CFG["tickers"]
 
 
+def resolve_perf(perf, t, c1, horizon=30):
+    """سجل أداء التنبيهات: يتابع كل تنبيه فرصة — وصل الهدف أو ضرب الوقف أو انتهى وقته (30 دقيقة)."""
+    idx = {x["t"]: n for n, x in enumerate(c1)}
+    for p in perf:
+        if p["sym"] != t or p["res"] is not None or p["bar"] not in idx:
+            continue
+        i, e = idx[p["bar"]], p["entry"]
+        tgt, stp = e * (1 + p["tg"] / 100), e * (1 - p["sp"] / 100)
+        for j in range(i + 1, len(c1)):
+            if c1[j]["t"][:10] != p["bar"][:10] or j - i > horizon:
+                k = j - 1
+                p.update(res="time", pnl=round((c1[k]["close"] / e - 1) * 100, 3), mins=k - i)
+                break
+            if c1[j]["low"] <= stp:
+                p.update(res="loss", pnl=-p["sp"], mins=j - i)
+                break
+            if c1[j]["high"] >= tgt:
+                p.update(res="win", pnl=p["tg"], mins=j - i)
+                break
+
+
+def perf_summary(perf):
+    done = [p for p in perf if p["res"]]
+
+    def agg(items):
+        n = len(items)
+        if not n:
+            return None
+        return {"n": n, "win": sum(p["res"] == "win" for p in items), "loss": sum(p["res"] == "loss" for p in items),
+                "time": sum(p["res"] == "time" for p in items),
+                "ev": round(sum(p["pnl"] for p in items) / n, 3), "mins": round(sum(p["mins"] for p in items) / n)}
+    by = lambda f: {k: agg([p for p in done if f(p) == k]) for k in sorted({f(p) for p in done})}
+    first = min((p["at"] for p in perf), default=None)
+    return {"since": first, "open": sum(1 for p in perf if not p["res"]), "all": agg(done),
+            "by_setup": by(lambda p: p["key"]), "by_sym": by(lambda p: p["sym"]), "by_bucket": by(lambda p: p["bucket"]),
+            "recent": [{k: p.get(k) for k in ("sym", "key", "at", "entry", "tg", "sp", "res", "pnl", "mins")} for p in perf[-40:]][::-1]}
+
+
 def cycle(prev, fund, test=False):
     now = datetime.now(timezone.utc)
     US = users()
@@ -810,6 +848,7 @@ def cycle(prev, fund, test=False):
            "tickers": {}, "_alerts": alerts}
     bt_cache = prev.get("_bt", {})
     setup_hist = prev.get("_setup_hist", {})
+    perf = prev.get("_perf", [])
     summary = []
     watch = watchlist(st)
     WATCH["list"] = watch
@@ -833,6 +872,7 @@ def cycle(prev, fund, test=False):
             continue
         if test:
             log(f"{t}: آخر شمعة {c1[-1]['t']} · السعر {c1[-1]['close']}")
+        resolve_perf(perf, t, c1)
         ind = indicators.compute_scalp(c1, int(S["bb_len"]), float(S["bb_mult"]), int(S["rsi_len"]))
         i = len(c1) - 2  # آخر شمعة مكتملة
         price = c1[-1]["close"]
@@ -891,6 +931,10 @@ def cycle(prev, fund, test=False):
                     alerts[k] = now.isoformat(timespec="seconds")
                     use_best = best and best["ev"] > 0 and best["n"] >= 15
                     dt_, ds_ = (best["target"], best["stop"]) if use_best else (S["target_pct"], S["stop_pct"])
+                    e_ = c1[i]["close"]
+                    perf.append({"sym": t, "key": key, "bar": c1[i]["t"], "at": now.isoformat(timespec="seconds"),
+                                 "entry": round(e_, 4), "tg": dt_, "sp": ds_, "q": q,
+                                 "bucket": history.bucket_of(c1[i]["t"]), "res": None})
                     idx = history.occurrences(ind, key)
                     r_disp = history.rate(ind, idx, dt_, ds_)
                     sub = [x for x in idx if history.bucket_of(c1[x]["t"]) == bk]
@@ -986,6 +1030,8 @@ def cycle(prev, fund, test=False):
                       if datetime.fromisoformat(v) > (cutoff_pa if k.startswith("pa|") else cutoff)}
     out["_bt"] = bt_cache
     out["_setup_hist"] = setup_hist
+    out["_perf"] = perf[-600:]
+    out["perf"] = perf_summary(perf[-600:])
     out["_seen"] = seen
     publish(out)
     if test:
