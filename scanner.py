@@ -421,7 +421,11 @@ def run_tglink():
                 c_ = str(m["chat"]["id"])
                 if c_ not in linked:
                     cand[c_] = m["chat"].get("first_name") or ""
-        log(f"رسائل Start: {sum(1 for x in res if ((x.get('message') or {}).get('text') or '').startswith('/start'))} · محادثات غير مربوطة: {len(cand)}")
+        owners = {str(load_state(x["file"])["settings"].get("telegram_chat_id") or ""): x["id"] for x in US}
+        owners[str(TG_CHAT)] = US[0]["id"] + " (المالك)"
+        who = sorted({owners.get(str((x.get("message") or {}).get("chat", {}).get("id")), "?") for x in res
+                      if ((x.get("message") or {}).get("text") or "").startswith("/start")})
+        log(f"رسائل Start: {sum(1 for x in res if ((x.get('message') or {}).get('text') or '').startswith('/start'))} · من حسابات: {who} · غير مربوطة: {len(cand)}")
         if len(cand) == 1:
             chat, name = next(iter(cand.items()))
             break
