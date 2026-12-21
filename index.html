@@ -88,6 +88,8 @@ footer{text-align:center;margin-top:20px}
 <div class="sec">سجل اليوم</div>
 <div id="journal"></div>
 <div id="guards"></div>
+<div class="sec">صفقات الفريق <span style="font-size:11px">· مشاهدة فقط</span></div>
+<div id="team"></div>
 <div class="sec">تنبيهات الأسعار</div>
 <div class="card" id="palerts" style="padding:8px 14px"></div>
 <div class="sec">الرادار</div>
@@ -260,6 +262,7 @@ function render(){
     </div>`}).join("");
 
   renderPA();
+  renderTeam();
   const wl=watchList();
   $("#watch").innerHTML=isOwner()?wl.map(t=>{const x=d?.tickers?.[t],bad=x&&x.invalid,lock=STATE.open[t];
       return `<span class="wchip ${bad?"bad":""}">${esc(t)}${bad?` <span style="font-weight:400;font-size:12px">غير موجود</span>`:(!x&&d?` <span class="mut" style="font-weight:400;font-size:12px">يبدأ قريب</span>`:"")}
@@ -306,6 +309,16 @@ function render(){
 }
 
 // ---------- اللوحات السفلية ----------
+function renderTeam(){const T=DATA?.team;
+  if(!T){$("#team").innerHTML=`<div class="card mut" style="font-size:13px">بتظهر مع أول تحديث للماسح.</div>`;return}
+  if(!T.length){$("#team").innerHTML=`<div class="card mut" style="font-size:13px">ما فيه صفقات مفتوحة للفريق.</div>`;return}
+  const s=S(),hm=t=>new Date(t).toLocaleTimeString("ar-SA",{hour:"numeric",minute:"2-digit"});
+  $("#team").innerHTML=T.slice().sort((a,b)=>(a.uid===USER?.id)-(b.uid===USER?.id)||a.name.localeCompare(b.name)).map(p=>{
+    const px=DATA.tickers?.[p.sym]?.price??p.price,pct=px!=null&&p.avg?(px/p.avg-1)*100:null,sar=px!=null?(px-p.avg)*p.q*USD_SAR:null,cl=pct==null?"":pct>=0?"up":"dn";
+    return `<div class="card" style="padding:12px 14px">
+      <div class="row"><span><b>${p.uid===USER?.id?"أنت":esc(p.name)}</b> · <span class="sym" style="font-size:15px">${esc(p.sym)}</span> · ${N(f0(p.q))} سهم</span><b class="n ${cl}">${pct==null?"-":sgn(pct)}</b></div>
+      <div class="row mut" style="margin-top:4px"><span>متوسط ${N(f2(p.avg))} ← الآن ${N(f2(px))}</span><span class="n ${cl}">${sar==null?"-":f0(sar)+" ر"}</span></div>
+      <div class="mut" style="font-size:12px;margin-top:2px">دخل ${hm(p.entry_t)}${p.adds?` · تعزيز ${p.adds}/${s.max_adds}`:""}</div></div>`}).join("")}
 function pxInfo(t){const x=DATA?.tickers?.[t]||DATA?.alert_px?.[t];return x?(x.invalid?{invalid:true}:{price:x.price}):{}}
 function paFired(a){return a.fired||(DATA&&DATA._alerts&&USER&&DATA._alerts[`pa|${USER.id}|${a.id}`])||null}
 function renderPA(){const L=STATE.price_alerts||[];let ch=false;

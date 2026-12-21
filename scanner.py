@@ -889,6 +889,19 @@ def cycle(prev, fund, test=False):
         summary.append(f"{t}: {fmt(price)} — {setup['name'] if setup else 'لا إعداد'}")
 
     price_alerts(US, states, out, alerts, now)
+    # صفقات الفريق المفتوحة — للمشاهدة في التطبيق (data.json مشفر بكلمة سر الفريق)
+    team = []
+    for u in US:
+        for t, pos in (states[u["id"]].get("open") or {}).items():
+            ent = pos.get("entries") or []
+            if not ent:
+                continue
+            q = sum(e["qty"] for e in ent)
+            avg = sum(e["px"] * e["qty"] for e in ent) / q if q else 0
+            team.append({"uid": u["id"], "name": u["name"], "sym": t, "q": q, "avg": round(avg, 4),
+                         "entry_t": ent[0]["t"], "adds": len(ent) - 1,
+                         "price": (out["tickers"].get(t) or {}).get("price")})
+    out["team"] = team
     mk = market_snapshot()
     out["market"] = {"QQQ": mk} if mk else prev.get("market")
 
