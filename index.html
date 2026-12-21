@@ -22,6 +22,11 @@ h1{font-size:19px;font-weight:650;margin:0}
 .quick{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;scrollbar-width:none}
 .chip{flex:0 0 auto;padding:9px 16px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-weight:600;font-size:14px}
 .chip.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.watch{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.wchip{display:inline-flex;align-items:center;gap:8px;padding:7px 8px 7px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-weight:600;font-size:14px}
+.wchip .wx{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--mut);background:rgba(127,127,127,.12);font-size:13px}
+.wchip.bad{border-color:var(--r);color:var(--r)}
+.wchip.add{color:var(--g);border-style:dashed;padding:7px 14px}
 .sec{font-size:12px;color:var(--mut);margin:14px 2px 8px;letter-spacing:.02em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -78,6 +83,7 @@ footer{text-align:center;margin-top:20px}
 <div id="journal"></div>
 <div id="guards"></div>
 <div class="sec">الرادار</div>
+<div class="watch" id="watch"></div>
 <div id="radar"></div>
 <footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.</footer>
 
@@ -118,6 +124,12 @@ const f0=x=>x==null||isNaN(x)?"-":Math.round(x).toLocaleString("en-US");
 const N=x=>`<span class="n">${x}</span>`;
 const sgn=x=>(x>=0?"+":"")+f2(x)+"%";
 const S=()=>({...DEF,...(STATE.settings||{})});
+const MAX_TICKERS=15;
+const isOwner=()=>!!(USER&&USERS[0]&&USER.id===USERS[0].id);
+function watchList(){const own=isOwner()&&Array.isArray(STATE.settings?.tickers)&&STATE.settings.tickers.length?STATE.settings.tickers:null;
+  return own||DATA?.watch||(DATA?Object.keys(DATA.tickers):["NVDA","SPCX","ORCL"])}
+function shownTickers(){const w=watchList(),d=DATA?.tickers||{};
+  return Object.keys(d).filter(t=>!d[t].invalid&&(w.includes(t)||STATE.open[t]))}
 const tok=()=>{try{return (USER&&localStorage.getItem("gh_token_"+USER.id))||localStorage.getItem("gh_token")||""}catch(e){return""}};
 const hdr=(raw)=>{const h={Accept:raw?"application/vnd.github.raw":"application/vnd.github+json"};if(tok())h.Authorization="Bearer "+tok();return h};
 
@@ -205,7 +217,7 @@ function spark(a,v){
 function render(){
   const d=DATA,s=S();
   $("#upd").textContent=d?`آخر تحديث ${ago(d.updated)} · ${({pre:"قبل الافتتاح",regular:"السوق مفتوح",post:"بعد الإغلاق"})[d.session]||(d.market_open?"السوق مفتوح":"السوق مقفل")}`:"ما فيه بيانات للحين";
-  const syms=d?Object.keys(d.tickers):["NVDA","SPCX","ORCL"];
+  const syms=shownTickers();
   $("#quick").innerHTML=syms.map(t=>`<button class="chip ${STATE.open[t]?"on":""}" data-q="${esc(t)}">${esc(t)}</button>`).join("");
   let w="";
   if(pending()&&!LOCKED)w+=`<div class="warn">عندك تعديلات ما وصلت GitHub (المفتاح أو النت) — محفوظة على جوالك وبتنرسل تلقائيًا.</div>`;
@@ -231,8 +243,13 @@ function render(){
       <div class="grid2" style="margin-top:10px"><button class="btn bn" data-add="${esc(t)}">عزّز ×2</button><button class="btn br" data-exit="${esc(t)}">خرجت</button></div>
     </div>`}).join("");
 
+  const wl=watchList();
+  $("#watch").innerHTML=isOwner()?wl.map(t=>{const x=d?.tickers?.[t],bad=x&&x.invalid,lock=STATE.open[t];
+      return `<span class="wchip ${bad?"bad":""}">${esc(t)}${bad?` <span style="font-weight:400;font-size:12px">غير موجود</span>`:(!x&&d?` <span class="mut" style="font-weight:400;font-size:12px">يبدأ قريب</span>`:"")}
+        ${lock?`<span class="wx" role="img" aria-label="${esc(t)} عليه صفقة مفتوحة">🔒</span>`:`<button class="wx" data-wdel="${esc(t)}" aria-label="حذف ${esc(t)}">✕</button>`}</span>`}).join("")
+      +(wl.length<MAX_TICKERS?`<button class="wchip add" data-wadd="1">＋ سهم</button>`:""):"";
   if(!d){$("#radar").innerHTML=`<div class="card mut">أول ما يشتغل الماسح بتظهر الفرص هنا.</div>`;}
-  else $("#radar").innerHTML=Object.entries(d.tickers).map(([t,x])=>{
+  else $("#radar").innerHTML=Object.entries(d.tickers).filter(([t,x])=>!x.invalid&&(wl.includes(t)||STATE.open[t])).map(([t,x])=>{
     const st=x.setup,lab={buy:"فرصة",wait:"انتظر",avoid:"تجنب"}[x.status]||"انتظر",iv=x.ind||{},fu=x.fundamental||{};
     return `<div class="card ${OPENED.has(t)?"open":""}" data-card="${esc(t)}">
       <div class="row"><div><span class="sym">${esc(t)}</span> <span class="n" style="font-size:16px;margin-inline-start:6px">${f2(x.price)}</span>
@@ -270,6 +287,26 @@ function render(){
 }
 
 // ---------- اللوحات السفلية ----------
+function setWatch(list,msg){STATE.settings={...S(),tickers:list};saveState(msg,true);render()}
+function delTicker(t){
+  if(STATE.open[t]){toast(`عندك صفقة مفتوحة على ${t} — اقفلها أول`);return}
+  const w=watchList();if(w.length<=1){toast("لازم يبقى سهم واحد على الأقل");return}
+  if(!confirm(`متأكد تبي تحذف ${t} من الرادار؟\nبتوقف تنبيهاته.`))return;
+  setWatch(w.filter(x=>x!==t),"حذف سهم");toast(`انحذف ${t} ✓`)}
+function addTickerSheet(){
+  openSheet(`<div class="row"><span class="sym">إضافة سهم</span><button class="mut" id="x">إغلاق</button></div>
+    <div class="mut" style="margin:10px 0 6px">اكتب رمز السهم الأمريكي كما هو في Finviz</div>
+    <input id="tk" dir="ltr" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="TSLA" aria-label="رمز السهم" style="width:100%;font-size:20px;text-transform:uppercase">
+    <div id="tkErr" style="min-height:20px;margin-top:6px;color:var(--r);font-size:13px" aria-live="polite"></div>
+    <button class="btn bg" id="ok" style="margin-top:6px">إضافة</button>`);
+  const inp=$("#tk");setTimeout(()=>inp.focus(),50);inp.oninput=()=>{$("#tkErr").textContent=""};
+  $("#x").onclick=closeSheet;
+  $("#ok").onclick=()=>{const t=inp.value.trim().toUpperCase(),w=watchList();
+    if(!/^[A-Z][A-Z0-9.\-]{0,7}$/.test(t)){$("#tkErr").textContent="اكتب رمز صحيح، مثل TSLA";return}
+    if(w.includes(t)){$("#tkErr").textContent=`${t} موجود في الرادار`;return}
+    if(w.length>=MAX_TICKERS){$("#tkErr").textContent=`الحد ${MAX_TICKERS} سهم — احذف سهم أول`;return}
+    setWatch(w.concat([t]),"إضافة سهم");closeSheet();
+    toast(DATA&&DATA.market_open?`انضاف ${t} — يبدأ خلال دقيقة`:`انضاف ${t} — يبدأ مع الجلسة القادمة`)}}
 function openSheet(html){$("#sheet").innerHTML=html;$("#sheet").classList.add("show");$("#sbg").style.display="block"}
 function closeSheet(){$("#sheet").classList.remove("show");$("#sbg").style.display="none"}
 $("#sbg").onclick=closeSheet;
@@ -411,6 +448,8 @@ document.addEventListener("click",e=>{
   const q=e.target.closest("[data-q]"),a=e.target.closest("[data-add]"),x=e.target.closest("[data-exit]"),c=e.target.closest("[data-card]");
   if(e.target.closest("[data-recover]")){e.preventDefault();return recoverPass()}
   if(q){e.stopPropagation();return entrySheet(q.dataset.q)}
+  const wd=e.target.closest("[data-wdel]");if(wd){e.stopPropagation();return delTicker(wd.dataset.wdel)}
+  if(e.target.closest("[data-wadd]")){e.stopPropagation();return addTickerSheet()}
   if(a)return addSheet(a.dataset.add);
   if(x)return exitSheet(x.dataset.exit);
   if(c&&!e.target.closest("button")){const t=c.dataset.card;OPENED.has(t)?OPENED.delete(t):OPENED.add(t);c.classList.toggle("open")}

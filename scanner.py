@@ -583,6 +583,23 @@ def times_ar(n, one="مرة", two="مرتين", few="مرات"):
 BASE_Q = {"pullback": 60, "lower_band": 55, "breakout": 55}
 
 
+MAX_TICKERS = 15
+WATCH = {"list": None}  # آخر قائمة أسهم قرأها الماسح من حساب المالك
+
+
+def watchlist(st):
+    """قائمة الأسهم المراقبة: يحددها المالك من التطبيق، وإلا القائمة الافتراضية."""
+    lst = st["settings"].get("tickers")
+    if not isinstance(lst, list) or not lst:
+        lst = CFG["tickers"]
+    clean = []
+    for t in lst:
+        t = str(t).strip().upper()
+        if t and len(t) <= 8 and all(ch.isalnum() or ch in ".-" for ch in t) and t not in clean:
+            clean.append(t)
+    return clean[:MAX_TICKERS] or CFG["tickers"]
+
+
 def cycle(prev, fund, test=False):
     now = datetime.now(timezone.utc)
     US = users()
@@ -598,18 +615,25 @@ def cycle(prev, fund, test=False):
     bt_cache = prev.get("_bt", {})
     setup_hist = prev.get("_setup_hist", {})
     summary = []
-    syms = list(dict.fromkeys(CFG["tickers"] + sorted(all_open)))
+    watch = watchlist(st)
+    WATCH["list"] = watch
+    syms = list(dict.fromkeys(watch + sorted(all_open)))
+    out["watch"] = watch
     for t in syms:
         old = prev.get("tickers", {}).get(t, {})
         try:
             c1 = candles(t, "i1")
         except Exception as e:
             log(f"{t}: تعذر جلب الأسعار ({e})")
-            if old:
+            if old and not old.get("invalid"):
                 out["tickers"][t] = {**old, "stale": True}
+            else:
+                out["tickers"][t] = {"invalid": True, "price": None, "status": "wait"}
             continue
         if len(c1) < 60:
             log(f"{t}: بيانات قليلة ({len(c1)} شمعة)")
+            if not c1 and (not old or old.get("invalid")):
+                out["tickers"][t] = {"invalid": True, "price": None, "status": "wait"}
             continue
         if test:
             log(f"{t}: آخر شمعة {c1[-1]['t']} · السعر {c1[-1]['close']}")
@@ -783,12 +807,14 @@ def main():
         sys.exit(1)
 
     state = load_previous()
-    fund, fund_at = {}, 0.0
+    fund, fund_at, fund_for = {}, 0.0, []
 
     def refresh_fund():
-        nonlocal fund, fund_at
+        nonlocal fund, fund_at, fund_for
+        lst = WATCH["list"] or CFG["tickers"]
+        fund_for = list(lst)
         try:
-            fund = fundamentals(CFG["tickers"])
+            fund = fundamentals(lst)
             fund_at = time.time()
         except Exception as e:
             log(f"تعذر جلب البيانات المالية ({e})")
@@ -810,7 +836,8 @@ def main():
             log("انتهى وقت التداول الممتد — إنهاء")
             break
         start = time.time()
-        if time.time() - fund_at > CFG["fundamentals_refresh_minutes"] * 60:
+        if time.time() - fund_at > CFG["fundamentals_refresh_minutes"] * 60 \
+                or (WATCH["list"] and WATCH["list"] != fund_for):
             refresh_fund()
         try:
             state = cycle(state, fund)
