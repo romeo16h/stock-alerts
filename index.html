@@ -260,7 +260,7 @@ function render(){
       <div class="det">
         <div class="kv"><span class="mut">VWAP</span>${N(f2(iv.vwap))}</div>
         <div class="kv"><span class="mut">بولينجر (علوي · منتصف · سفلي)</span>${N(`${f2(iv.bb_up)} · ${f2(iv.bb_mid)} · ${f2(iv.bb_lo)}`)}</div>
-        <div class="kv"><span class="mut">RSI · الحجم/المتوسط</span>${N(`${iv.rsi??"-"} · ${iv.vol_ratio??"-"}×`)}</div>
+        <div class="kv"><span class="mut">RSI · حجم التداول (مقابل المعتاد)</span>${N(`${iv.rsi??"-"} · ${iv.vol_ratio??"-"}×`)}</div>
         ${(()=>{const k=(st&&st.key&&st.key!=="avoid")?st.key:"pullback",b=(x.backtest||{})[k]||{},bn={pre:"قبل الافتتاح",open:"أول الجلسة",mid:"منتصف الجلسة",close:"آخر الجلسة",post:"بعد الإغلاق"};
           const bb=Object.entries(b.buckets||{}).filter(([,v])=>v.n>=5).sort((a,c)=>c[1].rate-a[1].rate)[0],you=(x.you||{})[k],lv=x.levels||{};
           return `<div class="kv"><span class="mut">وقف · هدف مقترح للسهم</span>${x.best&&x.best.n>=15&&x.best.ev>0?N(`${x.best.stop}% · ${x.best.target}%`):"-"}</div>
@@ -350,7 +350,7 @@ function showAnalysis(x){
     ${st&&st.key!=="avoid"?`<div class="kv"><span class="mut">نجح تاريخيًا</span>${r&&r.n?N(`${r.rate??"-"}% · ${r.n}`):"-"}</div>
     <div class="kv"><span class="mut">هدف · وقف${x.suggested?" (مقترح للسهم)":""}</span>${N(`${f2(x.target)} · ${f2(x.stop)}`)}</div>`
     :`<div class="kv"><span class="mut">نجاح الإعدادات عليه</span><span>${Object.entries(x.rates||{}).filter(([,v])=>v.n>=5).map(([k,v])=>`${short[k]} ${N(v.rate+"%")}`).join(" · ")||"-"}</span></div>`}
-    <div class="kv"><span class="mut">VWAP · RSI · الحجم</span>${N(`${f2(iv.vwap)} · ${iv.rsi??"-"} · ${iv.vol_ratio??"-"}×`)}</div>
+    <div class="kv"><span class="mut">VWAP · RSI · حجم التداول</span>${N(`${f2(iv.vwap)} · ${iv.rsi??"-"} · ${iv.vol_ratio??"-"}×`)}</div>
     <div class="kv"><span class="mut">مقاومة · دعم</span>${N(`${x.levels?.res!=null?f2(x.levels.res):"-"} · ${x.levels?.sup!=null?f2(x.levels.sup):"-"}`)}</div>
     <div class="kv"><span class="mut">هدف المحللين</span>${x.analyst_target?`<span>${N(f2(x.analyst_target))}${x.upside_pct!=null?` <span class="n ${x.upside_pct>=0?"up":"dn"}">(${sgn(x.upside_pct)})</span>`:""}</span>`:"-"}</div>
     ${x.earnings?`<div class="kv"><span class="mut">الأرباح</span><span>${esc(x.earnings)}</span></div>`:""}

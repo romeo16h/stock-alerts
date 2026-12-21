@@ -884,7 +884,7 @@ def analyze(t, uid):
         if rates:
             lines.append("📊 نجاح الإعدادات عليه: " + " · ".join(rates))
     lines.append(f"📍 VWAP {fmt(ind['vwap'][-1])}$ · السعر {'فوقه' if price > ind['vwap'][-1] else 'تحته'}")
-    lines.append(f"📈 RSI {rsi:.0f}" + (f" · الحجم {vr:.1f}× المتوسط" if vr else "") if rsi else "")
+    lines.append(f"📈 RSI {rsi:.0f}" + (f" · حجم التداول {vr:.1f}× المعتاد" if vr else "") if rsi else "")
     if res_lvl or sup_lvl:
         lines.append(f"🧱 مقاومة {fmt(res_lvl[0]) + '$' if res_lvl else '-'} · دعم {fmt(sup_lvl[0]) + '$' if sup_lvl else '-'}")
     if f.get("target"):
