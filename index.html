@@ -108,7 +108,7 @@ const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
 const USD_SAR = 3.75;
 const isUSD=()=>S().currency==="USD";
 function M(sar,signed,alt){const u=alt?!isUSD():isUSD(),v=(sar||0)/(u?USD_SAR:1),sg=signed?(v>=0?"+":"-"):(v<0?"-":""),n=Math.round(Math.abs(v)).toLocaleString("en-US");return u?`${sg}$${n}`:`${sg}${n} ر`}
-const DEF = {capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,close_warn_min:15,vol_window_min:1};
+const DEF = {capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,close_warn_min:15,vol_window_min:1,stat_move_pct:3,stat_days:5};
 let DATA=null, STATE={settings:{...DEF},open:{},closed:[]}, SHA=null, OPENED=new Set(), LOCKED=false, BADPASS=false;
 let USERS=[{id:"rami",name:"رامي",file:"state.json"},{id:"badr",name:"بدر",file:"state_badr.json"},{id:"asem",name:"عاصم",file:"state_asem.json"}], USER=null;
 const SK=()=>"state_"+(USER?USER.id:"x");
@@ -410,8 +410,10 @@ function addTickerSheet(){
     setWatch(w.concat([t]),"إضافة سهم");closeSheet();
     toast(DATA&&DATA.market_open?`انضاف ${t} — يبدأ خلال دقيقة`:`انضاف ${t} — يبدأ مع الجلسة القادمة`)}}
 let ANZ=null; // طلب التحليل الجاري
+let ANZ_KIND="live";
 function analyzeSheet(prefill){
   openSheet(`<div class="row"><span class="sym">حلل سهم</span><button class="mut" id="x">إغلاق</button></div>
+    <div class="seg2"><button data-ak="live" class="${ANZ_KIND==="live"?"on":""}">⚡ تحليل لحظي</button><button data-ak="stats" class="${ANZ_KIND==="stats"?"on":""}">📊 تحليل إحصائي</button></div>
     ${(()=>{const q=DATA?.market?.QQQ;return `<div class="card" style="margin:10px 0 4px;padding:12px">
       <div class="row"><div><b>ناسداك 100</b> <span class="mut" style="font-size:12px">· عبر QQQ</span></div>
         <div>${q?`${N(f2(q.price))} ${q.change_pct!=null?`<span class="n ${q.change_pct>=0?"up":"dn"}" style="font-size:13px">${sgn(q.change_pct)}</span>`:""}`:`<span class="mut">بيظهر مع أول تحديث</span>`}</div></div>
@@ -426,15 +428,16 @@ function analyzeSheet(prefill){
   $("#x").onclick=closeSheet;
   inp.onkeydown=e=>{if(e.key==="Enter")$("#ok").click()};
   $("#anzQ").onclick=()=>{inp.value="QQQ";$("#ok").click()};
+  document.querySelectorAll("[data-ak]").forEach(b=>b.onclick=()=>{ANZ_KIND=b.dataset.ak;document.querySelectorAll("[data-ak]").forEach(x=>x.classList.toggle("on",x===b))});
   $("#ok").onclick=async()=>{const t=inp.value.trim().toUpperCase();
     if(!/^[A-Z][A-Z0-9.\-]{0,7}$/.test(t)){$("#tkErr").textContent="اكتب رمز صحيح، مثل AMD";return}
     if(!tok()){$("#tkErr").textContent="أضف مفتاح GitHub من ⚙︎ أول";return}
     const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-    try{const r=await fetch(`${API}/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({event_type:"analyze",client_payload:{ticker:t,user:USER.id,id}})});
+    try{const r=await fetch(`${API}/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({event_type:"analyze",client_payload:{ticker:t,user:USER.id,id,kind:ANZ_KIND}})});
       if(!r.ok)throw 0}catch(e){$("#tkErr").textContent="ما قدرت أرسل الطلب — تأكد من النت والمفتاح";return}
-    ANZ={id,t,start:Date.now()};waitAnalysis()}}
+    ANZ={id,t,start:Date.now(),kind:ANZ_KIND};waitAnalysis()}}
 function waitAnalysis(){const a=ANZ;if(!a)return;
-  openSheet(`<div class="row"><span class="sym">تحليل ${esc(a.t)}</span><button class="mut" id="x">إغلاق</button></div>
+  openSheet(`<div class="row"><span class="sym">${a.kind==="stats"?"تحليل إحصائي":"تحليل"} ${esc(a.t)}</span><button class="mut" id="x">إغلاق</button></div>
     <div style="text-align:center;padding:28px 0"><div style="font-size:28px">⏳</div><div style="margin-top:8px">جاري التحليل…</div>
     <div class="mut n" id="anzT" style="margin-top:4px">0:00</div><div class="mut" style="margin-top:6px;font-size:13px">تقدر تسكّر هالنافذة، وبتطلع النتيجة لما تجهز</div></div>`);
   $("#x").onclick=closeSheet;pollAnalysis()}
@@ -444,7 +447,35 @@ async function pollAnalysis(){const a=ANZ;if(!a)return;
   try{const r=await fetch(`${API}/contents/analysis_${USER.id}.json?ref=state&_=${Date.now()}`,{headers:hdr(true),cache:"no-store"});
     if(r.ok){const res=await openBox(await r.json());if(res&&res.id===a.id){ANZ=null;return showAnalysis(res)}}}catch(e){}
   setTimeout(pollAnalysis,5000)}
+function showStats(x){const s=x.stats,u=s.up,p=s.pattern,g=s.range,w=s.weekday,m=s.month,e=s.earnings;
+  const bar=v=>`<div style="height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:2px 0 6px"><i style="display:block;height:100%;width:${v||0}%;background:var(--g)"></i></div>`;
+  const kv=(l,v)=>`<div class="kv"><span class="mut">${l}</span><span>${v}</span></div>`;
+  const h=t=>`<div style="font-weight:700;margin:14px 0 2px">${t}</div>`;
+  openSheet(`<div class="row"><span class="sym">${esc(x.ticker)} <span class="n" style="font-size:16px">${f2(x.price)}</span></span><button class="mut" id="x">إغلاق</button></div>
+    <div class="mut" style="font-size:13px">${x.company?esc(x.company)+" · ":""}آخر ${N(s.days.toLocaleString("en-US"))} يوم تداول (${N(s.from.slice(0,4)+"–"+s.to.slice(0,4))})</div>
+    ${h("احتمال الصعود")}
+    ${kv("يقفل أخضر بكرة",N(u["1"].rate+"%"))}${bar(u["1"].rate)}
+    ${kv("أعلى بعد أسبوع",N(u["5"].rate+"%"))}${bar(u["5"].rate)}
+    ${kv("أعلى بعد شهر",N(u["21"].rate+"%"))}${bar(u["21"].rate)}
+    ${p.n>=10?h(`وضع مثل اليوم <span class="mut" style="font-weight:400;font-size:13px">(${esc(p.label)})</span>`)
+      +kv("طلع اليوم اللي بعده",`${N(p.up_rate+"%")} <span class="mut" style="font-size:12px">من ${p.n} مرة</span>`)
+      +kv("متوسط الحركة بعدها",`<span class="n ${p.avg_next>=0?"up":"dn"}">${sgn(p.avg_next)}</span>`):""}
+    ${h("نطاق الحركة")}
+    ${kv("اليوم العادي",N("±"+g.sd+"%"))}
+    ${kv(`يوصل +${g.move}% خلال ${g.horizon} أيام`,N(g.reach_up+"%"))}
+    ${kv(`ينزل −${g.move}% خلال ${g.horizon} أيام`,N(g.reach_dn+"%"))}
+    ${kv("أكبر نزول من قمة (سنة)",`<span class="n dn">${s.max_dd}%</span>`)}
+    ${kv("بعده الحين عن القمة",`<span class="n">${s.from_high}%</span>`)}
+    ${h("التوقيت")}
+    ${w.best?kv("أفضل يوم بالأسبوع",`${w.best} ${N(w.best_rate+"%")}`):""}
+    ${m.years?kv(`${m.name} تاريخيًا`,`أخضر ${m.green} من ${m.years} سنوات <span class="n ${m.avg>=0?"up":"dn"}">(${sgn(m.avg)})</span>`):""}
+    ${e?h("الأرباح <span class=\"mut\" style=\"font-weight:400;font-size:13px\">(تقديري)</span>")+kv(`حركة السهم بعد الإعلان (آخر ${e.n})`,N("±"+e.avg_abs+"%"))+kv("صعد بعد الإعلان",`${e.up} من ${e.n}`):""}
+    <div class="grid2" style="margin-top:14px"><button class="btn bn" id="live">⚡ تحليل لحظي له</button><button class="btn bn" id="again">حلل سهم ثاني</button></div>
+    <div class="mut" style="font-size:12px;margin-top:8px;text-align:center">احتمالات من تاريخ السهم وما تضمن المستقبل</div>`);
+  $("#x").onclick=closeSheet;$("#again").onclick=()=>analyzeSheet();
+  $("#live").onclick=()=>{ANZ_KIND="live";analyzeSheet(x.ticker);setTimeout(()=>$("#ok").click(),50)}}
 function showAnalysis(x){
+  if(x.kind==="stats"&&x.stats&&!x.error)return showStats(x);
   const lab={buy:"فرصة",wait:"انتظر",avoid:"تجنب"}[x.status]||"انتظر",st=x.setup,iv=x.ind||{},inW=watchList().includes(x.ticker);
   const short={pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"اختراق"};
   if(x.error){openSheet(`<div class="row"><span class="sym">تحليل ${esc(x.ticker)}</span><button class="mut" id="x">إغلاق</button></div>
@@ -602,6 +633,8 @@ function settingsSheet(){
         <label class="f">Chat ID<input data-k="telegram_chat_id" data-str="1" inputmode="numeric" value="${esc(s.telegram_chat_id||"")}"></label></details>
     </div>`}
     ${F("vol_window_min","الأسهم المتداولة — آخر كم دقيقة (1–30)")}
+    ${F("stat_move_pct","التحليل الإحصائي — نسبة الحركة %")}
+    ${F("stat_days","التحليل الإحصائي — خلال كم يوم")}
     ${F("min_quality","أقل جودة للتنبيه")}${F("close_warn_min","تنبيه قبل الإغلاق (دقيقة)")}
     <div class="sec">كلمة سر الصفقات (التشفير) — نفس اللي في GitHub Secrets باسم STATE_KEY</div>
     <input class="wide" id="pw" type="password" autocomplete="off" placeholder="كلمة سر طويلة" value="${esc(pass())}">

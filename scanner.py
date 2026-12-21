@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 
 import crypto_box
 import history
+import stats
 import indicators
 import strategies
 
@@ -1114,6 +1115,23 @@ def analyze(t, uid):
     return result, text
 
 
+def analyze_stats(t, uid):
+    US = users()
+    u = next((x for x in US if x["id"] == uid), US[0])
+    S = load_state(u["file"])["settings"]
+    daily = candles(t, "d")
+    try:
+        f = fundamentals([t]).get(t, {})
+    except Exception:
+        f = {}
+    mv = float(S.get("stat_move_pct") or 3)
+    hz = int(S.get("stat_days") or 5)
+    st = stats.analyze(daily, mv, hz, f.get("earnings"))
+    price = daily[-1]["close"]
+    res = {"kind": "stats", "ticker": t, "price": round(price, 2), "company": f.get("company"), "stats": st}
+    return res, stats.text(t, price, st, when())
+
+
 def run_analyze():
     import re
     t = str(os.environ.get("TICKER", "")).strip().upper()
@@ -1126,8 +1144,9 @@ def run_analyze():
     if not re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,7}", t):
         put_state_file(fname, {"id": rid, "ticker": t, "error": "رمز غير صحيح", "at": datetime.now(timezone.utc).isoformat()})
         return
+    kind = "stats" if os.environ.get("REQ_KIND") == "stats" else "live"
     try:
-        res, text = analyze(t, uid)
+        res, text = analyze_stats(t, uid) if kind == "stats" else analyze(t, uid)
     except Exception as e:
         log(f"{t}: تعذر التحليل ({e})")
         put_state_file(fname, {"id": rid, "ticker": t, "error": "ما لقيت بيانات لهالرمز في Finviz",
