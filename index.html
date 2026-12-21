@@ -36,6 +36,7 @@ h1{font-size:19px;font-weight:650;margin:0}
 .fold{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;border:0;padding:14px 2px 8px;cursor:pointer;text-align:inherit}
 .fold .car{font-size:14px;transition:transform .2s}.fold[aria-expanded="false"] .car{transform:rotate(90deg)}
 .fbody[hidden]{display:none}.fc{font-size:11px;color:var(--g)}
+.tpinfo summary::-webkit-details-marker{display:none}
 .sec{font-size:12px;color:var(--mut);margin:14px 2px 8px;letter-spacing:.02em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -694,7 +695,19 @@ function settingsSheet(){
     <label class="f">الكاش المتاح (${s.currency==="USD"?"دولار":"ريال"})<input data-k="cash_sar" inputmode="decimal" value="${Math.round(cashSar()/(s.currency==="USD"?USD_SAR:1))}"></label>
     <div class="mut" style="padding:6px 0 2px">رأس المال = الكاش + قيمة صفقاتك = ${N(M(capitalSar()))} — يتحدث تلقائيًا مع كل دخول وخروج</div>
     <label class="f">الكميات (%)<input data-k="lots" value="${s.lots.join(",")}"></label>
-    <div class="sec">الهدف والوقف</div>
+    <details class="tpinfo"><summary class="sec" style="display:flex;justify-content:space-between;cursor:pointer;list-style:none"><span>الهدف والوقف</span><span style="color:var(--g);font-size:13px">ⓘ وش يعني التلقائي؟</span></summary>
+      <div class="card" style="padding:12px 14px;font-size:14px;line-height:1.8">
+        <b>وش يسوي التلقائي؟</b><br>
+        بعد إغلاق السوق كل يوم، الرادار يرجع لكل تنبيهات الفرص اللي ظهرت على كل سهم في آخر أسبوعين، ويجرب عليها 42 تركيبة هدف ووقف (هدف من 0.2% لين 1%، ووقف من 0.2% لين 1%). ويحسب لكل تركيبة: كم مرة وصل الهدف، وكم مرة ضرب الوقف، ومتوسط الربح أو الخسارة للصفقة الواحدة.<br>
+        <b>وش يختار؟</b><br>
+        التركيبة اللي أعطت أعلى متوسط ربح، بشرط تكون رابحة وتجربتها على 30 صفقة أو أكثر. فكل سهم له هدفه ووقفه حسب طبيعة حركته.<br>
+        <b>وين ينطبق؟</b><br>
+        على تنبيهات الفرص، وعلى وقف وهدف صفقاتك المفتوحة، وسجل أداء التنبيهات.<br>
+        <b>لو ما فيه تركيبة رابحة؟</b><br>
+        السهم يستخدم أرقامك اليدوية اللي تحت.<br>
+        <b>اليدوي:</b> كل الأسهم تستخدم أرقامك اللي تكتبها تحت.<br>
+        <span class="mut" style="font-size:13px">انتبه: الأرقام مبنية على آخر أسبوعين بس، وما تشمل العمولة، وما تضمن نفس النتيجة قدام.</span>
+      </div></details>
     <div class="seg2" style="margin-top:0"><button id="tpA" class="${(s.tp_mode||"auto")==="auto"?"on":""}">تلقائي — مقترح لكل سهم</button><button id="tpM" class="${s.tp_mode==="manual"?"on":""}">يدوي</button></div>
     <div class="mut" style="font-size:13px">التلقائي يتحدث بعد إغلاق كل يوم حسب نتائج آخر أسبوعين. السهم اللي ما فيه تركيبة رابحة يستخدم أرقامك اليدوية.</div>
     ${Object.entries(DATA?.suggest||{}).map(([t,v])=>`<div class="kv"><span>${esc(t)}</span><span>${v.best?N(`هدف ${v.best.tg}% · وقف ${v.best.sp}%`):`<span class="mut">ما فيه تركيبة رابحة</span>`}</span></div>`).join("")}
