@@ -657,6 +657,26 @@ def market_snapshot():
 
 def price_alerts(US, states, out, alerts, now):
     """تنبيهات الأسعار اللي يحطها كل حساب: ينزل تحت / يوصل سعر محدد — مرة وحدة."""
+    # أسهم من برا الرادار: نجيب سعرها بس (بدون فرص)
+    extra = []
+    for u in US:
+        for a in states[u["id"]].get("price_alerts") or []:
+            t = str(a.get("sym") or "").upper()
+            if t and not a.get("fired") and t not in out["tickers"] and t not in extra \
+                    and len(t) <= 8 and all(ch.isalnum() or ch in ".-" for ch in t):
+                extra.append(t)
+    out["alert_px"] = {}
+    for t in extra[:15]:
+        try:
+            c = candles(t, "i1")
+            if not c:
+                raise RuntimeError("فاضي")
+            pc = prev_close_from(c)
+            p = c[-1]["close"]
+            out["alert_px"][t] = {"price": round(p, 2), "change_pct": round((p / pc - 1) * 100, 2) if pc else None}
+        except Exception as e:
+            log(f"{t}: تعذر سعر التنبيه ({e})")
+            out["alert_px"][t] = {"invalid": True}
     for u in US:
         st = states[u["id"]]
         lst = st.get("price_alerts") or []
@@ -665,7 +685,7 @@ def price_alerts(US, states, out, alerts, now):
         chat = user_chat(u, st)
         for a in lst:
             t, px, d, aid = a.get("sym"), a.get("px"), a.get("dir"), a.get("id")
-            x = out["tickers"].get(t) or {}
+            x = out["tickers"].get(t) or out["alert_px"].get(t) or {}
             price = x.get("price")
             if not (t and aid and isinstance(px, (int, float)) and d in ("above", "below") and price):
                 continue
