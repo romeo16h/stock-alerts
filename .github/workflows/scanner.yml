@@ -9,7 +9,7 @@ on:
     - cron: "15 18 * * 1-5"   # الثالثة: لين نهاية ما بعد الإغلاق
     - cron: "*/10 * * * *"    # برا وقت السوق: تنبيهات صفقات الموظفين كل 10 دقائق
   repository_dispatch:
-    types: [notify, recover, presence, analyze, tglink, replay]   # يطلبها التطبيق مباشرة (تكفيها صلاحية Contents)
+    types: [notify, recover, presence, analyze, tglink, replay, research]   # يطلبها التطبيق مباشرة (تكفيها صلاحية Contents)
   workflow_dispatch:
     inputs:
       mode:

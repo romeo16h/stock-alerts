@@ -1341,6 +1341,30 @@ def run_replay():
     log(f"مدى اليوم {lo:.2f}–{hi:.2f} ({(hi / lo - 1) * 100:.2f}%)")
 
 
+def run_research():
+    import research
+    S = load_state(users()[0]["file"])["settings"]
+    tg, sp = S["target_pct"], S["stop_pct"]
+    be = round(100 * sp / (tg + sp))
+    log(f"هدف {tg}% · وقف {sp}% · نقطة التعادل {be}% نجاح")
+    tot = {}
+    for t in (os.environ.get("TICKER") or "NVDA,SPCX,ORCL").split(","):
+        c1 = candles(t.strip(), "i1")
+        ind = indicators.compute_scalp(c1, int(S["bb_len"]), float(S["bb_mult"]), int(S["rsi_len"]))
+        r = research.evaluate(ind, c1, tg, sp)
+        log(f"== {t} ({c1[0]['t'][:10]} → {c1[-1]['t'][:10]})")
+        for k, v in r.items():
+            log(f"   {k}: {v['n']} مرة · نجاح {v['rate']}% · متوسط {v['ev']:+.3f}%" if v["n"] else f"   {k}: 0")
+            a = tot.setdefault(k, [0, 0.0, 0.0])
+            a[0] += v["n"]
+            a[1] += (v["rate"] or 0) * v["n"] / 100
+            a[2] += (v["ev"] or 0) * v["n"]
+    log("== المجموع")
+    for k, (n, w, e) in tot.items():
+        if n:
+            log(f"   {k}: {n} مرة · نجاح {round(100 * w / n)}% · متوسط {e / n:+.3f}%")
+
+
 def run_analyze():
     import re
     t = str(os.environ.get("TICKER", "")).strip().upper()
@@ -1387,6 +1411,9 @@ def main():
         return
     if MODE == "analyze":
         run_analyze()
+        return
+    if MODE == "research":
+        run_research()
         return
     if MODE == "replay":
         run_replay()

@@ -114,7 +114,7 @@ def compute_scalp(candles, bb_len=20, bb_mult=2.0, rsi_len=14):
     v = [x["volume"] for x in candles]
     mid, up, lo = bollinger(c, bb_len, bb_mult)
     return {
-        "close": c, "high": [x["high"] for x in candles], "low": [x["low"] for x in candles],
+        "close": c, "open": [x["open"] for x in candles], "high": [x["high"] for x in candles], "low": [x["low"] for x in candles],
         "vol": v, "vol_avg": sma(v, 20),
         "bb_mid": mid, "bb_up": up, "bb_lo": lo,
         "vwap": vwap(candles), "rsi": rsi(c, rsi_len),
