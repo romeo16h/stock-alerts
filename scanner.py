@@ -400,6 +400,11 @@ def run_tglink():
         log("طلب ربط غير صالح")
         return
     chat, name = None, ""
+    mine = str(load_state(u["file"])["settings"].get("telegram_chat_id") or "").strip()
+    if code.startswith("admin") and mine:  # تحقق من المالك: الحساب مربوط — نرسل رسالة تجربة
+        _tg_raw(f"✅ تيليجرام مربوط بحساب {u['name']} في رادار الأسهم\nهذي رسالة تجربة — من هنا بتوصلك تنبيهاتك.", mine)
+        log(f"{uid}: مربوط من قبل — أرسلت رسالة تجربة")
+        return
     for _ in range(6):  # ننتظر لين يضغط Start (حوالي دقيقة)
         try:
             res = json.loads(http_get(f"https://api.telegram.org/bot{TG_TOKEN}/getUpdates")).get("result", [])
