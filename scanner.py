@@ -580,6 +580,73 @@ def times_ar(n, one="مرة", two="مرتين", few="مرات"):
     return f"{n} {few}" if 3 <= n <= 10 else f"{n} {one}"
 
 
+def earnings_next(raw, now=None):
+    """Finviz يعطي تاريخ الأرباح — لو كان ماضي (آخر إعلان) نقدّر الجاي بعد ربع سنة."""
+    if not raw:
+        return None
+    txt = str(raw).strip()
+    dt = None
+    for fmt_ in ("%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y %H:%M:%S %p", "%m/%d/%Y %I:%M %p", "%m/%d/%Y", "%b %d %Y"):
+        try:
+            dt = datetime.strptime(txt.replace(" AMC", "").replace(" BMO", ""), fmt_)
+            break
+        except ValueError:
+            continue
+    if not dt:
+        return None
+    up = txt.upper()
+    if "AMC" in up or (("PM" in up) and dt.hour >= 12):
+        when_ = "after"
+    elif "BMO" in up or "AM" in up:
+        when_ = "before"
+    else:
+        when_ = None
+    today = (now or datetime.now(timezone.utc)).astimezone(NY).date()
+    d, est = dt.date(), False
+    while d < today:
+        d += timedelta(days=91)
+        est = True
+    return {"date": d.isoformat(), "when": when_, "est": est, "days": (d - today).days}
+
+
+def earnings_ar(e):
+    if not e:
+        return None
+    y, m, dd = e["date"].split("-")
+    w = {"after": " · بعد الإغلاق", "before": " · قبل الافتتاح"}.get(e["when"], "")
+    left = f" (بعد {e['days']} يوم)" if e["days"] > 0 else " (اليوم)"
+    return f"{dd}/{m}/{y}{w}{left}" + (" — تقديري" if e["est"] else "")
+
+
+def prev_close_from(c1):
+    """إغلاق الجلسة السابقة (آخر شمعة قبل 16:00 في يوم سابق)."""
+    last_day = c1[-1]["t"][:10]
+    for x in reversed(c1):
+        if x["t"][:10] < last_day and x["t"][11:16] <= "16:00":
+            return x["close"]
+    return None
+
+
+def vols_tail(ind, n=30):
+    """أحجام آخر n دقيقة مكتملة (عدد الأسهم المتداولة)."""
+    return [int(v) for v in ind["vol"][-(n + 1):-1]]
+
+
+def market_snapshot():
+    """ناسداك 100 عن طريق QQQ — Finviz ما يعطي المؤشر نفسه."""
+    try:
+        c = candles("QQQ", "i1")
+    except Exception as e:
+        log(f"QQQ: تعذر ({e})")
+        return None
+    if len(c) < 2:
+        return None
+    pc = prev_close_from(c)
+    p = c[-1]["close"]
+    return {"price": round(p, 2), "change_pct": round((p / pc - 1) * 100, 2) if pc else None,
+            "spark": [round(x["close"], 2) for x in c[-60:]], "t": c[-1]["t"]}
+
+
 BASE_Q = {"pullback": 60, "lower_band": 55, "breakout": 55}
 
 
@@ -757,11 +824,16 @@ def cycle(prev, fund, test=False):
             "fundamental": {k: (round(f[k], 2) if isinstance(f.get(k), float) else f.get(k))
                             for k in ("pe", "fpe", "peg", "target", "recom", "eps_next_y", "market_cap", "earnings")},
             "upside_pct": round((f["target"] / price - 1) * 100, 1) if f.get("target") else None,
+            "earnings_next": earnings_next(f.get("earnings"), now),
+            "vols": vols_tail(ind),
             "range": rng,
             "spark": [round(x, 2) for x in ind["close"][-60:]],
             "spark_vwap": [round(x, 2) for x in ind["vwap"][-60:]],
         }
         summary.append(f"{t}: {fmt(price)} — {setup['name'] if setup else 'لا إعداد'}")
+
+    mk = market_snapshot()
+    out["market"] = {"QQQ": mk} if mk else prev.get("market")
 
     # تنظيف التنبيهات القديمة (أكثر من يومين)
     cutoff = now - timedelta(days=2)
@@ -853,10 +925,12 @@ def analyze(t, uid):
             q = clamp(q)
             status = "buy" if q >= S["min_quality"] else "wait"
             setup.update({"quality": q, "rate": r["rate"], "n": r["n"]})
-    pc = f.get("prev_close")
+    pc = f.get("prev_close") or prev_close_from(c1)
     chg = (price / pc - 1) * 100 if pc else None
     va = ind["vol_avg"][-2]
     rsi = ind["rsi"][-1]
+    en = earnings_next(f.get("earnings"), now)
+    vols = vols_tail(ind)
     vr = ind["vol"][-2] / va if va else None
     upside = (f["target"] / price - 1) * 100 if f.get("target") else None
     icon = {"buy": "🟢 فرصة", "wait": "🟡 انتظر", "avoid": "🔴 تجنب"}[status]
@@ -884,13 +958,16 @@ def analyze(t, uid):
         if rates:
             lines.append("📊 نجاح الإعدادات عليه: " + " · ".join(rates))
     lines.append(f"📍 VWAP {fmt(ind['vwap'][-1])}$ · السعر {'فوقه' if price > ind['vwap'][-1] else 'تحته'}")
-    lines.append(f"📈 RSI {rsi:.0f}" + (f" · حجم التداول {vr:.1f}× المعتاد" if vr else "") if rsi else "")
+    if rsi:
+        lines.append(f"📈 RSI {rsi:.0f}")
+    if vr:
+        lines.append(f"📊 حجم التداول {vr:.1f}× المعتاد · آخر دقيقة {vols[-1]:,} سهم")
     if res_lvl or sup_lvl:
         lines.append(f"🧱 مقاومة {fmt(res_lvl[0]) + '$' if res_lvl else '-'} · دعم {fmt(sup_lvl[0]) + '$' if sup_lvl else '-'}")
     if f.get("target"):
         lines.append(f"🏦 هدف المحللين {fmt(f['target'])}$ ({'+' if upside >= 0 else ''}{upside:.0f}%)")
-    if f.get("earnings"):
-        lines.append(f"📅 الأرباح: {f['earnings']}")
+    if en:
+        lines.append(f"📅 الأرباح القادمة: {earnings_ar(en)}")
     lines.append(f"⭐ التقييم {score} (فني {ts} · مالي {fs})")
     lines += ["━━━━━━━━━━", when()]
     text = "\n".join(x for x in lines if x)
@@ -906,7 +983,7 @@ def analyze(t, uid):
         "rates": {k: {"rate": bt[k]["rate"], "n": bt[k]["n"]} for k in ("pullback", "lower_band", "breakout") if k in bt},
         "levels": {"res": round(res_lvl[0], 2) if res_lvl else None, "sup": round(sup_lvl[0], 2) if sup_lvl else None},
         "analyst_target": f.get("target"), "upside_pct": round(upside, 1) if upside is not None else None,
-        "earnings": f.get("earnings"), "spark": [round(x, 2) for x in ind["close"][-60:]],
+        "earnings_next": en, "vols": vols, "spark": [round(x, 2) for x in ind["close"][-60:]],
     }
     return result, text
 

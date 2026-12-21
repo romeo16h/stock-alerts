@@ -96,7 +96,7 @@ const OWNER = location.hostname.endsWith("github.io") ? location.hostname.split(
 const REPO = location.pathname.split("/").filter(Boolean)[0] || "stock-alerts";
 const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
 const USD_SAR = 3.75;
-const DEF = {capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,close_warn_min:15};
+const DEF = {capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,close_warn_min:15,vol_window_min:1};
 let DATA=null, STATE={settings:{...DEF},open:{},closed:[]}, SHA=null, OPENED=new Set(), LOCKED=false, BADPASS=false;
 let USERS=[{id:"rami",name:"رامي",file:"state.json"},{id:"badr",name:"بدر",file:"state_badr.json"},{id:"asem",name:"عاصم",file:"state_asem.json"}], USER=null;
 const SK=()=>"state_"+(USER?USER.id:"x");
@@ -125,6 +125,13 @@ const N=x=>`<span class="n">${x}</span>`;
 const sgn=x=>(x>=0?"+":"")+f2(x)+"%";
 const S=()=>({...DEF,...(STATE.settings||{})});
 const MAX_TICKERS=15;
+function minsAr(n){return n===1?"آخر دقيقة":n===2?"آخر دقيقتين":n<=10?`آخر ${n} دقائق`:`آخر ${n} دقيقة`}
+function volRows(x){const iv=x.ind||{},v=x.vols||[],n=Math.min(30,Math.max(1,Math.round(+S().vol_window_min||1)));
+  const sum=v.length?v.slice(-n).reduce((a,b)=>a+b,0):null;
+  return `<div class="kv"><span class="mut">حجم التداول (مقابل المعتاد)</span>${iv.vol_ratio!=null?N(iv.vol_ratio+"×"):"-"}</div>
+    <div class="kv"><span class="mut">الأسهم المتداولة · ${minsAr(n)}</span>${sum!=null?N(sum.toLocaleString("en-US")):"-"}</div>`}
+function earnRow(e){if(!e)return"";const [y,m,d]=e.date.split("-"),w={after:" · بعد الإغلاق",before:" · قبل الافتتاح"}[e.when]||"";
+  return `<div class="kv"><span class="mut">الأرباح القادمة${e.est?" (تقديري)":""}</span><span>${N(`${d}/${m}/${y}`)}${w}<span class="mut" style="font-size:12px"> · ${e.days>0?`بعد ${e.days} يوم`:"اليوم"}</span></span></div>`}
 const isOwner=()=>!!(USER&&USERS[0]&&USER.id===USERS[0].id);
 function watchList(){const own=isOwner()&&Array.isArray(STATE.settings?.tickers)&&STATE.settings.tickers.length?STATE.settings.tickers:null;
   return own||DATA?.watch||(DATA?Object.keys(DATA.tickers):["NVDA","SPCX","ORCL"])}
@@ -260,7 +267,9 @@ function render(){
       <div class="det">
         <div class="kv"><span class="mut">VWAP</span>${N(f2(iv.vwap))}</div>
         <div class="kv"><span class="mut">بولينجر (علوي · منتصف · سفلي)</span>${N(`${f2(iv.bb_up)} · ${f2(iv.bb_mid)} · ${f2(iv.bb_lo)}`)}</div>
-        <div class="kv"><span class="mut">RSI · حجم التداول (مقابل المعتاد)</span>${N(`${iv.rsi??"-"} · ${iv.vol_ratio??"-"}×`)}</div>
+        <div class="kv"><span class="mut">RSI</span>${N(iv.rsi??"-")}</div>
+        ${volRows(x)}
+        ${earnRow(x.earnings_next)}
         ${(()=>{const k=(st&&st.key&&st.key!=="avoid")?st.key:"pullback",b=(x.backtest||{})[k]||{},bn={pre:"قبل الافتتاح",open:"أول الجلسة",mid:"منتصف الجلسة",close:"آخر الجلسة",post:"بعد الإغلاق"};
           const bb=Object.entries(b.buckets||{}).filter(([,v])=>v.n>=5).sort((a,c)=>c[1].rate-a[1].rate)[0],you=(x.you||{})[k],lv=x.levels||{};
           return `<div class="kv"><span class="mut">وقف · هدف مقترح للسهم</span>${x.best&&x.best.n>=15&&x.best.ev>0?N(`${x.best.stop}% · ${x.best.target}%`):"-"}</div>
@@ -268,7 +277,7 @@ function render(){
           <div class="kv"><span class="mut">حركة معتادة بعد الإشارة (لك · ضدك)</span>${b.mfe!=null?N(`+${b.mfe}% · −${b.mae}%`):"-"}</div>
           <div class="kv"><span class="mut">مقاومة · دعم قريب</span>${N(`${lv.res?f2(lv.res[0]):"-"} · ${lv.sup?f2(lv.sup[0]):"-"}`)}</div>
           ${you&&you.n>=5?`<div class="kv"><span class="mut">فوزك أنت على هالإعداد</span>${N(you.rate+"% ("+you.n+")")}</div>`:""}`})()}
-        <div class="kv"><span class="mut">نسب نجاح الإعدادات (آخر أسبوعين)</span><span class="n" style="font-size:12px">${Object.entries(x.backtest||{}).map(([k,v])=>`${{pullback:"ارتداد",lower_band:"سفلي",breakout:"اختراق"}[k]} ${v.rate??"-"}%`).join(" · ")}</span></div>
+        <div class="kv"><span class="mut">نسب نجاح الإعدادات (آخر أسبوعين)</span><span style="font-size:13px">${Object.entries(x.backtest||{}).map(([k,v])=>`${{pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"اختراق"}[k]} ${N((v.rate??"-")+"%")}`).join(" · ")}</span></div>
         <div class="kv"><span class="mut">مدى اليوم المتوقع</span>${x.range?N(f2(x.range.low)+" – "+f2(x.range.high)):"-"}</div>
         <div class="kv"><span class="mut">هدف المحللين</span>${N(f2(fu.target))}${x.upside_pct!=null?` <span class="n ${x.upside_pct>=0?"up":"dn"}">(${sgn(x.upside_pct)})</span>`:""}</div>
         <div class="kv"><span class="mut">التقييم (فني · مالي)</span>${N(`${x.score} (${x.tech} · ${x.fund})`)}</div>
@@ -310,13 +319,20 @@ function addTickerSheet(){
 let ANZ=null; // طلب التحليل الجاري
 function analyzeSheet(prefill){
   openSheet(`<div class="row"><span class="sym">حلل سهم</span><button class="mut" id="x">إغلاق</button></div>
-    <div class="mut" style="margin:10px 0 6px">اكتب رمز السهم الأمريكي، ويوصلك التحليل خلال دقيقة تقريبًا${isOwner()?" (ونسخة على تيليجرام)":""}</div>
+    ${(()=>{const q=DATA?.market?.QQQ;return `<div class="card" style="margin:10px 0 4px;padding:12px">
+      <div class="row"><div><b>ناسداك 100</b> <span class="mut" style="font-size:12px">· عبر QQQ</span></div>
+        <div>${q?`${N(f2(q.price))} ${q.change_pct!=null?`<span class="n ${q.change_pct>=0?"up":"dn"}" style="font-size:13px">${sgn(q.change_pct)}</span>`:""}`:`<span class="mut">بيظهر مع أول تحديث</span>`}</div></div>
+      ${q&&q.spark?spark(q.spark,[]):""}
+      <div class="mut" style="font-size:12px;margin-top:2px">Invesco QQQ Trust Series 1 — يتبع مؤشر ناسداك 100</div>
+      <button class="btn bn" id="anzQ" style="margin-top:8px">حلل QQQ</button></div>`})()}
+    <div class="mut" style="margin:10px 0 6px">أو اكتب رمز السهم، ويوصلك التحليل خلال دقيقة تقريبًا${isOwner()?" (ونسخة على تيليجرام)":""}</div>
     <input id="tk" dir="ltr" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="AMD" aria-label="رمز السهم" value="${esc(prefill||"")}" style="width:100%;font-size:20px;text-transform:uppercase">
     <div id="tkErr" style="min-height:20px;margin-top:6px;color:var(--r);font-size:13px" aria-live="polite"></div>
     <button class="btn bg" id="ok" style="margin-top:6px">حلل</button>`);
-  const inp=$("#tk");setTimeout(()=>inp.focus(),50);inp.oninput=()=>{$("#tkErr").textContent=""};
+  const inp=$("#tk");inp.oninput=()=>{$("#tkErr").textContent=""};
   $("#x").onclick=closeSheet;
   inp.onkeydown=e=>{if(e.key==="Enter")$("#ok").click()};
+  $("#anzQ").onclick=()=>{inp.value="QQQ";$("#ok").click()};
   $("#ok").onclick=async()=>{const t=inp.value.trim().toUpperCase();
     if(!/^[A-Z][A-Z0-9.\-]{0,7}$/.test(t)){$("#tkErr").textContent="اكتب رمز صحيح، مثل AMD";return}
     if(!tok()){$("#tkErr").textContent="أضف مفتاح GitHub من ⚙︎ أول";return}
@@ -350,10 +366,11 @@ function showAnalysis(x){
     ${st&&st.key!=="avoid"?`<div class="kv"><span class="mut">نجح تاريخيًا</span>${r&&r.n?N(`${r.rate??"-"}% · ${r.n}`):"-"}</div>
     <div class="kv"><span class="mut">هدف · وقف${x.suggested?" (مقترح للسهم)":""}</span>${N(`${f2(x.target)} · ${f2(x.stop)}`)}</div>`
     :`<div class="kv"><span class="mut">نجاح الإعدادات عليه</span><span>${Object.entries(x.rates||{}).filter(([,v])=>v.n>=5).map(([k,v])=>`${short[k]} ${N(v.rate+"%")}`).join(" · ")||"-"}</span></div>`}
-    <div class="kv"><span class="mut">VWAP · RSI · حجم التداول</span>${N(`${f2(iv.vwap)} · ${iv.rsi??"-"} · ${iv.vol_ratio??"-"}×`)}</div>
+    <div class="kv"><span class="mut">VWAP · RSI</span>${N(`${f2(iv.vwap)} · ${iv.rsi??"-"}`)}</div>
+    ${volRows(x)}
     <div class="kv"><span class="mut">مقاومة · دعم</span>${N(`${x.levels?.res!=null?f2(x.levels.res):"-"} · ${x.levels?.sup!=null?f2(x.levels.sup):"-"}`)}</div>
     <div class="kv"><span class="mut">هدف المحللين</span>${x.analyst_target?`<span>${N(f2(x.analyst_target))}${x.upside_pct!=null?` <span class="n ${x.upside_pct>=0?"up":"dn"}">(${sgn(x.upside_pct)})</span>`:""}</span>`:"-"}</div>
-    ${x.earnings?`<div class="kv"><span class="mut">الأرباح</span><span>${esc(x.earnings)}</span></div>`:""}
+    ${earnRow(x.earnings_next)}
     <div class="kv"><span class="mut">التقييم (فني · مالي)</span>${N(`${x.score} (${x.tech} · ${x.fund})`)}</div>
     <div class="grid2" style="margin-top:12px">
       ${isOwner()&&!inW&&watchList().length<MAX_TICKERS?`<button class="btn bg" id="addW">＋ أضفه للرادار</button>`:`<div class="mut" style="display:flex;align-items:center;justify-content:center;font-size:13px">${inW?"✓ موجود في الرادار":""}</div>`}
@@ -473,6 +490,7 @@ function settingsSheet(){
     ${owner?"":`<div class="sec">مفتاح GitHub الخاص بحساب ${esc(USER.name)} — يتشفّر ويتخزن معه، وصاحبه يكفيه يكتب كلمة سر الصفقات</div>
     <input class="wide" data-k="gh_token" data-str="1" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(s.gh_token||"")}">
     <label class="f">تيليجرام ${esc(USER.name)} (Chat ID)<input data-k="telegram_chat_id" data-str="1" inputmode="numeric" value="${esc(s.telegram_chat_id||"")}"></label>`}
+    ${F("vol_window_min","الأسهم المتداولة — آخر كم دقيقة (1–30)")}
     ${F("min_quality","أقل جودة للتنبيه")}${F("close_warn_min","تنبيه قبل الإغلاق (دقيقة)")}
     <div class="sec">كلمة سر الصفقات (التشفير) — نفس اللي في GitHub Secrets باسم STATE_KEY</div>
     <input class="wide" id="pw" type="password" autocomplete="off" placeholder="كلمة سر طويلة" value="${esc(pass())}">
