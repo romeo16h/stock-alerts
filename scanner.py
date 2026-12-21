@@ -126,15 +126,18 @@ def candles(ticker, tf):
         out.append({"t": pick(r, "Date", "Datetime", "Time") or "", "open": o, "high": h, "low": l,
                     "close": c, "volume": num(pick(r, "Volume")) or 0})
     def key(x):
-        for fmt_ in ("%m/%d/%Y %H:%M", "%m/%d/%Y %I:%M %p", "%m/%d/%Y", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        for fmt_ in ("%m/%d/%Y %I:%M %p", "%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y %H:%M", "%m/%d/%Y %H:%M:%S",
+                     "%m/%d/%Y", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
             try:
                 return datetime.strptime(x["t"].strip(), fmt_)
             except ValueError:
                 pass
         return None
     keys = [key(x) for x in out]
-    if all(keys):
-        for x, k in zip(out, keys):
+    good = [(x, k) for x, k in zip(out, keys) if k]
+    if len(good) >= len(out) * 0.95:  # لو سطر أو سطرين بصيغة غريبة نتجاهلهم
+        out = [x for x, _ in good]
+        for x, k in good:
             x["t"] = k.strftime("%Y-%m-%d %H:%M")
         out.sort(key=lambda x: x["t"])
     return out
