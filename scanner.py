@@ -224,9 +224,89 @@ def tech_score(ind, i):
     return clamp(s), why
 
 
-# ---------------- تيليجرام ----------------
+# ---------------- التنبيهات: تيليجرام + إشعارات التطبيق ----------------
+ROUTE = {}  # uid -> إعدادات الحساب (عشان نعرف وين نرسل لكل واحد)
+
+
+def register_states(US, states):
+    for u in US:
+        ROUTE[u["id"]] = states[u["id"]]["settings"]
+
+
+def _route(uid):
+    if uid not in ROUTE:
+        u = next((x for x in users() if x["id"] == uid), None)
+        ROUTE[uid] = load_state(u["file"])["settings"] if u else {}
+    return ROUTE[uid]
+
+
+def _tg_target(uid, S):
+    c = str(S.get("telegram_chat_id") or "").strip()
+    c = "" if c in ("0", "None") else c
+    return c or (TG_CHAT if uid == users()[0]["id"] else "")
+
+
+def vapid():
+    """مفتاح إشعارات التطبيق (VAPID) — مشتق من كلمة سر الفريق، فما يحتاج سر جديد."""
+    if not STATE_KEY:
+        return None, None
+    import base64
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    from cryptography.hazmat.primitives import hashes, serialization
+    seed = HKDF(hashes.SHA256(), 32, salt=b"radar-vapid", info=b"vapid-p256").derive(STATE_KEY.encode())
+    n = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+    priv = ec.derive_private_key(int.from_bytes(seed, "big") % (n - 1) + 1, ec.SECP256R1())
+    pub = priv.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    return priv, base64.urlsafe_b64encode(pub).decode().rstrip("=")
+
+
+def push_send(subs, text):
+    if not subs:
+        return
+    if OFFLINE_DIR:
+        print(f"---- PUSH ×{len(subs)} ----\n" + text)
+        return
+    try:
+        from pywebpush import webpush
+        from py_vapid import Vapid01
+    except ImportError:
+        log("مكتبة الإشعارات غير مثبتة")
+        return
+    priv, _ = vapid()
+    if not priv:
+        return
+    v = Vapid01(private_key=priv)
+    lines = text.split("\n")
+    body = json.dumps({"title": lines[0][:80], "body": "\n".join(lines[1:])[:400]}, ensure_ascii=False)
+    for sub in subs:
+        try:
+            webpush(sub, body, vapid_private_key=v, vapid_claims={"sub": "mailto:radar@example.com"}, ttl=3600)
+        except Exception as e:
+            log(f"فشل إشعار التطبيق: {str(e)[:120]}")
+
+
+def deliver(uid, text):
+    """يرسل للحساب حسب اختياره: تيليجرام، إشعار التطبيق، أو الاثنين."""
+    S = _route(uid)
+    if S.get("notify_tg", True):
+        c = _tg_target(uid, S)
+        if c:
+            _tg_raw(text, c)
+    if S.get("notify_app"):
+        push_send([x for x in (S.get("push_subs") or []) if isinstance(x, dict) and x.get("endpoint")], text)
+
+
 def tg_send(text, chat=None):
-    chat = chat or TG_CHAT
+    """chat: "user:<id>" = حساب (حسب اختياره)، بدون = المالك، رقم = محادثة تيليجرام مباشرة."""
+    if chat is None or chat == TG_CHAT:
+        return deliver(users()[0]["id"], text)
+    if str(chat).startswith("user:"):
+        return deliver(str(chat)[5:], text)
+    return _tg_raw(text, chat)
+
+
+def _tg_raw(text, chat):
     if not (TG_TOKEN and chat):
         log("تيليجرام غير مضبوط — تخطيت الإرسال")
         return
@@ -286,7 +366,7 @@ def send_recovery():
     text = ("🔑 طلب استرجاع كلمة سر الصفقات — رادار الأسهم\n\n"
             f"كلمة السر: {STATE_KEY}\n\n"
             "إذا ما طلبتها أنت، غيّرها من GitHub Secrets ومن إعدادات التطبيق. واحذف هالرسالة بعد ما تستخدمها.")
-    tg_send(text)
+    _tg_raw(text, TG_CHAT)  # كلمة السر: تيليجرام فقط (ما تطلع كإشعار على شاشة القفل)
     send_whatsapp(text)
     log("انتهى طلب الاسترجاع")
 
@@ -327,7 +407,7 @@ def run_tglink():
             res = []
         for upd in res:
             m = upd.get("message") or {}
-            if (m.get("text") or "").strip() == f"/start {code}":
+            if (m.get("text") or "").strip() in (f"/start {code}", f"/start {uid}-{code}"):
                 chat = m["chat"]["id"]
                 name = m["chat"].get("first_name") or ""
         if chat:
@@ -342,6 +422,36 @@ def run_tglink():
         out["error"] = "ما لقيت ضغطة Start — افتح البوت واضغط Start وجرّب مرة ثانية"
         log(f"ما لقيت رسالة الربط لـ {uid}")
     put_state_file(f"tglink_{uid}.json", out)
+
+
+def auto_link(prev, out):
+    """ربط تيليجرام تلقائي: أي "/start <الحساب>-<الكود>" وصل للبوت نربطه بالحساب بدون ما يضغط تأكيد."""
+    import re
+    done = set(prev.get("_tgh") or [])
+    if not TG_TOKEN or OFFLINE_DIR:
+        out["_tgh"] = list(done)
+        return
+    try:
+        res = json.loads(http_get(f"https://api.telegram.org/bot{TG_TOKEN}/getUpdates")).get("result", [])
+    except Exception:
+        res = []
+    US = users()
+    for upd in res:
+        uid_ = upd.get("update_id")
+        m = upd.get("message") or {}
+        mt = re.fullmatch(r"/start ([a-z0-9]+)-([a-z0-9]{6,20})", (m.get("text") or "").strip())
+        if not mt or uid_ in done:
+            continue
+        done.add(uid_)
+        uid, code = mt.groups()
+        u = next((x for x in US if x["id"] == uid), None)
+        if not u or uid == US[0]["id"]:
+            continue
+        put_state_file(f"tglink_{uid}.json", {"id": code, "chat_id": str(m["chat"]["id"]),
+                                               "at": datetime.now(timezone.utc).isoformat()})
+        _tg_raw(f"✅ تم ربط تيليجرام بحساب {u['name']} في رادار الأسهم\nافتح التطبيق مرة وحدة عشان يتفعّل.", m["chat"]["id"])
+        log(f"ربط تلقائي لتيليجرام {uid}")
+    out["_tgh"] = sorted(done)[-200:]
 
 
 # ---------------- النشر للوحة ----------------
@@ -405,13 +515,12 @@ def users():
 
 
 def user_chat(u, st):
-    """كل حساب له تيليجرامه. حساب المالك يروح لـ TELEGRAM_CHAT_ID،
-    والموظف اللي ما حط رقمه ما توصله تنبيهات (حاليًا)."""
-    c = str(st["settings"].get("telegram_chat_id") or "").strip()
-    c = "" if c in ("0", "None") else c
-    if c:
-        return c
-    return TG_CHAT if u["id"] == users()[0]["id"] else None
+    """وجهة تنبيهات الحساب ("user:<id>") لو عنده قناة شغالة: تيليجرام أو إشعارات التطبيق."""
+    S = st["settings"]
+    ROUTE[u["id"]] = S
+    tg = S.get("notify_tg", True) and _tg_target(u["id"], S)
+    app = S.get("notify_app") and S.get("push_subs")
+    return f"user:{u['id']}" if (tg or app) else None
 
 
 def open_box(obj, what):
@@ -494,7 +603,7 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts, uid="rami", uname=""
     stop_px, tgt_px = avg * (1 - S["stop_pct"] / 100), avg * (1 + S["target_pct"] / 100)
     t0 = datetime.fromisoformat(ent[0]["t"].replace("Z", "+00:00"))
     mins = (now - t0).total_seconds() / 60
-    cur = CUR["owner"] if chat == TG_CHAT else (S.get("currency") or "SAR")
+    cur = CUR["owner"] if chat in (TG_CHAT, f"user:{users()[0]['id']}") else (S.get("currency") or "SAR")
     sar = lambda usd: money(usd * USD_SAR, cur)
 
     def fire(key, text):
@@ -833,6 +942,29 @@ def perf_summary(perf):
             "recent": [{k: p.get(k) for k in ("sym", "key", "at", "entry", "tg", "sp", "res", "pnl", "mins")} for p in perf[-40:]][::-1]}
 
 
+GRID_T = [0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0]
+GRID_S = [0.2, 0.3, 0.4, 0.5, 0.7, 1.0]
+
+
+def suggest_tp(ind, c1, S):
+    """أفضل هدف/وقف لهالسهم على تنبيهات الرادار في آخر أسبوعين (يتحدث بعد إغلاق كل يوم)."""
+    import research
+    rows = research.grid(ind, c1, GRID_T, GRID_S, "setups")
+    cur = next((r for r in rows if r["tg"] == S["target_pct"] and r["sp"] == S["stop_pct"]), None)
+    good = [r for r in rows if r["n"] >= 30 and r["ev"] > 0]
+    best = max(good, key=lambda r: r["ev"]) if good else None
+    return {"day": datetime.now(NY).date().isoformat(), "n": rows[0]["n"] if rows else 0,
+            "best": best, "manual": cur, "top": sorted(rows, key=lambda r: -r["ev"])[:5]}
+
+
+def tp_for(S, t, suggest):
+    """الهدف والوقف المستخدمين: المقترح للسهم (تلقائي) أو أرقام الحساب (يدوي)."""
+    b = (suggest.get(t) or {}).get("best")
+    if S.get("tp_mode", "auto") == "auto" and b:
+        return b["tg"], b["sp"]
+    return S["target_pct"], S["stop_pct"]
+
+
 def cycle(prev, fund, test=False):
     now = datetime.now(timezone.utc)
     US = users()
@@ -841,7 +973,8 @@ def cycle(prev, fund, test=False):
     st = states[US[0]["id"]]  # إعدادات الرادار من حساب المالك
     S = st["settings"]
     all_open = {t for x in states.values() for t in x["open"]}
-    chats = list(dict.fromkeys(c for c in [TG_CHAT] + [str(x["settings"].get("telegram_chat_id") or "").strip() for x in states.values()] if c and c != "0"))
+    register_states(US, states)
+    chats = [c for c in (user_chat(u, states[u["id"]]) for u in US) if c]
     seen = team_watch(US, states, prev.get("_seen", {}))
     alerts = prev.get("_alerts", {})
     out = {"updated": now.isoformat(timespec="seconds"), "market_open": market_open(now), "session": session(now),
@@ -849,6 +982,9 @@ def cycle(prev, fund, test=False):
     bt_cache = prev.get("_bt", {})
     setup_hist = prev.get("_setup_hist", {})
     perf = prev.get("_perf", [])
+    suggest = dict(prev.get("suggest") or {})
+    ny_now = now.astimezone(NY)
+    after_close = ny_now.weekday() < 5 and ny_now.strftime("%H:%M") >= "16:05"
     summary = []
     watch = watchlist(st)
     WATCH["list"] = watch
@@ -874,6 +1010,14 @@ def cycle(prev, fund, test=False):
             log(f"{t}: آخر شمعة {c1[-1]['t']} · السعر {c1[-1]['close']}")
         resolve_perf(perf, t, c1)
         ind = indicators.compute_scalp(c1, int(S["bb_len"]), float(S["bb_mult"]), int(S["rsi_len"]))
+        sg = suggest.get(t)
+        if t in watch and (not sg or (after_close and sg.get("day") != ny_now.date().isoformat())):
+            try:
+                suggest[t] = suggest_tp(ind, c1, S)
+                b = suggest[t]["best"]
+                log(f"{t}: هدف/وقف مقترح " + (f"{b['tg']}/{b['sp']} (متوسط {b['ev']:+.3f}%)" if b else "— ما فيه تركيبة رابحة"))
+            except Exception as e:
+                log(f"{t}: تعذر حساب الهدف/الوقف ({e})")
         i = len(c1) - 2  # آخر شمعة مكتملة
         price = c1[-1]["close"]
         f = fund.get(t, {})
@@ -930,7 +1074,8 @@ def cycle(prev, fund, test=False):
                 if status == "buy" and k not in alerts:
                     alerts[k] = now.isoformat(timespec="seconds")
                     use_best = best and best["ev"] > 0 and best["n"] >= 15
-                    dt_, ds_ = (best["target"], best["stop"]) if use_best else (S["target_pct"], S["stop_pct"])
+                    dt_, ds_ = tp_for(S, t, suggest)
+                    use_best = S.get("tp_mode", "auto") == "auto" and bool((suggest.get(t) or {}).get("best"))
                     e_ = c1[i]["close"]
                     perf.append({"sym": t, "key": key, "bar": c1[i]["t"], "at": now.isoformat(timespec="seconds"),
                                  "entry": round(e_, 4), "tg": dt_, "sp": ds_, "q": q,
@@ -967,8 +1112,9 @@ def cycle(prev, fund, test=False):
             us = states[u["id"]]
             if t in us["open"]:
                 ch = user_chat(u, us)
-                g[u["id"]] = guard(t, us["open"][t], price, ind, us["settings"], now, alerts, [], u["id"],
-                                   u["name"] if (ch == TG_CHAT and u["id"] != US[0]["id"]) else "", ch)
+                tg_, sp_ = tp_for(us["settings"], t, suggest)
+                g[u["id"]] = guard(t, us["open"][t], price, ind, {**us["settings"], "target_pct": tg_, "stop_pct": sp_},
+                                   now, alerts, [], u["id"], "", ch)
 
         pc = f.get("prev_close")
         atr_d = f.get("atr_d")
@@ -1020,6 +1166,8 @@ def cycle(prev, fund, test=False):
                          "price": (out["tickers"].get(t) or {}).get("price")})
     out["team"] = team
     out["bot"] = prev.get("bot") or (bot_username() if TG_TOKEN and not OFFLINE_DIR else None)
+    out["vapid"] = vapid()[1]
+    auto_link(prev, out)
     mk = market_snapshot()
     out["market"] = {"QQQ": mk} if mk else prev.get("market")
 
@@ -1030,6 +1178,7 @@ def cycle(prev, fund, test=False):
                       if datetime.fromisoformat(v) > (cutoff_pa if k.startswith("pa|") else cutoff)}
     out["_bt"] = bt_cache
     out["_setup_hist"] = setup_hist
+    out["suggest"] = {k: v for k, v in suggest.items() if k in watch}
     out["_perf"] = perf[-600:]
     out["perf"] = perf_summary(perf[-600:])
     out["_seen"] = seen

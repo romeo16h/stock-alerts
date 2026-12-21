@@ -35,7 +35,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install
-        run: pip install --quiet cryptography
+        run: pip install --quiet cryptography pywebpush
       - name: Run scanner
         env:
           FINVIZ_TOKEN: ${{ secrets.FINVIZ_TOKEN }}
