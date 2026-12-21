@@ -322,6 +322,15 @@ DEFAULT_SETTINGS = {
     "min_quality": 60, "close_warn_min": 15,
 }
 USD_SAR = 3.75
+CUR = {"owner": "SAR"}  # عملة رسائل المالك — يختارها من إعدادات التطبيق
+
+
+def money(sar_amount, cur="SAR", signed=False):
+    """مبلغ بالريال أو بالدولار حسب اختيار الحساب."""
+    v = (sar_amount or 0) / (USD_SAR if cur == "USD" else 1)
+    sign = ("+" if v >= 0 else "-") if signed else ("-" if v < 0 else "")
+    num = f"{abs(v):,.0f}"
+    return f"{sign}${num}" if cur == "USD" else f"{sign}{num} ريال"
 
 
 def load_state(fname="state.json"):
@@ -442,7 +451,8 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts, uid="rami", uname=""
     stop_px, tgt_px = avg * (1 - S["stop_pct"] / 100), avg * (1 + S["target_pct"] / 100)
     t0 = datetime.fromisoformat(ent[0]["t"].replace("Z", "+00:00"))
     mins = (now - t0).total_seconds() / 60
-    sar = lambda usd: f"{usd * USD_SAR:,.0f} ريال"
+    cur = CUR["owner"] if chat == TG_CHAT else (S.get("currency") or "SAR")
+    sar = lambda usd: money(usd * USD_SAR, cur)
 
     def fire(key, text):
         k = f"{pid}|{key}"
@@ -462,7 +472,7 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts, uid="rami", uname=""
         lines = [sym, f"({q:g} سهم)", f"متوسط {usd(avg)}", event, f"الان {usd(price)} ({pnl:+.2f}%)"]
         return "\n".join(lines + [x for x in extra if x] + [when()])
 
-    pl_line = f"{'الربح التقريبي' if pl >= 0 else 'الخسارة التقريبية'} {abs(pl) * USD_SAR:,.0f} ريال"
+    pl_line = f"{'الربح التقريبي' if pl >= 0 else 'الخسارة التقريبية'} {money(abs(pl) * USD_SAR, cur)}"
     if pos.get("be_alert"):  # خيار من التطبيق: نبهني لما يرجع فوق متوسطي
         kb = f"{pid}|be_below"
         if price < avg:
@@ -529,9 +539,9 @@ def when(iso=None):
 def event_text(name, e):
     """نص التنبيه لكل عملية مسجلة في التطبيق."""
     T, f = e.get("type"), lambda x: fmt(x) if isinstance(x, (int, float)) else "-"
-    sar = lambda x: f"{(x or 0):,.0f}"
+    c = CUR["owner"]
     if T == "buy":
-        return f"👤 {name} اشترى {e['sym']}\n{e['qty']:g} سهم عند {f(e['px'])}$ · القيمة {sar(e['px'] * e['qty'] * USD_SAR)} ريال"
+        return f"👤 {name} اشترى {e['sym']}\n{e['qty']:g} سهم عند {f(e['px'])}$ · القيمة {money(e['px'] * e['qty'] * USD_SAR, c)}"
     if T == "add":
         return (f"👤 {name} عزّز {e['sym']}\n{e['qty']:g} سهم عند {f(e['px'])}$\n"
                 f"المجموع {e.get('total', 0):g} سهم · المتوسط الجديد {f(e.get('avg'))}$")
@@ -540,18 +550,18 @@ def event_text(name, e):
         tag = " (أضيفت يدويًا)" if T == "manual" else ""
         dur = f" · المدة {e.get('minutes', 0):.0f} دقيقة" if T == "sell" else f" · {e.get('day', '')}"
         return (f"{'🟢' if pnl >= 0 else '🔴'} 👤 {name} باع {e['sym']}{tag}\n{e['qty']:g} سهم · متوسط {f(e.get('avg'))}$ ← بيع {f(e.get('px'))}$\n"
-                f"{'ربح' if pnl >= 0 else 'خسارة'} {e.get('pnl_pct', 0):+.2f}% ({pnl:+,} ريال){dur}")
+                f"{'ربح' if pnl >= 0 else 'خسارة'} {e.get('pnl_pct', 0):+.2f}% ({money(pnl, c, True)}){dur}")
     if T == "del_trade":
         pnl = e.get("pnl_sar") or 0
         return (f"🗑 👤 {name} حذف صفقة من السجل\n{e['sym']} · {e['qty']:g} سهم · {e.get('day', '')}\n"
-                f"{'ربحها' if pnl >= 0 else 'خسارتها'} {abs(pnl):,} ريال")
+                f"{'ربحها' if pnl >= 0 else 'خسارتها'} {money(abs(pnl), c)}")
     if T == "del_day":
         items = e.get("items") or []
-        lines = "\n".join(f"• {x[0]} · {x[1]:g} سهم · {x[2]:+,} ريال" for x in items[:10])
-        return f"🗑 👤 {name} حذف {len(items)} صفقات من يوم {e.get('day', '')}\n{lines}\nالصافي المحذوف {sum(x[2] for x in items):+,} ريال"
+        lines = "\n".join(f"• {x[0]} · {x[1]:g} سهم · {money(x[2], c, True)}" for x in items[:10])
+        return f"🗑 👤 {name} حذف {len(items)} صفقات من يوم {e.get('day', '')}\n{lines}\nالصافي المحذوف {money(sum(x[2] for x in items), c, True)}"
     if T == "cash":
-        fr = "—" if e.get("from") is None else f"{e['from']:,}"
-        return f"💰 👤 {name} عدّل الكاش\nمن {fr} ← إلى {e.get('to', 0):,} ريال"
+        fr = "—" if e.get("from") is None else money(e["from"], c)
+        return f"💰 👤 {name} عدّل الكاش\nمن {fr} ← إلى {money(e.get('to', 0), c)}"
     return None
 
 
@@ -727,6 +737,7 @@ def cycle(prev, fund, test=False):
     now = datetime.now(timezone.utc)
     US = users()
     states = {u["id"]: load_state(u["file"]) for u in US}
+    CUR["owner"] = states[US[0]["id"]]["settings"].get("currency") or "SAR"
     st = states[US[0]["id"]]  # إعدادات الرادار من حساب المالك
     S = st["settings"]
     all_open = {t for x in states.values() for t in x["open"]}
@@ -1109,6 +1120,7 @@ def main():
         prev = load_previous()
         US = users()
         states = {u["id"]: load_state(u["file"]) for u in US}
+        CUR["owner"] = states[US[0]["id"]]["settings"].get("currency") or "SAR"
         before = json.dumps(prev.get("_seen", {}), sort_keys=True)
         prev["_seen"] = team_watch(US, states, prev.get("_seen", {}))
         if prev.get("tickers") and json.dumps(prev["_seen"], sort_keys=True) != before:
