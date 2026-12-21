@@ -284,6 +284,8 @@ function spark(a,v){
   return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${v?`<polyline points="${P(v)}" fill="none" stroke="#5b8def" stroke-width="1.2" stroke-dasharray="3 3"/>`:""}<polyline points="${P(a)}" fill="none" stroke="${c}" stroke-width="2"/></svg>`;
 }
 
+const HOLD_OPEN=new Set(); // قوائم "ليش؟" المفتوحة — تبقى مفتوحة مع إعادة الرسم كل ثانية
+let PRESSING=false; // الإصبع على الشاشة: لا تعيد الرسم عشان ما تضيع الضغطة
 function render(){
   const d=DATA,s=S();
   $("#upd").textContent=d?`آخر تحديث ${ago(d.updated)} · ${({pre:"قبل الافتتاح",regular:"السوق مفتوح",post:"بعد الإغلاق"})[d.session]||(d.market_open?"السوق مفتوح":"السوق مقفل")}`:"ما فيه بيانات للحين";
@@ -306,7 +308,7 @@ function render(){
       <div class="bar"><i style="right:0;width:${pos}%;background:${p.pnl>=0?"var(--g)":"var(--r)"}"></i></div>
       <div class="row mut" style="margin-top:4px"><span>وقف ${N(f2(p.stop))}</span><span>${tsOn?`<span class="${over?"dn":""}">⏱ ${N(mmss(p.mins))} / ${s.time_stop_min}د</span>`:N(mmss(p.mins))}</span><span>هدف ${N(f2(p.tgt))}</span></div>
       <div class="mut" style="margin-top:4px">${p.nextAdd?`التعزيز ${p.adds+1}/${s.max_adds} عند ${N(f2(p.nextAdd))}`:`استخدمت كل دفعات التعزيز (${s.max_adds})`}</div>
-      ${(hv=>hv?`<details class="hold" style="margin-top:10px"><summary style="list-style:none;cursor:pointer;border-radius:10px;padding:9px 12px;display:flex;justify-content:space-between;align-items:center;font-weight:700;background:${{sell_profit:"var(--gbg)",sell_loss:"rgba(240,93,93,.13)",close_risk:"rgba(242,193,78,.13)",wait:"rgba(242,193,78,.13)"}[hv.v]};color:${{sell_profit:"var(--g)",sell_loss:"var(--r)",close_risk:"#f2c14e",wait:"#f2c14e"}[hv.v]}">
+      ${(hv=>hv?`<details class="hold" data-hold="${esc(t)}" ${HOLD_OPEN.has(t)?"open":""} style="margin-top:10px"><summary style="list-style:none;cursor:pointer;border-radius:10px;padding:9px 12px;display:flex;justify-content:space-between;align-items:center;font-weight:700;background:${{sell_profit:"var(--gbg)",sell_loss:"rgba(240,93,93,.13)",close_risk:"rgba(242,193,78,.13)",wait:"rgba(242,193,78,.13)"}[hv.v]};color:${{sell_profit:"var(--g)",sell_loss:"var(--r)",close_risk:"#f2c14e",wait:"#f2c14e"}[hv.v]}">
           <span>${{sell_profit:"🟢 بيع بربح",sell_loss:"🔴 بيع بخسارة",close_risk:"⚠️ قرّب الإغلاق وأنت خسران",wait:"🟡 انتظر"}[hv.v]}</span><span class="mut" style="font-weight:400;font-size:13px">ليش؟ ▾</span></summary>
         <div style="padding:6px 2px 0">${hv.why.map(([k,x])=>`<div style="display:flex;gap:8px;padding:3px 0;font-size:14px"><b style="color:${k==="ok"?"var(--g)":k==="no"?"var(--r)":"#f2c14e"};min-width:12px">${k==="ok"?"✓":k==="no"?"✗":"!"}</b><span>${esc(x).replace(/-?[\d,]+ ريال/g,m=>M(+m.replace(/[^\d-]/g,"")))}</span></div>`).join("")}
           ${hv.flip?`<div class="mut" style="font-size:13px;margin-top:4px">${esc(hv.flip)}</div>`:""}
@@ -836,7 +838,10 @@ function settingsSheet(){
     STATE.settings=ns;closeSheet();refresh().then(()=>{if(Math.round(ns.cash_sar)!==oldCash)logCash(oldCash,ns.cash_sar);STATE.settings=ns;saveState("تعديل الإعدادات")})};
 }
 
+addEventListener("pointerdown",()=>{PRESSING=true},true);
+["pointerup","pointercancel"].forEach(v=>addEventListener(v,()=>setTimeout(()=>{PRESSING=false},50),true));
 document.addEventListener("click",e=>{
+  const hs=e.target.closest("details.hold>summary");if(hs){const h=hs.parentElement;h.open?HOLD_OPEN.delete(h.dataset.hold):HOLD_OPEN.add(h.dataset.hold);return}
   const q=e.target.closest("[data-q]"),a=e.target.closest("[data-add]"),x=e.target.closest("[data-exit]"),c=e.target.closest("[data-card]");
   if(e.target.closest("[data-recover]")){e.preventDefault();return recoverPass()}
   if(q){e.stopPropagation();return entrySheet(q.dataset.q)}
@@ -916,7 +921,7 @@ function showPick(){
   $("#pick").style.display="flex";
 }
 function pickUser(id){
-  USER=USERS.find(u=>u.id===id);SHA=null;LOCKED=false;OPENED=new Set();
+  USER=USERS.find(u=>u.id===id);SHA=null;LOCKED=false;OPENED=new Set();HOLD_OPEN.clear();
   STATE={settings:{...DEF},open:{},closed:[]};
   try{const s=JSON.parse(localStorage.getItem(SK()));if(s)STATE=s}catch(e){}
   $("#who").textContent=`· ${USER.name} ⇄`;$("#pick").style.display="none";render();
@@ -927,7 +932,7 @@ $("#who").onclick=showPick;
 try{const d=JSON.parse(localStorage.getItem("last"));if(d)DATA=d}catch(e){}
 fetch("config.json",{cache:"no-cache"}).then(r=>r.json()).then(c=>{if(c.users&&c.users.length)USERS=c.users}).catch(()=>{}).finally(showPick);
 setInterval(()=>{if(USER&&!document.hidden&&!$("#sheet").classList.contains("show"))refresh()},60000);
-setInterval(()=>{if(USER&&Object.keys(STATE.open).length&&!$("#sheet").classList.contains("show"))render()},1000);
+setInterval(()=>{if(USER&&!PRESSING&&Object.keys(STATE.open).length&&!$("#sheet").classList.contains("show"))render()},1000);
 if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{});let _r=!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(_r)return;_r=true;location.reload()})}
 </script>
 </body>
