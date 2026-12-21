@@ -796,6 +796,16 @@ def main():
     if MODE == "test":
         refresh_fund()
         cycle(state, fund, test=True)
+        # فحص: هل Finviz يسمح للمتصفح يسحب مباشرة (CORS)؟ لا يطبع المفتاح
+        tok = os.environ.get("FINVIZ_TOKEN", "")
+        for path in ("export/stock?t=NVDA&p=i1", "export.ashx?v=111&t=NVDA"):
+            try:
+                req = urllib.request.Request(f"https://elite.finviz.com/{path}&auth={tok}",
+                                            headers={"Origin": "https://romeo16h.github.io", "User-Agent": "Mozilla/5.0"})
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    log(f"CORS {path.split('?')[0]}: status={r.status} acao={r.headers.get('Access-Control-Allow-Origin')} t={time.time():.0f}")
+            except Exception as e:
+                log(f"CORS {path.split('?')[0]}: خطأ {type(e).__name__} {getattr(e, 'code', '')}")
         log("انتهى الاختبار")
         return
 
