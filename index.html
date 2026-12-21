@@ -834,7 +834,7 @@ function presencePing(){
   try{if(!USER||!USERS[0]||USER.id===USERS[0].id||localStorage.getItem("gh_token")||LOCKED||!tok())return;
     const k="ping_"+USER.id,last=+(localStorage.getItem(k)||0);if(Date.now()-last<15*60000)return;
     localStorage.setItem(k,Date.now());
-    fetch(`${API}/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({event_type:"presence",client_payload:{user:USER.id}})}).catch(()=>{})}catch(e){}
+    fetch(`${API}/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({event_type:"presence",client_payload:{user:USER.id,kind:(matchMedia("(display-mode: standalone)").matches||navigator.standalone)?"home":"web"}})}).catch(()=>{})}catch(e){}
 }
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)presencePing()});
 function showPick(){

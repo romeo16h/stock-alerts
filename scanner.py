@@ -1671,7 +1671,8 @@ def main():
         uid = os.environ.get("PRESENCE_USER", "")
         u = next((x for x in users() if x["id"] == uid), None)
         if u and uid != users()[0]["id"]:
-            tg_send(f"🟢 {u['name']} فتح التطبيق\n{when()}")
+            how = {"home": "📱 من الشاشة الرئيسية", "web": "🌐 من المتصفح"}.get(os.environ.get("REQ_KIND", ""), "")
+            tg_send(f"🟢 {u['name']} فتح التطبيق" + (f"\n{how}" if how else "") + f"\n{when()}")
         return
     if MODE == "notify":
         # برا وقت السوق: يشيك على صفقات الموظفين بس ويرسل التنبيهات
