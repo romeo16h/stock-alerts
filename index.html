@@ -27,6 +27,12 @@ h1{font-size:19px;font-weight:650;margin:0}
 .wchip .wx{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--mut);background:rgba(127,127,127,.12);font-size:13px}
 .wchip.bad{border-color:var(--r);color:var(--r)}
 .wchip.add{color:var(--g);border-style:dashed;padding:7px 14px}
+.pa{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:9px 0;font-size:14px}
+.pa:first-of-type{border-top:0}
+.pa .wx{width:30px;height:30px;border-radius:50%;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;color:var(--mut);background:rgba(127,127,127,.12)}
+.seg2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.seg2 button{padding:11px 0;border-radius:12px;background:var(--card2);border:1px solid var(--line);font-weight:600}
+.seg2 button.on{border-color:var(--g);background:var(--gbg);color:var(--g)}
 .sec{font-size:12px;color:var(--mut);margin:14px 2px 8px;letter-spacing:.02em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -82,6 +88,8 @@ footer{text-align:center;margin-top:20px}
 <div class="sec">سجل اليوم</div>
 <div id="journal"></div>
 <div id="guards"></div>
+<div class="sec">تنبيهات الأسعار</div>
+<div class="card" id="palerts" style="padding:8px 14px"></div>
 <div class="sec">الرادار</div>
 <div class="watch" id="watch"></div>
 <div id="radar"></div>
@@ -163,7 +171,7 @@ async function loadState(){
     if(st.settings&&st.settings.gh_token&&isEnc(raw)){try{localStorage.setItem("gh_token_"+USER.id,st.settings.gh_token)}catch(e){}}
     if(pending()){if(st.settings&&st.settings.gh_token)STATE.settings={...STATE.settings,gh_token:st.settings.gh_token};saveState("",true);return}
     STATE=st;
-    STATE.open=STATE.open||{};STATE.closed=STATE.closed||[];STATE.settings={...DEF,...(STATE.settings||{})};
+    STATE.open=STATE.open||{};STATE.closed=STATE.closed||[];STATE.price_alerts=STATE.price_alerts||[];STATE.settings={...DEF,...(STATE.settings||{})};
     try{localStorage.setItem(SK(),JSON.stringify(STATE))}catch(e){}
   }catch(e){try{const s=JSON.parse(localStorage.getItem(SK()));if(s)STATE=s}catch(_){}}
 }
@@ -251,6 +259,7 @@ function render(){
       <div class="grid2" style="margin-top:10px"><button class="btn bn" data-add="${esc(t)}">عزّز ×2</button><button class="btn br" data-exit="${esc(t)}">خرجت</button></div>
     </div>`}).join("");
 
+  renderPA();
   const wl=watchList();
   $("#watch").innerHTML=isOwner()?wl.map(t=>{const x=d?.tickers?.[t],bad=x&&x.invalid,lock=STATE.open[t];
       return `<span class="wchip ${bad?"bad":""}">${esc(t)}${bad?` <span style="font-weight:400;font-size:12px">غير موجود</span>`:(!x&&d?` <span class="mut" style="font-weight:400;font-size:12px">يبدأ قريب</span>`:"")}
@@ -297,6 +306,46 @@ function render(){
 }
 
 // ---------- اللوحات السفلية ----------
+function paFired(a){return a.fired||(DATA&&DATA._alerts&&USER&&DATA._alerts[`pa|${USER.id}|${a.id}`])||null}
+function renderPA(){const L=STATE.price_alerts||[];let ch=false;
+  L.forEach(a=>{if(!a.fired){const f=paFired(a);if(f){a.fired=f;ch=true}}});
+  if(ch&&!LOCKED)saveState("",true);
+  const act=L.filter(a=>!a.fired),done=L.filter(a=>a.fired).slice(-3),cur=t=>DATA?.tickers?.[t]?.price,wl=watchList();
+  const hm=t=>new Date(t).toLocaleTimeString("ar-SA",{hour:"numeric",minute:"2-digit"});
+  $("#palerts").innerHTML=`<div class="row" style="padding:4px 0 6px"><span class="mut" style="font-size:13px">${(n=>n===0?"ما عندك تنبيهات":n===1?"تنبيه واحد شغّال":n===2?"تنبيهين شغّالين":n<=10?`${n} تنبيهات شغّالة`:`${n} تنبيه شغّال`)(act.length)}</span>
+      <button data-paadd="1" style="color:var(--g);font-weight:600;padding:6px 0">＋ تنبيه</button></div>`
+    +act.map(a=>`<div class="pa"><span><b>${esc(a.sym)}</b> ${a.dir==="below"?"🔻 تحت":"🔺 يوصل"} ${N(f2(a.px))}
+        <span class="mut" style="font-size:12px">· ${wl.includes(a.sym)?`الآن ${N(f2(cur(a.sym)))}`:"مو في الرادار"}</span></span>
+        <button class="wx" data-padel="${esc(a.id)}" aria-label="حذف تنبيه ${esc(a.sym)}">✕</button></div>`).join("")
+    +done.map(a=>`<div class="pa mut"><span>✓ ${esc(a.sym)} ${a.dir==="below"?"نزل تحت":"وصل"} ${N(f2(a.px))} · ${hm(a.fired)}</span>
+        <button class="wx" data-padel="${esc(a.id)}" aria-label="مسح تنبيه ${esc(a.sym)} المنتهي">✕</button></div>`).join("")}
+function delPA(id){const a=(STATE.price_alerts||[]).find(x=>x.id===id);if(!a)return;
+  if(!a.fired&&!confirm(`متأكد تبي تحذف تنبيه ${a.sym} عند ${f2(a.px)}؟`))return;
+  STATE.price_alerts=STATE.price_alerts.filter(x=>x.id!==id);saveState("",true);render()}
+function addPASheet(){const wl=watchList().filter(t=>DATA?.tickers?.[t]&&!DATA.tickers[t].invalid);
+  if(!wl.length){toast("ما فيه أسهم في الرادار");return}
+  let sym=wl[0],dir="below";
+  openSheet(`<div class="row"><span class="sym">تنبيه سعر</span><button class="mut" id="x">إغلاق</button></div>
+    <div class="quick" style="padding:10px 0 0">${wl.map(t=>`<button class="chip" data-pas="${esc(t)}">${esc(t)}</button>`).join("")}</div>
+    <div class="seg2"><button data-pad="below">🔻 ينزل تحت</button><button data-pad="above">🔺 يوصل</button></div>
+    <div class="mut" id="paNow" style="font-size:13px"></div>
+    <input id="pap" dir="ltr" inputmode="decimal" aria-label="السعر" style="width:100%;font-size:20px;margin-top:6px">
+    <div id="paErr" style="min-height:20px;margin-top:6px;color:var(--r);font-size:13px" aria-live="polite"></div>
+    <button class="btn bg" id="ok" style="margin-top:6px">حفظ التنبيه</button>`);
+  const upd=()=>{document.querySelectorAll("[data-pas]").forEach(b=>b.classList.toggle("on",b.dataset.pas===sym));
+    document.querySelectorAll("[data-pad]").forEach(b=>b.classList.toggle("on",b.dataset.pad===dir));
+    $("#paNow").innerHTML=`السعر الحين ${N(f2(DATA.tickers[sym].price))}`};
+  document.querySelectorAll("[data-pas]").forEach(b=>b.onclick=()=>{sym=b.dataset.pas;$("#pap").value=(+DATA.tickers[sym].price).toFixed(2);upd()});
+  document.querySelectorAll("[data-pad]").forEach(b=>b.onclick=()=>{dir=b.dataset.pad;upd()});
+  $("#pap").value=(+DATA.tickers[sym].price).toFixed(2);$("#pap").oninput=()=>{$("#paErr").textContent=""};upd();
+  $("#x").onclick=closeSheet;
+  $("#ok").onclick=()=>{const px=+String($("#pap").value).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[٫,]/g,".").replace(/[^\d.]/g,""),now=DATA.tickers[sym].price;
+    if(!(px>0)){$("#paErr").textContent="اكتب السعر";return}
+    if(dir==="above"&&now!=null&&px<=now){$("#paErr").textContent=`السعر الحين ${f2(now)} — اكتب رقم أعلى منه`;return}
+    if(dir==="below"&&now!=null&&px>=now){$("#paErr").textContent=`السعر الحين ${f2(now)} — اكتب رقم أقل منه`;return}
+    if((STATE.price_alerts||[]).filter(a=>!a.fired).length>=30){$("#paErr").textContent="الحد 30 تنبيه";return}
+    STATE.price_alerts=(STATE.price_alerts||[]).concat([{id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),sym,dir,px:Math.round(px*100)/100,t:new Date().toISOString()}]);
+    saveState("",true);closeSheet();render();toast(`بيجيك تنبيه لما ${sym} ${dir==="below"?"ينزل تحت":"يوصل"} ${f2(px)}`)}}
 function setWatch(list,msg){STATE.settings={...S(),tickers:list};saveState(msg,true);render()}
 function delTicker(t){
   if(STATE.open[t]){toast(`عندك صفقة مفتوحة على ${t} — اقفلها أول`);return}
@@ -521,6 +570,8 @@ document.addEventListener("click",e=>{
   const q=e.target.closest("[data-q]"),a=e.target.closest("[data-add]"),x=e.target.closest("[data-exit]"),c=e.target.closest("[data-card]");
   if(e.target.closest("[data-recover]")){e.preventDefault();return recoverPass()}
   if(q){e.stopPropagation();return entrySheet(q.dataset.q)}
+  if(e.target.closest("[data-paadd]")){e.stopPropagation();if(LOCKED){toast("اكتب كلمة سر الصفقات أول");return}return addPASheet()}
+  const pd=e.target.closest("[data-padel]");if(pd){e.stopPropagation();return delPA(pd.dataset.padel)}
   const be=e.target.closest("[data-be]");if(be){e.stopPropagation();const p=STATE.open[be.dataset.be];if(!p)return;
     p.be_alert=!p.be_alert;saveState("",true);render();toast(p.be_alert?"بيجيك تنبيه لما يرجع فوق متوسطك":"وقّفت تنبيه المتوسط");return}
   const wd=e.target.closest("[data-wdel]");if(wd){e.stopPropagation();return delTicker(wd.dataset.wdel)}

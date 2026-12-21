@@ -655,6 +655,34 @@ def market_snapshot():
             "spark": [round(x["close"], 2) for x in c[-60:]], "t": c[-1]["t"]}
 
 
+def price_alerts(US, states, out, alerts, now):
+    """تنبيهات الأسعار اللي يحطها كل حساب: ينزل تحت / يوصل سعر محدد — مرة وحدة."""
+    for u in US:
+        st = states[u["id"]]
+        lst = st.get("price_alerts") or []
+        if not lst:
+            continue
+        chat = user_chat(u, st)
+        for a in lst:
+            t, px, d, aid = a.get("sym"), a.get("px"), a.get("dir"), a.get("id")
+            x = out["tickers"].get(t) or {}
+            price = x.get("price")
+            if not (t and aid and isinstance(px, (int, float)) and d in ("above", "below") and price):
+                continue
+            k = f"pa|{u['id']}|{aid}"
+            if k in alerts or a.get("fired"):
+                continue
+            if (d == "below" and price <= px) or (d == "above" and price >= px):
+                alerts[k] = now.isoformat(timespec="seconds")
+                head = f"🔻 نزل تحت {fmt(px)}$" if d == "below" else f"🔺 وصل {fmt(px)}$"
+                chg = x.get("change_pct")
+                txt = "\n".join([f"🔔 تنبيه سعر {t}", head,
+                                  f"الان {fmt(price)}$" + (f" ({chg:+.2f}% اليوم)" if chg is not None else ""), when()])
+                if chat:
+                    tg_send(txt, chat=chat)
+                log(f"{t}: تنبيه سعر {d} {px} ({u['id']})")
+
+
 BASE_Q = {"pullback": 60, "lower_band": 55, "breakout": 55}
 
 
@@ -840,12 +868,15 @@ def cycle(prev, fund, test=False):
         }
         summary.append(f"{t}: {fmt(price)} — {setup['name'] if setup else 'لا إعداد'}")
 
+    price_alerts(US, states, out, alerts, now)
     mk = market_snapshot()
     out["market"] = {"QQQ": mk} if mk else prev.get("market")
 
     # تنظيف التنبيهات القديمة (أكثر من يومين)
     cutoff = now - timedelta(days=2)
-    out["_alerts"] = {k: v for k, v in alerts.items() if datetime.fromisoformat(v) > cutoff}
+    cutoff_pa = now - timedelta(days=60)  # تنبيهات الأسعار تنحفظ أطول عشان ما تتكرر
+    out["_alerts"] = {k: v for k, v in alerts.items()
+                      if datetime.fromisoformat(v) > (cutoff_pa if k.startswith("pa|") else cutoff)}
     out["_bt"] = bt_cache
     out["_setup_hist"] = setup_hist
     out["_seen"] = seen
