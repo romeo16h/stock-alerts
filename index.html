@@ -10,9 +10,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
-:root{--bg:#0d0f13;--card:#15181e;--card2:#1b1f27;--line:#232832;--tx:#eceef2;--mut:#8a909b;--g:#22c38e;--gbg:rgba(34,195,142,.13);--r:#f05d5d;--rbg:rgba(240,93,93,.13);--y:#e7b84b;--ybg:rgba(231,184,75,.13);--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+:root{--bg:#0d0f13;--card:#15181e;--card2:#1b1f27;--line:#232832;--tx:#eceef2;--mut:#8a909b;--g:#22c38e;--gbg:rgba(34,195,142,.13);--r:#f05d5d;--rbg:rgba(240,93,93,.13);--y:#e7b84b;--ybg:rgba(231,184,75,.13);--mono:"SARsym",ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,"SF Arabic","Segoe UI",Tahoma,sans-serif;padding:calc(env(safe-area-inset-top) + 6px) 14px 110px;font-size:15px}
+@font-face{font-family:"SARsym";src:url(fonts/saudi_riyal.woff2) format("woff2");font-weight:400;unicode-range:U+20C1}
+@font-face{font-family:"SARsym";src:url(fonts/saudi_riyal_bold.woff2) format("woff2");font-weight:600 900;unicode-range:U+20C1}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:"SARsym",-apple-system,"SF Arabic","Segoe UI",Tahoma,sans-serif;padding:calc(env(safe-area-inset-top) + 6px) 14px 110px;font-size:15px}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .n{font-family:var(--mono);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
 .mut{color:var(--mut);font-size:12px}
@@ -111,7 +113,7 @@ const REPO = location.pathname.split("/").filter(Boolean)[0] || "stock-alerts";
 const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
 const USD_SAR = 3.75;
 const isUSD=()=>S().currency==="USD";
-function M(sar,signed,alt){const u=alt?!isUSD():isUSD(),v=(sar||0)/(u?USD_SAR:1),sg=signed?(v>=0?"+":"-"):(v<0?"-":""),n=Math.round(Math.abs(v)).toLocaleString("en-US");return u?`${sg}$${n}`:`${sg}${n} ر`}
+function M(sar,signed,alt){const u=alt?!isUSD():isUSD(),v=(sar||0)/(u?USD_SAR:1),sg=signed?(v>=0?"+":"-"):(v<0?"-":""),n=Math.round(Math.abs(v)).toLocaleString("en-US");return "\u2066"+(u?`${sg}$${n}`:`${sg}${n}\u00A0\u20C1`)+"\u2069"}
 const DEF = {capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,close_warn_min:15,vol_window_min:1,stat_move_pct:3,stat_days:5};
 let DATA=null, STATE={settings:{...DEF},open:{},closed:[]}, SHA=null, OPENED=new Set(), LOCKED=false, BADPASS=false;
 let USERS=[{id:"rami",name:"رامي",file:"state.json"},{id:"badr",name:"بدر",file:"state_badr.json"},{id:"asem",name:"عاصم",file:"state_asem.json"}], USER=null;

@@ -1674,6 +1674,13 @@ def main():
     if MODE == "analyze":
         run_analyze()
         return
+    if MODE == "pushtest":  # إشعار تجربة على التطبيق فقط
+        uid = os.environ.get("REQ_USER") or users()[0]["id"]
+        S = _route(uid)
+        subs = [x for x in (S.get("push_subs") or []) if isinstance(x, dict) and x.get("endpoint")]
+        log(f"{uid}: إشعارات التطبيق {'مفعّلة' if S.get('notify_app') else 'مطفية'} · أجهزة مسجلة {len(subs)}")
+        push_send(subs, f"🔔 تجربة إشعار رادار الأسهم\nإذا وصلك هذا، إشعارات التطبيق شغّالة ✅\n{when()}")
+        return
     if MODE == "vapid":  # ينشر مفتاح الإشعارات العام (مو سر) عشان التطبيق يقدر يفعّلها
         pub = vapid()[1]
         if pub:
