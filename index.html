@@ -40,6 +40,7 @@ h1{font-size:19px;font-weight:650;margin:0}
 .fbody[hidden]{display:none}.fc{font-size:11px;color:var(--g)}
 .tpinfo summary::-webkit-details-marker{display:none}
 .hold summary::-webkit-details-marker{display:none}
+.day summary::-webkit-details-marker{display:none}.day:not([open]) .car{transform:rotate(90deg)}
 .sec{font-size:12px;color:var(--mut);margin:14px 2px 8px;letter-spacing:.02em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -695,18 +696,27 @@ function bookSheet(){
   const keys=Object.keys(days).sort().reverse();
   openSheet(`<div class="row"><span class="sym">السجل · ${esc(USER.name)}</span><button class="mut" id="x">إغلاق</button></div>
     <button class="btn bn" id="addT" style="margin:12px 0 4px">＋ إضافة صفقة</button>
-    ${keys.length?keys.map(k=>{const tot=days[k].reduce((a,c)=>a+(c.pnl_sar||0),0);
-      return `<div class="row" style="background:var(--card2);border-radius:10px;padding:8px 10px;margin-top:12px">
-        <span style="font-weight:700">${esc(dayLabel(k))} · <span class="n ${tot>=0?"up":"dn"}">${M(tot)}</span></span>
-        <button class="dn" style="font-size:13px" data-delday="${k}">حذف اليوم</button></div>`+
-      days[k].slice().reverse().map(c=>`<div class="kv"><span>${esc(c.sym)} <span class="mut n">${f0(c.qty)} · ${f2(c.avg)}→${f2(c.exit_px)}${c.manual?" · يدوي":""}</span></span>
-        <span><span class="n ${c.pnl_sar>=0?"up":"dn"}">${M(c.pnl_sar)}</span> <button class="dn" style="margin-inline-start:10px;font-size:15px" data-deltr="${c._i}" aria-label="حذف">✕</button></span></div>`).join("")}).join("")
+    ${keys.length?(()=>{
+      const wk=k=>{const d=new Date(k+"T12:00:00"),m=new Date(d);m.setDate(d.getDate()-((d.getDay()+6)%7));return dayKey(m.toISOString())}; // الأسبوع يبدأ الاثنين
+      const weeks={};keys.forEach(k=>{(weeks[wk(k)]=weeks[wk(k)]||[]).push(k)});
+      const fmtD=k=>new Date(k+"T12:00:00").toLocaleDateString("ar-SA-u-nu-latn",{day:"numeric",month:"long"});
+      return Object.keys(weeks).sort().reverse().map((w,wi)=>{const ds=weeks[w],all=ds.flatMap(k=>days[k]),wt=all.reduce((a,c)=>a+(c.pnl_sar||0),0),wins=all.filter(c=>(c.pnl_sar||0)>0).length;
+        const end=new Date(w+"T12:00:00");end.setDate(end.getDate()+4);
+        return `<div class="card" style="padding:12px 14px;margin-top:14px">
+          <div class="row"><span style="font-weight:700">الأسبوع ${esc(fmtD(w))} – ${esc(fmtD(dayKey(end.toISOString())))}</span><b class="n ${wt>=0?"up":"dn"}" style="font-size:18px">${M(wt)}</b></div>
+          <div class="mut" style="font-size:12px">${all.length} صفقة · فوز ${all.length?Math.round(100*wins/all.length):0}% · ${ds.length} ${ds.length===1?"يوم":ds.length===2?"يومين":"أيام"}</div>
+          ${ds.map((k,di)=>{const tot=days[k].reduce((a,c)=>a+(c.pnl_sar||0),0);
+            return `<details class="day" ${wi===0&&di===0?"open":""} style="margin-top:8px"><summary style="list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:var(--card2);border-radius:10px;padding:8px 10px">
+              <span style="font-weight:700"><span class="car" style="display:inline-block;margin-inline-end:6px">▾</span>${esc(dayLabel(k))} · <span class="n ${tot>=0?"up":"dn"}">${M(tot)}</span> <span class="mut" style="font-size:12px;font-weight:400">· ${days[k].length} صفقة</span></span>
+              <button class="dn" style="font-size:13px" data-delday="${k}">حذف اليوم</button></summary>
+              ${days[k].slice().reverse().map(c=>`<div class="kv"><span>${esc(c.sym)} <span class="mut n">${f0(c.qty)} · ${f2(c.avg)}→${f2(c.exit_px)}${c.manual?" · يدوي":""}</span></span>
+                <span><span class="n ${c.pnl_sar>=0?"up":"dn"}">${M(c.pnl_sar)}</span> <button class="dn" style="margin-inline-start:10px;font-size:15px" data-deltr="${c._i}" aria-label="حذف">✕</button></span></div>`).join("")}</details>`}).join("")}</div>`}).join("")})()
       :`<div class="mut" style="text-align:center;padding:20px 0">ما فيه صفقات مسجلة</div>`}`);
   $("#x").onclick=closeSheet;$("#addT").onclick=addTradeSheet;
   document.querySelectorAll("[data-deltr]").forEach(b=>b.onclick=()=>{const c=STATE.closed[+b.dataset.deltr];
     if(!confirm(`حذف صفقة ${c.sym} (${M(c.pnl_sar)})؟`))return;
     logEvent("del_trade",{sym:c.sym,qty:c.qty,day:dayKey(c.exit_t),pnl_sar:c.pnl_sar||0});moveCash(-(c.pnl_sar||0));STATE.closed.splice(+b.dataset.deltr,1);saveState("حذف صفقة");bookSheet()});
-  document.querySelectorAll("[data-delday]").forEach(b=>b.onclick=()=>{const k=b.dataset.delday,rm=STATE.closed.filter(c=>dayKey(c.exit_t)===k);
+  document.querySelectorAll("[data-delday]").forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();const k=b.dataset.delday,rm=STATE.closed.filter(c=>dayKey(c.exit_t)===k);
     if(!confirm(`حذف كل صفقات ${dayLabel(k)} (${rm.length} صفقة)؟`))return;
     logEvent("del_day",{day:k,items:rm.map(c=>[c.sym,c.qty,c.pnl_sar||0])});moveCash(-rm.reduce((a,c)=>a+(c.pnl_sar||0),0));STATE.closed=STATE.closed.filter(c=>dayKey(c.exit_t)!==k);saveState("حذف يوم");bookSheet()});
 }
