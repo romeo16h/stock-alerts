@@ -1089,20 +1089,20 @@ def hold_view(t, pos, price, ind, c1, S, lv, f, now):
     vw = ind["vwap"][i]
     if vw:
         if price >= vw:
-            add("ok", f"السعر فوق VWAP ({fmt(vw)}$) — الاتجاه اليومي معك", 1)
+            add("ok", f"السعر فوق متوسط سعر اليوم (VWAP {fmt(vw)}$) — الاتجاه معك", 1)
         else:
-            add("no", f"السعر تحت VWAP ({fmt(vw)}$) — الاتجاه اليومي ضدك", -1)
+            add("no", f"السعر تحت متوسط سعر اليوم (VWAP {fmt(vw)}$) — الاتجاه ضدك", -1)
     if strategies.avoid(ind, i - 1):
-        add("no", "الحد السفلي للبولينجر ينزل — ضغط بيع", -1)
+        add("no", "نطاق حركة السهم (بولينجر) ينزل — فيه ضغط بيع", -1)
     hint = strategies.exit_hint(ind, i - 1)
     rsi = ind["rsi"][i]
     if rsi is not None and rsi <= 30:
-        add("ok", f"RSI متشبع بيع ({rsi:.0f}) — احتمال ارتداد", 1)
+        add("ok", f"قوة الشراء ضعيفة جدًا (RSI {rsi:.0f}) — غالبًا يرتد", 1)
     sup, res_ = (lv or {}).get("sup"), (lv or {}).get("res")
     if sup and 0 <= (price / sup - 1) * 100 <= 0.3:
-        add("ok", f"قريب من دعم {fmt(sup)}$", 1)
+        add("ok", f"قريب من أرضية سعرية (دعم) {fmt(sup)}$", 1)
     if res_ and price < res_ < tg_px:
-        add("warn", f"مقاومة {fmt(res_)}$ قبل هدفك {fmt(tg_px)}$")
+        add("warn", f"فيه سقف سعري (مقاومة) {fmt(res_)}$ قبل هدفك {fmt(tg_px)}$")
     # بدون وقف: هل يرجع لمتوسطك (لو خسران) أو يوصل هدفك (لو رابح) قبل ما ينزل زيادة بنفس مسافة الوقف؟
     goal = avg if price < avg else tg_px
     up, dn = max(0.05, (goal / price - 1) * 100), max(0.3, float(S["stop_pct"]))
@@ -1150,7 +1150,7 @@ def hold_view(t, pos, price, ind, c1, S, lv, f, now):
         lv_ = [(x, n) for x, n in ((vw, "VWAP"), (sup, "الدعم")) if x and x < price]
         if lv_:
             lvl, nm = max(lv_)
-            flip = f"ينقلب «بيع» لو نزل تحت {fmt(lvl)}$ ({nm})"
+            flip = f"يصير الحكم «بيع» لو نزل تحت {fmt(lvl)}$ ({'متوسط سعر اليوم' if nm == 'VWAP' else 'الأرضية السعرية'})"
     return {"v": v, "why": R, "flip": flip, "pnl": round(pnl, 2), "sar_now": round(sar_now), "sar_stop": round(sar_stop),
             "odds": od, "tg": round(tg_px, 2), "st": round(st_px, 2)}
 
@@ -1186,15 +1186,15 @@ def pos_monitor(t, pos, uid, ch, c1, ind, S, alerts, peaks, pev, now):
         va = ind["vol_avg"][-2]
         vr = b["volume"] / va if va else 0
         if chg <= -0.25 and vr >= 1.5:
-            event(f"{pid}|drop|{b['t']}", f"⚠️ نزل {abs(chg):.2f}% في دقيقة وحجم بيع {vr:.1f}× المعتاد")
+            event(f"{pid}|drop|{b['t']}", f"⚠️ نزل {abs(chg):.2f}% في دقيقة وحدة، والبيع أكثر من المعتاد بـ {vr:.1f} مرة")
         elif chg >= 0.25 and vr >= 1.5:
-            event(f"{pid}|pop|{b['t']}", f"🚀 طلع {chg:.2f}% في دقيقة بحجم {vr:.1f}× المعتاد")
+            event(f"{pid}|pop|{b['t']}", f"🚀 طلع {chg:.2f}% في دقيقة وحدة، والشراء أكثر من المعتاد بـ {vr:.1f} مرة")
         vw, pvw = ind["vwap"][-2], ind["vwap"][-3]
         if vw and pvw:
             if pb["close"] >= pvw and b["close"] < vw:
-                event(f"{pid}|vwdn|{b['t']}", f"📉 كسر VWAP لتحت ({fmt(vw)}$)")
+                event(f"{pid}|vwdn|{b['t']}", f"📉 نزل تحت متوسط سعر اليوم (VWAP {fmt(vw)}$)")
             elif pb["close"] <= pvw and b["close"] > vw:
-                event(f"{pid}|vwup|{b['t']}", f"📈 رجع فوق VWAP ({fmt(vw)}$)", send=False)
+                event(f"{pid}|vwup|{b['t']}", f"📈 رجع فوق متوسط سعر اليوم (VWAP {fmt(vw)}$)", send=False)
     peak = max(peaks.get(pid, avg), price, b["high"])
     peaks[pid] = peak
     tr = {"on": bool(S.get("trail_on")), "start": float(S.get("trail_start_pct") or 0.3),
@@ -2186,6 +2186,102 @@ def run_grid():
             log(f"   الأسوأ: هدف {rows[-1]['tg']} وقف {rows[-1]['sp']} · متوسط {rows[-1]['ev']:+.3f}%")
 
 
+
+# ---------------- الباحث: أقوى فرصة في السوق من الشركات القوية ماليًا ----------------
+SCOUT_FILTERS = "cap_largeover,fa_netmargin_pos,fa_roe_o15,fa_debteq_u1,fa_epsqoq_pos,sh_avgvol_o1000,sh_price_o10"
+
+
+def run_scout(uid):
+    cols = ",".join(str(i) for i in range(0, 130))
+    rows = finviz_csv("export.ashx", {"v": "152", "f": SCOUT_FILTERS, "c": cols, "o": "-relativevolume"})
+    cands = []
+    for r in rows:
+        t = (pick(r, "Ticker") or "").strip()
+        if not t:
+            continue
+        f = {"company": pick(r, "Company"), "sector": pick(r, "Sector"), "market_cap": mcap(num(pick(r, "Market Cap"))),
+             "margin": num(pick(r, "Profit Margin")), "roe": num(pick(r, "Return on Equity", "ROE")),
+             "de": num(pick(r, "Total Debt/Equity", "Debt/Eq")), "epsq": num(pick(r, "EPS Growth Quarter Over Quarter", "EPS Q/Q", "EPS growth quarter over quarter")),
+             "price": num(pick(r, "Price")), "chg": num(pick(r, "Change")), "rv": num(pick(r, "Relative Volume", "Rel Volume")),
+             "cr": num(pick(r, "Current Ratio")), "target": num(pick(r, "Target Price")), "recom": num(pick(r, "Analyst Recom", "Recom"))}
+        fin = 0
+        fin += min(25, (f["roe"] or 0) / 2)
+        fin += min(20, (f["margin"] or 0) / 1.5)
+        fin += 15 if f["de"] is not None and f["de"] < 0.3 else 8 if f["de"] is not None and f["de"] < 0.7 else 0
+        fin += min(15, max(0, (f["epsq"] or 0) / 3))
+        fin += 5 if (f["cr"] or 0) >= 1.5 else 0
+        f["fin"] = round(min(100, fin * 100 / 80))
+        pre = f["fin"] * 0.5 + min(30, (f["rv"] or 0) * 10) + max(-10, min(15, (f["chg"] or 0) * 4))
+        cands.append((pre, t, f))
+    cands.sort(reverse=True)
+    log(f"الباحث: {len(rows)} شركة قوية ماليًا — أحلل أقوى {min(20, len(cands))}")
+    try:
+        qc = candles("QQQ", "i1")
+        Q = learn.prep(qc, indicators.compute_scalp(qc))
+    except Exception:
+        Q = None
+    out = []
+    for pre, t, f in cands[:20]:
+        try:
+            c1 = candles(t, "i1")
+            if len(c1) < 300:
+                continue
+            ind = indicators.compute_scalp(c1)
+            i = len(c1) - 1
+            price = c1[-1]["close"]
+            why, score = [], 0
+            found = strategies.scan(ind, i)
+            setup = None
+            if found and found[0] != "avoid":
+                key, reason = found
+                setup = {"key": key, "name": strategies.NAMES[key], "reason": reason}
+                score += 25
+                why.append(["ok", f"إعداد دخول الحين: {strategies.NAMES[key]} — {reason}"])
+            elif found:
+                score -= 20
+                why.append(["no", f"تجنّب الحين: {found[1]}"])
+            tr = monitor.trend(c1, None, c1, ind)
+            score += tr["score"] * 5
+            why.append(["ok" if tr["score"] >= 2 else "no" if tr["score"] <= -2 else "warn", f"اتجاه السهم: {tr['label']}"])
+            vw = ind["vwap"][i]
+            if vw:
+                why.append(["ok" if price >= vw else "no", f"السعر {'فوق' if price >= vw else 'تحت'} متوسط سعر اليوم (VWAP {fmt(vw)}$)"])
+            md = None
+            try:
+                M = learn.train(learn.prep(c1, ind), Q)
+                md = learn.predict(M, learn.prep(c1, ind), Q) if M else None
+            except Exception:
+                md = None
+            if md:
+                score += (md["p"] - 50) * 0.6
+                why.append(["ok" if md["p"] >= 58 else "no" if md["p"] <= 42 else "warn", f"النموذج المتعلم: احتمال يطلع خلال 30 دقيقة {md['p']}%"])
+            if f["rv"]:
+                why.append(["ok" if f["rv"] >= 1.5 else "warn", (f"التداول اليوم أعلى من المعتاد بـ {f['rv']:.1f} مرة" if f["rv"] >= 1 else f"التداول اليوم أقل من المعتاد ({f['rv']:.1f} من المعتاد)")])
+            if f["target"] and price:
+                up = (f["target"] / price - 1) * 100
+                why.append(["ok" if up > 10 else "warn", f"سعر المحللين المستهدف {fmt(f['target'])}$ ({up:+.0f}%)"])
+            score += f["fin"] * 0.25
+            q = clamp(35 + score)
+            tags = []
+            if (f["margin"] or 0) >= 20: tags.append("ربحية عالية")
+            if (f["roe"] or 0) >= 25: tags.append("عائد قوي على الملكية")
+            if f["de"] is not None and f["de"] < 0.3: tags.append("ديون قليلة")
+            if (f["epsq"] or 0) >= 20: tags.append("أرباح تنمو")
+            out.append({"sym": t, "company": f["company"], "sector": f["sector"], "price": round(price, 2),
+                        "chg": f["chg"], "score": q, "setup": setup, "trend": tr["label"], "model": md["p"] if md else None,
+                        "fin": {"score": f["fin"], "margin": f["margin"], "roe": f["roe"], "de": f["de"], "epsq": f["epsq"],
+                                "mcap": f["market_cap"], "cr": f["cr"]}, "tags": tags, "why": why})
+        except Exception as e:
+            log(f"الباحث: {t} تعذر ({e})")
+    out.sort(key=lambda x: -x["score"])
+    res = {"kind": "scout", "ticker": "SCOUT", "n": len(rows), "items": out[:5]}
+    lines = [f"🧭 الباحث · أقوى الفرص من {len(rows)} شركة قوية ماليًا"]
+    for k, x in enumerate(out[:5], 1):
+        lines.append(f"{k}. {x['sym']} · {fmt(x['price'])}$ · فرصة {x['score']} · {x['trend']}" + (f" · {x['setup']['name']}" if x["setup"] else ""))
+    lines.append(when())
+    return res, "\n".join(lines)
+
+
 def run_analyze():
     import re
     t = str(os.environ.get("TICKER", "")).strip().upper()
@@ -2214,6 +2310,8 @@ def run_analyze():
                 raise RuntimeError("ما فيه أخبار")
             res = {"kind": "news", "ticker": t, "company": f_.get("company"), "news": sm, "profile": profile_of(f_)}
             text = news.text(t, sm, when())
+        elif kind == "scout":
+            res, text = run_scout(uid)
         elif kind == "stats":
             res, text = analyze_stats(t, uid)
         elif kind == "entry":
@@ -2222,7 +2320,7 @@ def run_analyze():
             res, text = analyze(t, uid)
     except Exception as e:
         log(f"{t}: تعذر التحليل ({e})")
-        put_state_file(fname, {"id": rid, "ticker": t, "error": "ما لقيت بيانات لهالرمز في Finviz",
+        put_state_file(fname, {"id": rid, "ticker": t, "error": "تعذر البحث — جرّب بعد شوي" if kind == "scout" else "ما لقيت بيانات لهالرمز في Finviz",
                                "at": datetime.now(timezone.utc).isoformat()})
         return
     put_state_file(fname, {"id": rid, "at": datetime.now(timezone.utc).isoformat(), **res})

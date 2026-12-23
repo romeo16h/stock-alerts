@@ -25,18 +25,18 @@ def trend(long, _unused, c1, ind):
     if e9[i] and e21[i]:
         up = e9[i] > e21[i]
         pts += 1 if up else -1
-        R.append(["ok" if up else "no", "إطار الدقيقة: " + ("المتوسط السريع فوق البطيء" if up else "المتوسط السريع تحت البطيء")])
+        R.append(["ok" if up else "no", "على شموع الدقيقة: الاتجاه القصير " + ("صاعد" if up else "نازل")])
     c5 = [c1[j]["close"] for j in range(len(c1) - 1, max(0, len(c1) - 5 * 60), -5)][::-1]
     if len(c5) >= 25:
         a9, a21 = ema(c5, 9), ema(c5, 21)
         up5 = a9[-1] > a21[-1]
         s5 = _slope(a21, 6)
         pts += (1 if up5 else -1) + (1 if s5 > 0.05 else -1 if s5 < -0.05 else 0)
-        R.append(["ok" if up5 else "no", f"إطار 5 دقائق: {'صاعد' if up5 else 'هابط'} (ميل {s5:+.2f}% آخر نص ساعة)"])
+        R.append(["ok" if up5 else "no", f"على شموع 5 دقائق: {'صاعد' if up5 else 'نازل'} ({s5:+.2f}% آخر نص ساعة)"])
     vw = ind["vwap"][i]
     if vw:
         pts += 1 if price >= vw else -1
-        R.append(["ok" if price >= vw else "no", f"السعر {'فوق' if price >= vw else 'تحت'} VWAP بـ {abs(price / vw - 1) * 100:.2f}%"])
+        R.append(["ok" if price >= vw else "no", f"السعر {'فوق' if price >= vw else 'تحت'} متوسط سعر اليوم (VWAP) بـ {abs(price / vw - 1) * 100:.2f}%"])
     days = {}
     for b in long:
         if _in_session(b):
