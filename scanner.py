@@ -1818,7 +1818,10 @@ def main():
         return
     if MODE == "newsprobe":  # فحص: هل Finviz يعطي الأخبار؟ (للسجل فقط، بدون المفتاح)
         t = (os.environ.get("TICKER") or "NVDA").upper()
-        for path in (f"news_export.ashx?v=3&t={t}", f"news_export.ashx?t={t}", f"export/news?t={t}"):
+        rows = finviz_csv("export.ashx", {"v": "152", "t": t, "c": ",".join(str(i) for i in range(0, 130))})
+        if rows:
+            log("أعمدة: " + " | ".join(f"{k}={v}" for k, v in rows[0].items() if any(w in k for w in ("52", "Float", "Outstanding", "Market", "High", "Low", "Volume", "Short", "Insider", "Inst", "Beta", "Dividend", "Sales"))))
+        for path in (f"news_export.ashx?v=3&t={t}",):
             try:
                 raw = http_get(f"https://elite.finviz.com/{path}&auth={FINVIZ_TOKEN}")
                 lines = raw.splitlines()
