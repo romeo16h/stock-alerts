@@ -1470,8 +1470,9 @@ def cycle(prev, fund, test=False):
                     if r_b["n"] >= 5 and r_disp["rate"] is not None:
                         tag = "وقته المفضل" if r_b["rate"] >= r_disp["rate"] + 5 else "وقت أضعف" if r_b["rate"] <= r_disp["rate"] - 5 else "وقت عادي"
                         lines.append(f"⏰ {tag} ({history.bucket_name(bk)}: {r_b['rate']}% من {times_ar(r_b['n'])})")
-                    lines.append(f"🎯 هدف {fmt(price * (1 + dt_ / 100))}$ · 🛑 وقف {fmt(price * (1 - ds_ / 100))}$"
-                                 + (" (مقترحة للسهم)" if use_best else ""))
+                    lines.append(f"🟢 ادخل عند {fmt(price)}$")
+                    lines.append(f"🎯 بيع عند {fmt(price * (1 + dt_ / 100))}$ (+{dt_}%)")
+                    lines.append(f"🛑 الوقف {fmt(price * (1 - ds_ / 100))}$ (−{ds_}%)" + (" · مقترحة للسهم" if use_best else ""))
                     if r_disp["min_to_tgt"]:
                         lines.append(f"⏱ يوصل الهدف عادة خلال {r_disp['min_to_tgt']} دقيقة")
                     if res_lvl:

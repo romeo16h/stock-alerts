@@ -141,7 +141,7 @@ footer{text-align:center;margin-top:20px}
 <button class="sec fold" data-fold="radar" aria-expanded="true"><span>الرادار <span class="fc" id="fc_radar"></span></span><span class="car">▾</span></button>
 <div class="fbody" data-fb="radar"><div class="watch" id="watch"></div>
 <div id="radar"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 78 · 23 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 79 · 23 ديسمبر 2026</div></footer>
 
 <div class="sheet-bg" id="sbg"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -544,6 +544,11 @@ function render(){
         <span class="n ${x.change_pct>=0?"up":"dn"}" style="font-size:15px;font-weight:700">${x.change_pct==null?"":sgn(x.change_pct)}</span></div></div>
         <div style="display:flex;gap:6px;align-items:center"><button class="mutebtn ${isMuted(t)?"off":""}" data-mute="${esc(t)}" aria-label="${isMuted(t)?"شغّل تنبيهات":"أوقف تنبيهات"} ${esc(t)}">${isMuted(t)?"🔕":"🔔"}</button>
         <span class="pill ${x.status}">${lab}${st&&st.quality!=null?` · ${st.quality}`:""}</span></div></div>
+      ${x.status==="buy"&&!STATE.open[t]&&x.price?(()=>{const tp=TP(t),tg=x.price*(1+tp.target_pct/100),sp=x.price*(1-tp.stop_pct/100);
+        return`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px;text-align:center">
+        <div style="background:var(--card2);border-radius:10px;padding:6px 4px"><div class="mut" style="font-size:11px">🟢 ادخل عند</div><b class="n">${N(f2(x.price))}</b></div>
+        <div style="background:var(--gbg);border-radius:10px;padding:6px 4px"><div class="mut" style="font-size:11px">🎯 بيع عند</div><b class="n up">${N(f2(tg))}</b><div class="n up" style="font-size:11px">+${tp.target_pct}%</div></div>
+        <div style="background:var(--rbg);border-radius:10px;padding:6px 4px"><div class="mut" style="font-size:11px">🛑 الوقف</div><b class="n dn">${N(f2(sp))}</b><div class="n dn" style="font-size:11px">−${tp.stop_pct}%</div></div></div>`})():""}
       ${isMuted(t)?`<div class="mut" style="font-size:12px;margin-top:4px">🔕 تنبيهات ${esc(t)} موقفة — اضغط 🔕 تشغّلها</div>`:""}
       ${x.status==="buy"&&oppPaused()&&!STATE.open[t]?`<div class="mut" style="font-size:12px;margin-top:4px">⏸ ما وصلك تنبيه هالفرصة — أنت في صفقة (نمط فرصة فرصة)</div>`:""}
       <div class="mut" style="margin-top:6px">${st?`${esc(st.name)} — ${esc(st.reason)}${st.rate!=null?` · نجح ${st.rate}% من ${st.n}`:""}`:"لا يوجد إعداد الحين"}</div>
