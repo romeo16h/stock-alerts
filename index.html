@@ -115,7 +115,7 @@ footer{text-align:center;margin-top:20px}
 <button class="sec fold" data-fold="radar" aria-expanded="true"><span>الرادار <span class="fc" id="fc_radar"></span></span><span class="car">▾</span></button>
 <div class="fbody" data-fb="radar"><div class="watch" id="watch"></div>
 <div id="radar"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 73 · 23 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 74 · 23 ديسمبر 2026</div></footer>
 
 <div class="sheet-bg" id="sbg"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -289,7 +289,7 @@ function monStats(m,p,x){if(!m)return`<div class="card mut" style="margin-top:12
     <div class="prof" style="grid-template-columns:repeat(3,1fr);margin-top:8px"><div><div class="l">تحرّك</div><div class="v n ${mv.ch5>=0?"up":"dn"}">${sgn(mv.ch5)}</div><div class="s">${mv.mult>=1?`أقوى من المعتاد بـ ${mv.mult} مرة`:"أهدى من المعتاد"}</div></div>
       <div><div class="l">حجم التداول</div><div class="v n ${mv.rv>=2?"up":""}">${mv.rv}×</div><div class="s">${mv.rv>=1.5?"أعلى من المعتاد":mv.rv>=0.8?"قريب من المعتاد":"أقل من المعتاد"}</div></div>
       <div><div class="l">المتوقع خلال 30 د</div><div class="v n" style="font-size:14px">±${N(f2(mv.rng30))}$</div><div class="s">بين ${N(f2(p.px-mv.rng30))} و ${N(f2(p.px+mv.rng30))}</div></div></div></div>`;
-  if(m.sup||m.res)o+=H("🧱","مستويات قريبة")+`<div class="card" style="padding:10px 14px">${m.res?`<div class="kv"><span>سقف قريب (مقاومة)</span><b class="n">${N(f2(m.res))} <span class="mut" style="font-weight:400;font-size:12px">(${sgn((m.res/p.px-1)*100)})</span></b></div>`:""}${m.sup?`<div class="kv"><span>أرضية قريبة (دعم)</span><b class="n">${N(f2(m.sup))} <span class="mut" style="font-weight:400;font-size:12px">(${sgn((m.sup/p.px-1)*100)})</span></b></div>`:""}</div>`;
+  if(m.sup||m.res)o+=H("🧱","الدعم والمقاومة")+`<div class="card" style="padding:10px 14px">${m.res?`<div class="kv"><span>مقاومة</span><b class="n">${N(f2(m.res))} <span class="mut" style="font-weight:400;font-size:12px">(${sgn((m.res/p.px-1)*100)})</span></b></div>`:""}${m.sup?`<div class="kv"><span>دعم</span><b class="n">${N(f2(m.sup))} <span class="mut" style="font-weight:400;font-size:12px">(${sgn((m.sup/p.px-1)*100)})</span></b></div>`:""}</div>`;
   if(x?.profile)o+=H("🏢","بيانات السهم")+profileBlock(x.profile,p.px);
   return o+`<div class="mut" style="font-size:12px;margin-top:8px">إحصائيات من التاريخ وليست ضمان · القرار لك</div>`}
 function monitorSheet(t){const p=posCalc(t);if(!p){MON_T=null;closeSheet();return}MON_T=t;

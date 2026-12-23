@@ -1100,9 +1100,9 @@ def hold_view(t, pos, price, ind, c1, S, lv, f, now):
         add("ok", f"قوة الشراء ضعيفة جدًا (RSI {rsi:.0f}) — غالبًا يرتد", 1)
     sup, res_ = (lv or {}).get("sup"), (lv or {}).get("res")
     if sup and 0 <= (price / sup - 1) * 100 <= 0.3:
-        add("ok", f"قريب من أرضية سعرية (دعم) {fmt(sup)}$", 1)
+        add("ok", f"قريب من دعم {fmt(sup)}$", 1)
     if res_ and price < res_ < tg_px:
-        add("warn", f"فيه سقف سعري (مقاومة) {fmt(res_)}$ قبل هدفك {fmt(tg_px)}$")
+        add("warn", f"فيه مقاومة {fmt(res_)}$ قبل هدفك {fmt(tg_px)}$")
     # بدون وقف: هل يرجع لمتوسطك (لو خسران) أو يوصل هدفك (لو رابح) قبل ما ينزل زيادة بنفس مسافة الوقف؟
     goal = avg if price < avg else tg_px
     up, dn = max(0.05, (goal / price - 1) * 100), max(0.3, float(S["stop_pct"]))
@@ -1150,7 +1150,7 @@ def hold_view(t, pos, price, ind, c1, S, lv, f, now):
         lv_ = [(x, n) for x, n in ((vw, "VWAP"), (sup, "الدعم")) if x and x < price]
         if lv_:
             lvl, nm = max(lv_)
-            flip = f"يصير الحكم «بيع» لو نزل تحت {fmt(lvl)}$ ({'متوسط سعر اليوم' if nm == 'VWAP' else 'الأرضية السعرية'})"
+            flip = f"يصير الحكم «بيع» لو نزل تحت {fmt(lvl)}$ ({'متوسط سعر اليوم' if nm == 'VWAP' else 'الدعم'})"
     return {"v": v, "why": R, "flip": flip, "pnl": round(pnl, 2), "sar_now": round(sar_now), "sar_stop": round(sar_stop),
             "odds": od, "tg": round(tg_px, 2), "st": round(st_px, 2)}
 
