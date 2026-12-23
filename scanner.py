@@ -22,6 +22,7 @@ import crypto_box
 import history
 import stats
 import news
+import monitor
 import indicators
 import strategies
 
@@ -1246,7 +1247,7 @@ def cycle(prev, fund, test=False):
     bt_cache = prev.get("_bt", {})
     setup_hist = prev.get("_setup_hist", {})
     perf = prev.get("_perf", [])
-    hold, hold_last = {}, dict(prev.get("_hold_last") or {})
+    hold, mon, hold_last = {}, {}, dict(prev.get("_hold_last") or {})
     peaks, pev, trail = dict(prev.get("_peaks") or {}), dict(prev.get("_pos_ev") or {}), {}
     suggest = dict(prev.get("suggest") or {})
     ny_now = now.astimezone(NY)
@@ -1410,6 +1411,11 @@ def cycle(prev, fund, test=False):
                 except Exception as e:
                     hv = None
                     log(f"{t}: تعذر حكم بيع/انتظر ({e})")
+                try:
+                    avg_ = sum(e["px"] * e["qty"] for e in us["open"][t]["entries"]) / sum(e["qty"] for e in us["open"][t]["entries"])
+                    mon.setdefault(u["id"], {})[t] = monitor.analyze(c1, ind, price, avg_, sup_lvl[0] if sup_lvl else None, res_lvl[0] if res_lvl else None)
+                except Exception as e:
+                    log(f"{t}: تعذرت إحصائيات المراقبة ({e})")
                 if hv:
                     hold.setdefault(u["id"], {})[t] = hv
                     hk = f"{u['id']}|{t}|{us['open'][t]['entries'][0]['t']}"
@@ -1490,6 +1496,7 @@ def cycle(prev, fund, test=False):
     out["_setup_hist"] = setup_hist
     out["suggest"] = {k: v for k, v in suggest.items() if k in watch}
     out["hold"] = hold
+    out["mon"] = mon
     live_pids = {f"{u['id']}|{t}|{p['entries'][0]['t']}" for u in US for t, p in (states[u["id"]].get("open") or {}).items() if p.get("entries")}
     out["_peaks"] = {k: v for k, v in peaks.items() if k in live_pids}
     out["_pos_ev"] = {k: v for k, v in pev.items() if k in live_pids}
