@@ -115,7 +115,7 @@ footer{text-align:center;margin-top:20px}
 <button class="sec fold" data-fold="radar" aria-expanded="true"><span>الرادار <span class="fc" id="fc_radar"></span></span><span class="car">▾</span></button>
 <div class="fbody" data-fb="radar"><div class="watch" id="watch"></div>
 <div id="radar"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 69 · 23 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 70 · 23 ديسمبر 2026</div></footer>
 
 <div class="sheet-bg" id="sbg"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -314,7 +314,12 @@ function monitorSheet(t){const p=posCalc(t);if(!p){MON_T=null;closeSheet();retur
   $("#sheet").classList.add("full");$("#x").onclick=()=>{MON_T=null;closeSheet()}}
 setInterval(async()=>{if(MON_T&&$("#sheet").classList.contains("show")&&!document.hidden&&!PRESSING){await loadData();monitorSheet(MON_T)}else if(!$("#sheet").classList.contains("show"))MON_T=null},20000);
 let REP={tab:"sum",days:7};
-function reportSheet(){const it=(DATA?.perf_items||[]).filter(p=>p.res&&watchList().includes(p.sym)&&(REP.days===0||Date.now()-new Date(p.at)<=REP.days*864e5)).sort((a,b)=>a.at<b.at?1:-1);
+const REP_OPEN=new Set();
+function repIn(p,d){if(d===0)return true;const a=new Date(p.at),t0=new Date();t0.setHours(0,0,0,0);return d===1?a>=t0:a>=new Date(t0-(d-1)*864e5)}
+function reportSheet(){if(REP.tab==="learn")return learnReport();
+  const base=(DATA?.perf_items||[]).filter(p=>p.res&&watchList().includes(p.sym)),cnt=d=>base.filter(p=>repIn(p,d)).length;
+  const it=base.filter(p=>repIn(p,REP.days)).sort((a,b)=>a.at<b.at?1:-1);
+  const since=base.length?base.reduce((a,p)=>p.at<a?p.at:a,base[0].at):null;
   const lot=+S().report_lot||30,amt=capitalSar()*lot/100,pl=p=>amt*p.pnl/100,lab={pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"اختراق"};
   const bk={pre:"قبل الافتتاح",open:"أول الجلسة",mid:"منتصف الجلسة",close:"آخر الجلسة",post:"بعد الإغلاق"},ic={win:"✅",loss:"❌",time:"⏱"};
   const tot=it.reduce((a,p)=>a+pl(p),0),w=it.filter(p=>p.res==="win").length,l=it.filter(p=>p.res==="loss").length;
@@ -323,8 +328,9 @@ function reportSheet(){const it=(DATA?.perf_items||[]).filter(p=>p.res&&watchLis
   const seg=(k,v,l)=>`<button data-rep="${k}:${v}" class="${REP[k]===v?"on":""}">${l}</button>`;
   const gRow=(name,g)=>`<div class="kv"><span>${name} <span class="mut" style="font-size:12px">· ${g.n} · فوز ${g.win}%</span></span><b class="n ${g.sum>=0?"up":"dn"}">${M(g.sum,1)}</b></div>`;
   openSheet(`<div class="row"><span class="sym">📈 تقرير التنبيهات</span><button class="mut" id="x">إغلاق</button></div>
-    <div class="seg2" style="margin-top:10px">${seg("tab","sum","📋 ملخص")}${seg("tab","det","🔍 مفصّل")}</div>
-    <div class="seg2" style="grid-template-columns:1fr 1fr 1fr;margin-top:0">${seg("days",1,"اليوم")}${seg("days",7,"7 أيام")}${seg("days",0,"الكل")}</div>
+    <div class="seg2" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">${seg("tab","sum","📋 ملخص")}${seg("tab","det","🔍 مفصّل")}${seg("tab","learn","🧠 وش تعلّم")}</div>
+    <div class="seg2" style="grid-template-columns:1fr 1fr 1fr;margin-top:0">${seg("days",1,`اليوم (${cnt(1)})`)}${seg("days",7,`7 أيام (${cnt(7)})`)}${seg("days",0,`الكل (${cnt(0)})`)}</div>
+    ${since&&cnt(0)===cnt(1)?`<div class="mut" style="font-size:12px;margin-bottom:4px">سجل الأداء بدأ ${esc(new Date(since).toLocaleDateString("ar-SA-u-nu-latn",{weekday:"long",day:"numeric",month:"long"}))} — كل التنبيهات المنتهية لين الحين من اليوم، عشان كذا الثلاثة نفس الشي. بتفرق مع الأيام.</div>`:""}
     <div class="mut" style="font-size:13px">لو دخلت كل تنبيه بـ <b>${lot}%</b> من رأس مالك (${M(amt)} للصفقة) — تتغير من ⚙︎</div>
     ${!it.length?`<div class="card mut" style="margin-top:12px;text-align:center">ما فيه تنبيهات منتهية في هالفترة على أسهم رادارك.</div>`:REP.tab==="sum"?`
     <div class="card" style="text-align:center;margin-top:12px"><div class="big n ${tot>=0?"up":"dn"}" style="font-size:28px">${M(tot,1)}</div><div class="mut">صافي الربح لو دخلت معها كلها (قبل العمولة)</div></div>
@@ -338,12 +344,46 @@ function reportSheet(){const it=(DATA?.perf_items||[]).filter(p=>p.res&&watchLis
     <div style="font-weight:700;margin-top:10px">حسب السهم</div>${bySym.map(g=>gRow(esc(g.k),g)).join("")}
     <div style="font-weight:700;margin-top:10px">حسب الإعداد</div>${bySet.map(g=>gRow(lab[g.k]||esc(g.k),g)).join("")}
     <div style="font-weight:700;margin-top:10px">حسب وقت الجلسة</div>${byB.map(g=>gRow(bk[g.k]||esc(g.k),g)).join("")}`
-    :it.map(p=>{const v=pl(p);return `<div style="border-top:1px solid var(--line);padding:9px 0">
-      <div class="row"><b>${ic[p.res]} ${esc(p.sym)} · ${lab[p.key]||esc(p.key)}</b><b class="n ${v>=0?"up":"dn"}">${M(v,1)}</b></div>
+    :it.map(p=>{const v=pl(p),id=p.sym+p.at,ex=p.entry*(1+p.pnl/100),q=amt/USD_SAR/p.entry,tA=new Date(p.at),tX=new Date(+tA+(p.mins||0)*6e4),hm=d=>d.toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit"});
+      return `<details data-ro="${esc(id)}" ${REP_OPEN.has(id)?"open":""} style="border-top:1px solid var(--line);padding:9px 0"><summary style="list-style:none;cursor:pointer">
+      <div class="row"><b>${ic[p.res]} ${esc(p.sym)} · ${lab[p.key]||esc(p.key)}</b><span><b class="n ${v>=0?"up":"dn"}">${M(v,1)}</b> <span class="mut" style="font-size:12px">▾</span></span></div>
       <div class="mut" style="font-size:13px">${esc(new Date(p.at).toLocaleString("ar-SA-u-nu-latn",{weekday:"short",hour:"numeric",minute:"2-digit"}))} · دخول ${N(f2(p.entry))} → ${p.res==="win"?`هدف ${N(f2(p.entry*(1+p.tg/100)))}`:p.res==="loss"?`وقف ${N(f2(p.entry*(1-p.sp/100)))}`:`انقفل ${N(sgn(p.pnl))}`} خلال ${p.mins}د</div>
-      ${p.mfe!=null?`<div class="mut" style="font-size:12px">أقصى صعود <span class="n up">${sgn(p.mfe)}</span> · أقصى نزول <span class="n dn">${sgn(p.mae)}</span> · هدف ${p.tg}% وقف ${p.sp}%</div>`:""}</div>`}).join("")}
+      ${p.mfe!=null?`<div class="mut" style="font-size:12px">أقصى صعود <span class="n up">${sgn(p.mfe)}</span> · أقصى نزول <span class="n dn">${sgn(p.mae)}</span> · هدف ${p.tg}% وقف ${p.sp}%</div>`:""}</summary>
+      <div class="card" style="margin-top:8px;padding:10px 14px">
+        <div class="kv"><span>🟢 الدخول</span><b class="n">${N(f2(p.entry))}$ <span class="mut" style="font-weight:400;font-size:12px">${hm(tA)}</span></b></div>
+        <div class="kv"><span>${p.res==="win"?"🎯 البيع على الهدف":p.res==="loss"?"🛑 البيع على الوقف":"⏱ البيع بعد 30 د"}</span><b class="n">${N(f2(ex))}$ <span class="mut" style="font-weight:400;font-size:12px">${hm(tX)}</span></b></div>
+        <div class="kv"><span>الكمية</span><b class="n">${N(f0(q))} سهم</b></div>
+        <div class="kv"><span>دخلت بـ</span><b class="n">${M(amt)}</b></div>
+        <div class="kv"><span>بعت بـ</span><b class="n">${M(amt*(1+p.pnl/100))}</b></div>
+        <div class="kv"><span>الربح / الخسارة</span><b class="n ${v>=0?"up":"dn"}">${M(v,1)} · ${sgn(p.pnl)}</b></div>
+        <div class="kv"><span>المدة</span><b class="n">${p.mins} دقيقة</b></div>
+        ${p.q!=null?`<div class="kv"><span>جودة التنبيه</span><b class="n">${p.q}</b></div>`:""}
+      </div></details>`}).join("")}
     <div class="mut" style="font-size:12px;margin-top:12px;text-align:center">النتائج على سعر التنبيه بدون عمولة · مؤشرات وليست توصية</div>`);
   $("#sheet").classList.add("full");$("#x").onclick=closeSheet;
+  document.querySelectorAll("[data-rep]").forEach(b=>b.onclick=()=>{const[k,v]=b.dataset.rep.split(":");REP[k]=k==="days"?+v:v;reportSheet()});
+  document.querySelectorAll("[data-ro]").forEach(d=>d.ontoggle=()=>{d.open?REP_OPEN.add(d.dataset.ro):REP_OPEN.delete(d.dataset.ro)})}
+function learnReport(){const F=DATA?.fc||{},T=Object.entries(DATA?.tune||{}),L=(DATA?.learn_log||[]).slice().reverse(),NL=DATA?.news_learn||{},wl=watchList();
+  const SL={pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"اختراق"},seg=(k,v,l)=>`<button data-rep="${k}:${v}" class="${REP[k]===v?"on":""}">${l}</button>`;
+  const H_=(t)=>`<div style="font-weight:700;margin-top:14px;margin-bottom:6px">${t}</div>`,col=x=>x>=60?"var(--g)":x<50?"var(--r)":"#f2c14e";
+  const syms=wl.filter(t=>F[t]);
+  const tips=(DATA?.team_learn?.[isOwner()?"_team":USER.id]?.tips)||[];
+  openSheet(`<div class="row"><span class="sym">📈 تقرير التنبيهات</span><button class="mut" id="x">إغلاق</button></div>
+    <div class="seg2" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">${seg("tab","sum","📋 ملخص")}${seg("tab","det","🔍 مفصّل")}${seg("tab","learn","🧠 وش تعلّم")}</div>
+    ${H_("🧠 كل سهم وش تعلّم عنه")}
+    ${syms.length?syms.map(t=>{const f=F[t],m=f.model,a=f.acc,nl=NL[t]?Object.values(NL[t]).reduce((s,v)=>s+v.n,0):0;
+      return`<div class="card" style="padding:10px 14px;margin-bottom:8px"><div class="row"><b class="sym" style="font-size:16px">${esc(t)}</b><span class="mut" style="font-size:12px">📚 ${f.days||0} يوم محفوظ</span></div>
+        ${m?`<div style="font-size:13px;margin-top:4px">🧠 النموذج: تدرّب على ${m.n} حالة${m.acc?` · دقته على أيام ما شافها <b style="color:${col(m.acc.hit)}">${m.acc.hit}%</b>`:""}</div>
+        <div style="font-size:13px;margin-top:2px">أهم شي يأثر على ${esc(t)}: ${m.top.slice(0,3).map(([n,w])=>`<span style="color:${w>0?"var(--g)":"var(--r)"}">${w>0?"▲":"▼"} ${esc(n)}</span>`).join(" · ")}</div>`:`<div class="mut" style="font-size:13px;margin-top:4px">🧠 النموذج يبدأ لما يتجمع 300 حالة</div>`}
+        <div style="font-size:13px;margin-top:2px">🎯 مراجعة توقعاته: ${a&&a.conf>=10?`<b style="color:${col(a.hit)}">صح ${a.hit}%</b> من ${a.conf} توقع واثق`:`يجمع (${a?a.conf:0} من 10)`}</div>
+        <div style="font-size:13px;margin-top:2px">📰 أخبار حفظ تفاعل السهم معها: ${nl}</div></div>`}).join(""):`<div class="card mut" style="font-size:13px">يبدأ مع تحديث الماسح.</div>`}
+    ${H_("🔧 وش غيّر في التنبيهات")}
+    ${T.length?T.map(([k,v])=>{const[s_,kk]=k.split("|");return`<div class="kv"><span>${esc(s_)} · ${SL[kk]||esc(kk)} <span class="mut" style="font-size:12px">نجح ${v.rate}% من ${v.n}</span></span><b style="color:${v.adj<0?"var(--r)":"var(--g)"}">${v.adj<0?"مخفّف −15 جودة":"مدعوم +5 جودة"}</b></div>`}).join(""):`<div class="mut" style="font-size:13px">ما غيّر شي للحين — كل الإعدادات أداها طبيعي. لو إعداد فشل أكثر من 60% من آخر 8 تنبيهات يخففه، ولو نجح 70% أو أكثر يدعمه.</div>`}
+    ${tips.length?H_("👥 من صفقاتكم")+tips.slice(0,4).map(x=>`<div style="font-size:14px;padding:3px 0">${esc(x)}</div>`).join("")+`<button class="btn bn" id="lrn2" style="margin-top:6px;width:100%">التفاصيل</button>`:""}
+    ${H_("📜 سجل التعلّم")}
+    ${L.length?L.slice(0,30).map(e=>`<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13px"><span class="mut n" style="min-width:70px;font-size:12px">${esc(new Date(e.t).toLocaleString("ar-SA-u-nu-latn",{weekday:"short",hour:"numeric",minute:"2-digit"}))}</span><span>${e.k==="tune"?"🔧":"🧠"} <b>${esc(e.s)}</b>: ${esc(e.x)}</span></div>`).join(""):`<div class="mut" style="font-size:13px">السجل يبدأ مع أول تدريب للنموذج (مرة كل يوم) وأول تعديل للتنبيهات.</div>`}
+    <div class="mut" style="font-size:12px;margin-top:12px;text-align:center">النموذج يتدرّب كل يوم من جديد على الأرشيف اللي يكبر يوم بعد يوم</div>`);
+  $("#sheet").classList.add("full");$("#x").onclick=closeSheet;const l2=$("#lrn2");if(l2)l2.onclick=()=>learnSheet();
   document.querySelectorAll("[data-rep]").forEach(b=>b.onclick=()=>{const[k,v]=b.dataset.rep.split(":");REP[k]=k==="days"?+v:v;reportSheet()})}
 function perfSheet(){const P=DATA?.perf,lab={pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"اختراق"},bk={pre:"قبل الافتتاح",open:"أول الجلسة",mid:"منتصف الجلسة",close:"آخر الجلسة",post:"بعد الإغلاق"};
   const row=(name,a)=>a?`<div class="kv"><span>${name} <span class="mut" style="font-size:12px">· ${a.n}</span></span><span>${N(Math.round(100*a.win/a.n)+"%")} ✅ · ${N(Math.round(100*a.loss/a.n)+"%")} ❌ · <span class="n ${a.ev>=0?"up":"dn"}">${a.ev>=0?"+":""}${a.ev.toFixed(2)}%</span></span></div>`:"";

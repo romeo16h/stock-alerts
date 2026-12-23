@@ -1020,6 +1020,7 @@ ODDS_CACHE = {}
 MON_TAB = {}   # t -> (اليوم, جدول التوقع من الأرشيف)
 MODELS = {}    # t -> (اليوم, النموذج المتعلم)
 LIVE = {}      # t -> أعمدة آخر شموع (لسياق السوق QQQ)
+LEARN_EV = []  # أحداث التعلّم الجديدة (تنضاف لسجل "وش تعلّم التطبيق")
 
 
 def long_for(t, c1, S):
@@ -1043,6 +1044,9 @@ def long_for(t, c1, S):
                 MODELS[t] = (day, M)
                 if M:
                     log(f"{t}: تدرّب النموذج على {M['n']} حالة من {M['days']} يوم" + (f" · دقة الاختبار {M['acc']['hit']}%" if M.get("acc") else ""))
+                    LEARN_EV.append({"s": t, "k": "model", "x": f"تدرّب على {M['n']} حالة من {M['days']} يوم"
+                                     + (f" · دقته على أيام ما شافها {M['acc']['hit']}%" if M.get("acc") else "")
+                                     + f" · أهم عامل: {M['top'][0][0]}"})
         except Exception as e:
             log(f"{t}: تعذر بناء جدول التوقع ({e})")
             tab = (day, None)
@@ -1581,6 +1585,22 @@ def cycle(prev, fund, test=False):
     out["_fc_log"], out["_fc_acc"] = fc_log, {k: v for k, v in fc_acc.items() if k in watch}
     out["fc"] = fc_now
     out["tune"] = tune_
+    ptune = prev.get("tune") or {}
+    lab_ = {"pullback": "ارتداد المنتصف", "lower_band": "الحد السفلي", "breakout": "اختراق"}
+    for k, v in tune_.items():
+        if (ptune.get(k) or {}).get("adj") != v["adj"]:
+            s_, kk = k.split("|")
+            LEARN_EV.append({"s": s_, "k": "tune", "x": (f"خفّف تنبيهات «{lab_.get(kk, kk)}» (يطلب جودة أعلى بـ15) لأنها نجحت {v['rate']}% بس من آخر {v['n']}"
+                                                       if v["adj"] < 0 else f"دعم تنبيهات «{lab_.get(kk, kk)}» (+5 جودة) لأنها نجحت {v['rate']}% من آخر {v['n']}")})
+    for k in ptune:
+        if k not in tune_:
+            s_, kk = k.split("|")
+            LEARN_EV.append({"s": s_, "k": "tune", "x": f"رجّع تنبيهات «{lab_.get(kk, kk)}» لوضعها الطبيعي — أداها تحسّن"})
+    llog = list(prev.get("learn_log") or [])
+    for e in LEARN_EV:
+        llog.append({"t": now.isoformat(timespec="seconds"), **e})
+    LEARN_EV.clear()
+    out["learn_log"] = llog[-80:]
     try:
         out["team_learn"] = learn.team(US, states)
     except Exception as e:
