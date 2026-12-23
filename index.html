@@ -128,7 +128,7 @@ const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
 const USD_SAR = 3.75;
 const isUSD=()=>S().currency==="USD";
 function M(sar,signed,alt){const u=alt?!isUSD():isUSD(),v=(sar||0)/(u?USD_SAR:1),sg=signed?(v>=0?"+":"-"):(v<0?"-":""),n=Math.round(Math.abs(v)).toLocaleString("en-US");return "\u2066"+(u?`${sg}$${n}`:`${sg}${n}\u00A0\u20C1`)+"\u2069"}
-const DEF = {capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,close_warn_min:15,vol_window_min:1,stat_move_pct:3,stat_days:5};
+const DEF = {capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,close_warn_min:15,vol_window_min:1,stat_move_pct:3,stat_days:5,trail_start_pct:0.3,trail_gap_pct:0.3,pos_summary_min:0,report_lot:30};
 let DATA=null, STATE={settings:{...DEF},open:{},closed:[]}, SHA=null, OPENED=new Set(), LOCKED=false, BADPASS=false;
 let USERS=[{id:"rami",name:"رامي",file:"state.json"},{id:"badr",name:"بدر",file:"state_badr.json"},{id:"asem",name:"عاصم",file:"state_asem.json"}], USER=null;
 const SK=()=>"state_"+(USER?USER.id:"x");
@@ -255,11 +255,65 @@ async function pushEnable(){const h=pushHint();if(h)return{ok:false,msg:h};
     const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
     if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(vk)});
     return{ok:true,sub:JSON.parse(JSON.stringify(sub))}}catch(e){return{ok:false,msg:"ما قدرت أفعّل الإشعارات: "+(e.message||e)}}}
+let MON_T=null;
+function monitorSheet(t){const p=posCalc(t);if(!p){MON_T=null;closeSheet();return}MON_T=t;
+  const pos_=STATE.open[t],pid=`${USER.id}|${t}|${pos_.entries[0].t}`,hv=DATA?.hold?.[USER.id]?.[t],tr=DATA?.trail?.[USER.id]?.[t];
+  const evs=(DATA?.pos_ev?.[pid]||[]).map(e=>({t:e.t,x:e.x})).concat(pos_.entries.map((e,i)=>({t:e.t,x:i?`➕ عززت ${f0(e.qty)} سهم عند ${f2(e.px)}`:`✅ دخلت ${f0(e.qty)} سهم عند ${f2(e.px)}`}))).sort((a,b)=>a.t<b.t?1:-1);
+  const dS=(p.px/p.stop-1)*100,dT=(p.tgt/p.px-1)*100,x=DATA?.tickers?.[t]||{},iv=x.ind||{};
+  const V={sell_profit:["🟢 بيع بربح","var(--g)","var(--gbg)"],sell_loss:["🔴 بيع بخسارة","var(--r)","rgba(240,93,93,.13)"],close_risk:["⚠️ قرّب الإغلاق وأنت خسران","#f2c14e","rgba(242,193,78,.13)"],wait:["🟡 انتظر","#f2c14e","rgba(242,193,78,.13)"]}[hv?.v]||null;
+  openSheet(`<div class="row"><span class="sym">🛰 ${esc(t)} <span class="mut" style="font-size:14px">· ${N(f0(p.q))} سهم</span></span><button class="mut" id="x">إغلاق</button></div>
+    <div class="card" style="margin-top:10px;text-align:center"><div class="big n ${p.pnl>=0?"up":"dn"}" style="font-size:30px">${sgn(p.pnl)}</div>
+      <div class="n ${p.usd>=0?"up":"dn"}">${M(p.usd*USD_SAR)}</div><div class="mut" style="font-size:13px">متوسط ${N(f2(p.avg))} ← الآن ${N(f2(p.px))} · ${N(mmss(p.mins))}</div></div>
+    <div class="bar" style="margin-top:12px"><i style="right:0;width:${Math.min(100,Math.max(0,(p.px-p.stop)/((p.tgt-p.stop)||1)*100))}%;background:${p.pnl>=0?"var(--g)":"var(--r)"}"></i></div>
+    <div class="row mut" style="font-size:13px"><span>وقف ${N(f2(p.stop))} · يبعد <b class="${dS<0.2?"dn":""}">${N(dS.toFixed(2)+"%")}</b></span><span>هدف ${N(f2(p.tgt))} · يبعد ${N(dT.toFixed(2)+"%")}</span></div>
+    ${V?`<div style="background:${V[2]};color:${V[1]};border-radius:12px;padding:10px 12px;margin-top:12px;font-weight:700">${V[0]}</div>
+      ${hv.why.slice(0,4).map(([k,s_])=>`<div style="display:flex;gap:8px;padding:3px 0;font-size:13px"><b style="color:${k==="ok"?"var(--g)":k==="no"?"var(--r)":"#f2c14e"}">${k==="ok"?"✓":k==="no"?"✗":"!"}</b><span>${esc(s_).replace(/-?[\d,]+ ريال/g,m=>M(+m.replace(/[^\d-]/g,"")))}</span></div>`).join("")}`:""}
+    <div class="prof" style="margin-top:12px">
+      <div><div class="l">🔒 الوقف المتحرك</div><div class="v n" style="font-size:15px">${tr&&tr.on?(tr.stop?f2(tr.stop):"ينتظر +"+tr.start+"%"):"مطفي"}</div><div class="s">${tr&&tr.on?`أعلى سعر ${f2(tr.peak)}`:"فعّله من ⚙︎"}</div></div>
+      <div><div class="l">VWAP · RSI</div><div class="v n" style="font-size:15px">${f2(iv.vwap)} · ${iv.rsi??"-"}</div><div class="s">${iv.vwap?(p.px>=iv.vwap?"السعر فوق VWAP ✓":"السعر تحت VWAP ✗"):""}</div></div></div>
+    <div style="font-weight:700;margin-top:12px">سجل الصفقة لحظة بلحظة</div>
+    ${evs.map(e=>`<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px"><span class="mut n" style="min-width:48px;font-size:12px">${esc(new Date(e.t).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit"}))}</span><span>${esc(e.x)}</span></div>`).join("")}
+    <div class="mut" style="font-size:12px;margin-top:10px;text-align:center">يتحدث تلقائيًا · الماسح يفحص صفقتك كل 20 ثانية</div>`);
+  $("#sheet").classList.add("full");$("#x").onclick=()=>{MON_T=null;closeSheet()}}
+setInterval(async()=>{if(MON_T&&$("#sheet").classList.contains("show")&&!document.hidden&&!PRESSING){await loadData();monitorSheet(MON_T)}else if(!$("#sheet").classList.contains("show"))MON_T=null},20000);
+let REP={tab:"sum",days:7};
+function reportSheet(){const it=(DATA?.perf_items||[]).filter(p=>p.res&&watchList().includes(p.sym)&&(REP.days===0||Date.now()-new Date(p.at)<=REP.days*864e5)).sort((a,b)=>a.at<b.at?1:-1);
+  const lot=+S().report_lot||30,amt=capitalSar()*lot/100,pl=p=>amt*p.pnl/100,lab={pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"اختراق"};
+  const bk={pre:"قبل الافتتاح",open:"أول الجلسة",mid:"منتصف الجلسة",close:"آخر الجلسة",post:"بعد الإغلاق"},ic={win:"✅",loss:"❌",time:"⏱"};
+  const tot=it.reduce((a,p)=>a+pl(p),0),w=it.filter(p=>p.res==="win").length,l=it.filter(p=>p.res==="loss").length;
+  const grp=f=>{const g={};it.forEach(p=>{const k=f(p);(g[k]=g[k]||[]).push(p)});return Object.entries(g).map(([k,a])=>({k,n:a.length,win:Math.round(100*a.filter(p=>p.res==="win").length/a.length),sum:a.reduce((s,p)=>s+pl(p),0)})).sort((a,b)=>b.sum-a.sum)};
+  const bySym=grp(p=>p.sym),bySet=grp(p=>p.key),byB=grp(p=>p.bucket);
+  const seg=(k,v,l)=>`<button data-rep="${k}:${v}" class="${REP[k]===v?"on":""}">${l}</button>`;
+  const gRow=(name,g)=>`<div class="kv"><span>${name} <span class="mut" style="font-size:12px">· ${g.n} · فوز ${g.win}%</span></span><b class="n ${g.sum>=0?"up":"dn"}">${M(g.sum,1)}</b></div>`;
+  openSheet(`<div class="row"><span class="sym">📈 تقرير التنبيهات</span><button class="mut" id="x">إغلاق</button></div>
+    <div class="seg2" style="margin-top:10px">${seg("tab","sum","📋 ملخص")}${seg("tab","det","🔍 مفصّل")}</div>
+    <div class="seg2" style="grid-template-columns:1fr 1fr 1fr;margin-top:0">${seg("days",1,"اليوم")}${seg("days",7,"7 أيام")}${seg("days",0,"الكل")}</div>
+    <div class="mut" style="font-size:13px">لو دخلت كل تنبيه بـ <b>${lot}%</b> من رأس مالك (${M(amt)} للصفقة) — تتغير من ⚙︎</div>
+    ${!it.length?`<div class="card mut" style="margin-top:12px;text-align:center">ما فيه تنبيهات منتهية في هالفترة على أسهم رادارك.</div>`:REP.tab==="sum"?`
+    <div class="card" style="text-align:center;margin-top:12px"><div class="big n ${tot>=0?"up":"dn"}" style="font-size:28px">${M(tot,1)}</div><div class="mut">صافي الربح لو دخلت معها كلها (قبل العمولة)</div></div>
+    <div class="prof">
+      <div><div class="l">عدد التنبيهات</div><div class="v n">${it.length}</div></div>
+      <div><div class="l">وصلت الهدف</div><div class="v n up">${w} · ${Math.round(100*w/it.length)}%</div></div>
+      <div><div class="l">ضربت الوقف</div><div class="v n dn">${l} · ${Math.round(100*l/it.length)}%</div></div>
+      <div><div class="l">ما حسمت (30د)</div><div class="v n">${it.length-w-l}</div></div>
+      <div><div class="l">متوسط الوقت</div><div class="v n">${Math.round(it.reduce((a,p)=>a+(p.mins||0),0)/it.length)}د</div></div>
+      <div><div class="l">أفضل صفقة</div><div class="v n up">${M(Math.max(...it.map(pl)),1)}</div></div></div>
+    <div style="font-weight:700;margin-top:10px">حسب السهم</div>${bySym.map(g=>gRow(esc(g.k),g)).join("")}
+    <div style="font-weight:700;margin-top:10px">حسب الإعداد</div>${bySet.map(g=>gRow(lab[g.k]||esc(g.k),g)).join("")}
+    <div style="font-weight:700;margin-top:10px">حسب وقت الجلسة</div>${byB.map(g=>gRow(bk[g.k]||esc(g.k),g)).join("")}`
+    :it.map(p=>{const v=pl(p);return `<div style="border-top:1px solid var(--line);padding:9px 0">
+      <div class="row"><b>${ic[p.res]} ${esc(p.sym)} · ${lab[p.key]||esc(p.key)}</b><b class="n ${v>=0?"up":"dn"}">${M(v,1)}</b></div>
+      <div class="mut" style="font-size:13px">${esc(new Date(p.at).toLocaleString("ar-SA-u-nu-latn",{weekday:"short",hour:"numeric",minute:"2-digit"}))} · دخول ${N(f2(p.entry))} → ${p.res==="win"?`هدف ${N(f2(p.entry*(1+p.tg/100)))}`:p.res==="loss"?`وقف ${N(f2(p.entry*(1-p.sp/100)))}`:`انقفل ${N(sgn(p.pnl))}`} خلال ${p.mins}د</div>
+      ${p.mfe!=null?`<div class="mut" style="font-size:12px">أقصى صعود <span class="n up">${sgn(p.mfe)}</span> · أقصى نزول <span class="n dn">${sgn(p.mae)}</span> · هدف ${p.tg}% وقف ${p.sp}%</div>`:""}</div>`}).join("")}
+    <div class="mut" style="font-size:12px;margin-top:12px;text-align:center">النتائج على سعر التنبيه بدون عمولة · مؤشرات وليست توصية</div>`);
+  $("#sheet").classList.add("full");$("#x").onclick=closeSheet;
+  document.querySelectorAll("[data-rep]").forEach(b=>b.onclick=()=>{const[k,v]=b.dataset.rep.split(":");REP[k]=k==="days"?+v:v;reportSheet()})}
 function perfSheet(){const P=DATA?.perf,lab={pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"اختراق"},bk={pre:"قبل الافتتاح",open:"أول الجلسة",mid:"منتصف الجلسة",close:"آخر الجلسة",post:"بعد الإغلاق"};
   const row=(name,a)=>a?`<div class="kv"><span>${name} <span class="mut" style="font-size:12px">· ${a.n}</span></span><span>${N(Math.round(100*a.win/a.n)+"%")} ✅ · ${N(Math.round(100*a.loss/a.n)+"%")} ❌ · <span class="n ${a.ev>=0?"up":"dn"}">${a.ev>=0?"+":""}${a.ev.toFixed(2)}%</span></span></div>`:"";
   const h=t=>`<div style="font-weight:700;margin:14px 0 2px">${t}</div>`,A=P?.all;
   const ic={win:"✅",loss:"❌",time:"⏱"},hm=t=>new Date(t).toLocaleString("ar-SA",{weekday:"short",hour:"numeric",minute:"2-digit"});
   openSheet(`<div class="row"><span class="sym">📈 أداء التنبيهات</span><button class="mut" id="x">إغلاق</button></div>
+    <div class="grid2" style="margin-top:10px"><button class="btn bg" data-rp="sum">📋 تقرير ملخص</button><button class="btn bn" data-rp="det">🔍 تقرير مفصّل</button></div>
     <div class="mut" style="font-size:13px">كل تنبيه فرصة يرسله الرادار يتسجل ويتابع: وصل الهدف ✅، ضرب الوقف ❌، أو خلصت 30 دقيقة بدون حسم ⏱.</div>
     ${!A?`<div class="card mut" style="margin-top:12px">${P?.open?`فيه ${P.open} تنبيه قيد المتابعة — النتائج تطلع هنا أول ما تنحسم.`:"لسا ما فيه تنبيهات مسجلة — يبدأ التسجيل مع أول تنبيه فرصة."}</div>`:`
     <div class="card" style="margin-top:12px;text-align:center">
@@ -273,7 +327,7 @@ function perfSheet(){const P=DATA?.perf,lab={pullback:"ارتداد المنتص
     ${Object.entries(DATA?.suggest||{}).map(([t,v])=>`<div class="kv"><span>${esc(t)}</span><span>${v.best?N(`هدف ${v.best.tg}% · وقف ${v.best.sp}%`)+` <span class="mut" style="font-size:12px">· متوسط ${v.best.ev>=0?"+":""}${v.best.ev.toFixed(2)}% · ${v.best.n} صفقة</span>`:`<span class="mut">ما فيه تركيبة رابحة</span>`}</span></div>`).join("")||`<div class="mut">يطلع بعد أول تحديث للماسح.</div>`}
     ${P?.recent?.length?h("آخر التنبيهات")+P.recent.slice(0,25).map(r=>`<div class="kv"><span>${r.res?ic[r.res]:"⏳"} <b>${esc(r.sym)}</b> <span class="mut" style="font-size:12px">${lab[r.key]||r.key} · ${hm(r.at)}</span></span><span>${r.res?`<span class="n ${r.pnl>=0?"up":"dn"}">${r.pnl>=0?"+":""}${(+r.pnl).toFixed(2)}%</span> <span class="mut" style="font-size:12px">${r.mins}د</span>`:`<span class="mut">قيد المتابعة</span>`}</span></div>`).join(""):""}
     <div class="mut" style="font-size:12px;margin-top:12px;text-align:center">النتائج على سعر التنبيه بدون عمولة · مؤشرات وليست توصية</div>`);
-  $("#x").onclick=closeSheet}
+  $("#x").onclick=closeSheet;document.querySelectorAll("[data-rp]").forEach(b=>b.onclick=()=>{REP.tab=b.dataset.rp;reportSheet()})}
 function bigN(v){if(v==null)return"-";for(const[d,u]of[[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"]])if(Math.abs(v)>=d)return(v/d).toFixed(2)+u;return Math.round(v).toLocaleString("en-US")}
 function profileBlock(p,price){if(!p||(!p.market_cap&&!p.high52))return"";
   const hi=p.high52,lo=p.low52,pos=hi&&lo&&price&&hi>lo?Math.min(100,Math.max(0,(price-lo)/(hi-lo)*100)):null,pct=(a,b)=>((a/b-1)*100);
@@ -343,6 +397,8 @@ function render(){
       <div class="bar"><i style="right:0;width:${pos}%;background:${p.pnl>=0?"var(--g)":"var(--r)"}"></i></div>
       <div class="row mut" style="margin-top:4px"><span>وقف ${N(f2(p.stop))}</span><span>${tsOn?`<span class="${over?"dn":""}">⏱ ${N(mmss(p.mins))} / ${s.time_stop_min}د</span>`:N(mmss(p.mins))}</span><span>هدف ${N(f2(p.tgt))}</span></div>
       <div class="mut" style="margin-top:4px">${p.nextAdd?`التعزيز ${p.adds+1}/${s.max_adds} عند ${N(f2(p.nextAdd))}`:`استخدمت كل دفعات التعزيز (${s.max_adds})`}</div>
+      ${(tr=>tr&&tr.on?`<div style="margin-top:4px;font-size:13px">${tr.stop?`🔒 الوقف المتحرك ${N(f2(tr.stop))} <span class="mut">(${sgn((tr.stop/p.avg-1)*100)} من متوسطك)</span>`:`<span class="mut">🔒 الوقف المتحرك يتفعّل عند ${N("+"+tr.start+"%")}</span>`}</div>`:"")(DATA?.trail?.[USER?.id]?.[t])}
+      <button class="btn bn" data-mon="${esc(t)}" style="margin-top:10px;padding:9px">🛰 غرفة المراقبة</button>
       ${(hv=>hv?`<details class="hold" data-hold="${esc(t)}" ${HOLD_OPEN.has(t)?"open":""} style="margin-top:10px"><summary style="list-style:none;cursor:pointer;border-radius:10px;padding:9px 12px;display:flex;justify-content:space-between;align-items:center;font-weight:700;background:${{sell_profit:"var(--gbg)",sell_loss:"rgba(240,93,93,.13)",close_risk:"rgba(242,193,78,.13)",wait:"rgba(242,193,78,.13)"}[hv.v]};color:${{sell_profit:"var(--g)",sell_loss:"var(--r)",close_risk:"#f2c14e",wait:"#f2c14e"}[hv.v]}">
           <span>${{sell_profit:"🟢 بيع بربح",sell_loss:"🔴 بيع بخسارة",close_risk:"⚠️ قرّب الإغلاق وأنت خسران",wait:"🟡 انتظر"}[hv.v]}</span><span class="mut" style="font-weight:400;font-size:13px">ليش؟ ▾</span></summary>
         <div style="padding:6px 2px 0">${hv.why.map(([k,x])=>`<div style="display:flex;gap:8px;padding:3px 0;font-size:14px"><b style="color:${k==="ok"?"var(--g)":k==="no"?"var(--r)":"#f2c14e"};min-width:12px">${k==="ok"?"✓":k==="no"?"✗":"!"}</b><span>${esc(x).replace(/-?[\d,]+ ريال/g,m=>M(+m.replace(/[^\d-]/g,"")))}</span></div>`).join("")}
@@ -879,6 +935,18 @@ function settingsSheet(){
       <details style="margin-top:6px"><summary class="mut" style="font-size:13px">أو اكتب رقم المحادثة يدويًا</summary>
         <label class="f">Chat ID<input data-k="telegram_chat_id" data-str="1" inputmode="numeric" value="${esc(s.telegram_chat_id||"")}"></label></details>
     </div>`}
+    <div class="sec">رقابة الصفقات المفتوحة</div>
+    <div class="card" style="padding:12px 14px">
+      <label class="f" style="border:0;padding:4px 0">🔒 الوقف المتحرك<button class="sw ${s.trail_on?"on":""}" id="trOn" role="switch" aria-checked="${!!s.trail_on}" aria-label="الوقف المتحرك"></button></label>
+      <div class="mut" style="font-size:13px">لما تربح بنسبة «يتفعّل عند»، الوقف يتقدّم لمتوسطك (ما تخسر) وبعدها يلحق أعلى سعر بمسافة «يبعد عن القمة». يجيك تنبيه كل ما تحرّك 0.3% وإذا ضربه السعر.</div>
+      ${F("trail_start_pct","يتفعّل عند ربح %")}${F("trail_gap_pct","يبعد عن القمة %")}
+      ${F("pos_summary_min","ملخص دوري لصفقاتك كل كم دقيقة (0 = مطفي)")}
+    </div>
+    <div class="sec">تقرير التنبيهات</div>
+    <div class="card" style="padding:12px 14px">
+      <label class="f" style="border:0;padding:4px 0">تقرير يومي بعد الإغلاق<button class="sw ${s.daily_report!==false?"on":""}" id="drOn" role="switch" aria-checked="${s.daily_report!==false}" aria-label="التقرير اليومي"></button></label>
+      ${F("report_lot","حجم الصفقة في التقرير (% من رأس المال)")}
+    </div>
     <div class="sec">وين توصلك التنبيهات</div>
     <div class="card" style="padding:12px 14px">
       <label class="f" style="border:0;padding:4px 0">تيليجرام<button class="sw ${s.notify_tg!==false?"on":""}" id="nTG" role="switch" aria-checked="${s.notify_tg!==false}" aria-label="تنبيهات تيليجرام"></button></label>
@@ -899,7 +967,7 @@ function settingsSheet(){
   if(!owner)tgSetup();
   let tpm=s.tp_mode==="manual"?"manual":"auto";
   [["tpA","auto"],["tpM","manual"]].forEach(([id,v])=>$("#"+id).onclick=e=>{e.preventDefault();tpm=v;$("#tpA").classList.toggle("on",v==="auto");$("#tpM").classList.toggle("on",v==="manual");$("#manualBox").hidden=v==="auto";$("#autoNote").hidden=v!=="auto"});
-  ["nTG","nNEWS"].forEach(id=>$("#"+id).onclick=e=>{e.preventDefault();const b=$("#"+id);b.classList.toggle("on");b.setAttribute("aria-checked",b.classList.contains("on"))});
+  ["nTG","nNEWS","trOn","drOn"].forEach(id=>$("#"+id).onclick=e=>{e.preventDefault();const b=$("#"+id);b.classList.toggle("on");b.setAttribute("aria-checked",b.classList.contains("on"))});
   $("#nAPP").onclick=async e=>{e.preventDefault();const b=$("#nAPP"),on=!b.classList.contains("on");
     if(on){const r=await pushEnable();if(!r.ok){$("#nMsg").textContent=r.msg;return}
       STATE.settings={...S(),push_subs:upsertSub(S().push_subs,r.sub)};$("#nMsg").textContent="✅ اشتغلت إشعارات التطبيق على هالجوال"}
@@ -912,7 +980,7 @@ function settingsSheet(){
   $("#ok").onclick=()=>{const ns={...s};
     document.querySelectorAll("[data-k]").forEach(i=>{const k=i.dataset.k;ns[k]=k==="lots"?i.value.split(",").map(Number).filter(x=>x>0):i.dataset.str?i.value.trim():Number(i.value)});
     ns.time_stop_enabled=$("#ts").classList.contains("on");
-    ns.tp_mode=tpm;ns.notify_tg=$("#nTG").classList.contains("on");ns.news_alerts=$("#nNEWS").classList.contains("on");ns.notify_app=$("#nAPP").classList.contains("on");ns.push_subs=S().push_subs||[];
+    ns.tp_mode=tpm;ns.notify_tg=$("#nTG").classList.contains("on");ns.news_alerts=$("#nNEWS").classList.contains("on");ns.trail_on=$("#trOn").classList.contains("on");ns.daily_report=$("#drOn").classList.contains("on");ns.notify_app=$("#nAPP").classList.contains("on");ns.push_subs=S().push_subs||[];
     {const shown=Math.round(cashSar()/(s.currency==="USD"?USD_SAR:1));
      if(Math.round(ns.cash_sar)===shown)ns.cash_sar=cashSar(); // ما تغيّر
      else if(s.currency==="USD")ns.cash_sar=Math.round(ns.cash_sar*USD_SAR*100)/100;} // الخانة كانت بالدولار
@@ -942,6 +1010,7 @@ document.addEventListener("click",e=>{
   const fo=e.target.closest("[data-fold]");if(fo){const k=fo.dataset.fold;try{localStorage.setItem("fold_"+k,foldOpen(k)?"0":"1")}catch(_){}applyFolds();return}
   const wy=e.target.closest("[data-wqy]");if(wy){e.stopPropagation();return wqAnswer(wy.dataset.wqy,true)}
   const wn=e.target.closest("[data-wqn]");if(wn){e.stopPropagation();return wqAnswer(wn.dataset.wqn,false)}
+  const mo=e.target.closest("[data-mon]");if(mo){e.stopPropagation();return monitorSheet(mo.dataset.mon)}
   const be=e.target.closest("[data-be]");if(be){e.stopPropagation();const p=STATE.open[be.dataset.be];if(!p)return;
     p.be_alert=!p.be_alert;saveState("",true);render();toast(p.be_alert?"بيجيك تنبيه لما يرجع فوق متوسطك":"وقّفت تنبيه المتوسط");return}
   const wd=e.target.closest("[data-wdel]");if(wd){e.stopPropagation();return delTicker(wd.dataset.wdel)}

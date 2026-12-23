@@ -956,17 +956,21 @@ def resolve_perf(perf, t, c1, horizon=30):
             continue
         i, e = idx[p["bar"]], p["entry"]
         tgt, stp = e * (1 + p["tg"] / 100), e * (1 - p["sp"] / 100)
+        hi = lo = e
         for j in range(i + 1, len(c1)):
             if c1[j]["t"][:10] != p["bar"][:10] or j - i > horizon:
                 k = j - 1
                 p.update(res="time", pnl=round((c1[k]["close"] / e - 1) * 100, 3), mins=k - i)
                 break
+            hi, lo = max(hi, c1[j]["high"]), min(lo, c1[j]["low"])
             if c1[j]["low"] <= stp:
                 p.update(res="loss", pnl=-p["sp"], mins=j - i)
                 break
             if c1[j]["high"] >= tgt:
                 p.update(res="win", pnl=p["tg"], mins=j - i)
                 break
+        if p["res"]:  # أقصى صعود وأقصى نزول بعد التنبيه
+            p["mfe"], p["mae"] = round((hi / e - 1) * 100, 3), round((lo / e - 1) * 100, 3)
 
 
 def perf_summary(perf):
@@ -1094,6 +1098,129 @@ def hold_view(t, pos, price, ind, c1, S, lv, f, now):
             "odds": od, "tg": round(tg_px, 2), "st": round(st_px, 2)}
 
 
+def pos_monitor(t, pos, uid, ch, c1, ind, S, alerts, peaks, pev, now):
+    """رقابة الصفقة المفتوحة: حركة مفاجئة، كسر/رجوع VWAP، والوقف المتحرك — مع سجل لحظة بلحظة."""
+    ent = pos.get("entries") or []
+    if not ent or len(c1) < 4:
+        return None
+    q = sum(e["qty"] for e in ent)
+    avg = sum(e["px"] * e["qty"] for e in ent) / q
+    pid = f"{uid}|{t}|{ent[0]['t']}"
+    price = c1[-1]["close"]
+    pnl = (price / avg - 1) * 100
+    ev = pev.setdefault(pid, [])
+    b, pb = c1[-2], c1[-3]
+
+    def event(key, text, send=True):
+        if key in alerts:
+            return
+        alerts[key] = now.isoformat(timespec="seconds")
+        ev.append({"t": now.isoformat(timespec="seconds"), "x": text})
+        del ev[:-40]
+        if send and ch:
+            tg_send(f"{t} ({q:g} سهم)\n{text}\nالان {fmt(price)}$ ({pnl:+.2f}%)\n{when()}", chat=ch)
+
+    try:
+        ent_ny = datetime.fromisoformat(ent[0]["t"].replace("Z", "+00:00")).astimezone(NY).strftime("%Y-%m-%d %H:%M")
+    except ValueError:
+        ent_ny = ""
+    if b["t"][:16] > ent_ny:  # بس الشموع بعد الدخول (أوقات الشموع بتوقيت نيويورك)
+        chg = (b["close"] / pb["close"] - 1) * 100
+        va = ind["vol_avg"][-2]
+        vr = b["volume"] / va if va else 0
+        if chg <= -0.25 and vr >= 1.5:
+            event(f"{pid}|drop|{b['t']}", f"⚠️ نزل {abs(chg):.2f}% في دقيقة وحجم بيع {vr:.1f}× المعتاد")
+        elif chg >= 0.25 and vr >= 1.5:
+            event(f"{pid}|pop|{b['t']}", f"🚀 طلع {chg:.2f}% في دقيقة بحجم {vr:.1f}× المعتاد")
+        vw, pvw = ind["vwap"][-2], ind["vwap"][-3]
+        if vw and pvw:
+            if pb["close"] >= pvw and b["close"] < vw:
+                event(f"{pid}|vwdn|{b['t']}", f"📉 كسر VWAP لتحت ({fmt(vw)}$)")
+            elif pb["close"] <= pvw and b["close"] > vw:
+                event(f"{pid}|vwup|{b['t']}", f"📈 رجع فوق VWAP ({fmt(vw)}$)", send=False)
+    peak = max(peaks.get(pid, avg), price, b["high"])
+    peaks[pid] = peak
+    tr = {"on": bool(S.get("trail_on")), "start": float(S.get("trail_start_pct") or 0.3),
+          "gap": float(S.get("trail_gap_pct") or 0.3), "peak": round(peak, 4), "stop": None}
+    if tr["on"] and peak >= avg * (1 + tr["start"] / 100):
+        tstop = max(avg, peak * (1 - tr["gap"] / 100))
+        tr["stop"] = round(tstop, 4)
+        lvl = int((tstop / avg - 1) * 1000)  # بوحدات 0.1%
+        step = int((tstop / avg - 1) * 100 / 0.3)  # تنبيه كل 0.3% تقدّم (وأول تفعيل)
+        event(f"{pid}|trail|s{step}", f"🔒 الوقف المتحرك صار {fmt(tstop)}$ ({(tstop / avg - 1) * 100:+.2f}% من متوسطك)")
+        if price <= tstop:
+            event(f"{pid}|trailhit|{lvl}", f"🛑 ضرب الوقف المتحرك {fmt(tstop)}$ — بيع واحفظ {'ربحك' if tstop > avg else 'رأس مالك'}")
+    return tr
+
+
+def fast_watch(state):
+    """فحص سريع بين الدورات: بس الأسهم اللي عليها صفقة مفتوحة (حارس + رقابة)."""
+    if not state:
+        return
+    US = users()
+    states = {u["id"]: load_state(u["file"]) for u in US}
+    register_states(US, states)
+    alerts = state.setdefault("_alerts", {})
+    peaks, pev = state.setdefault("_peaks", {}), state.setdefault("_pos_ev", {})
+    suggest = state.get("suggest") or {}
+    now = datetime.now(timezone.utc)
+    syms = sorted({t for u in US for t in (states[u["id"]].get("open") or {})})
+    for t in syms:
+        try:
+            c1 = candles(t, "i1")
+        except Exception:
+            continue
+        if len(c1) < 60:
+            continue
+        price = c1[-1]["close"]
+        for u in US:
+            us = states[u["id"]]
+            if t not in (us.get("open") or {}):
+                continue
+            S0 = us["settings"]
+            ind = indicators.compute_scalp(c1, int(S0["bb_len"]), float(S0["bb_mult"]), int(S0["rsi_len"]))
+            ch = user_chat(u, us)
+            tg_, sp_ = tp_for(S0, t, suggest)
+            S_u = {**S0, "target_pct": tg_, "stop_pct": sp_}
+            guard(t, us["open"][t], price, ind, S_u, now, alerts, [], u["id"], "", ch)
+            pos_monitor(t, us["open"][t], u["id"], ch, c1, ind, S_u, alerts, peaks, pev, now)
+
+
+def daily_report(US, states, perf, now):
+    """تقرير التنبيهات اليومي بعد الإغلاق: لو دخلت كل تنبيه بنسبة من رأس مالك، وش كانت النتيجة؟"""
+    day = now.astimezone(NY).date().isoformat()
+    for u in US:
+        st = states[u["id"]]
+        ch = user_chat(u, st)
+        S = st["settings"]
+        if not ch or S.get("daily_report", True) is False:
+            continue
+        wl = set(user_watch(st, shared_watch()))
+        items = [p for p in perf if p["res"] and datetime.fromisoformat(p["at"]).astimezone(NY).date().isoformat() == day and p["sym"] in wl]
+        if not items:
+            continue
+        lot = float(S.get("report_lot") or 30)
+        cap = (S.get("_capital_usd") or 0) * USD_SAR
+        amt = cap * lot / 100
+        cur = S.get("currency") or "SAR"
+        tot = sum(amt * p["pnl"] / 100 for p in items)
+        w = sum(p["res"] == "win" for p in items)
+        l_ = sum(p["res"] == "loss" for p in items)
+        by = {}
+        for p in items:
+            by[p["sym"]] = by.get(p["sym"], 0) + amt * p["pnl"] / 100
+        best = max(by.items(), key=lambda kv: kv[1])
+        worst = min(by.items(), key=lambda kv: kv[1])
+        L = ["📋 تقرير التنبيهات اليوم", f"{len(items)} {'تنبيه' if len(items) == 1 or len(items) > 10 else 'تنبيهات'} · ✅ {w} · ❌ {l_} · ⏱ {len(items) - w - l_}",
+             f"لو دخلت كلها بـ {lot:g}% من رأس مالك ({money(amt, cur)} للصفقة):",
+             f"{'🟢' if tot >= 0 else '🔴'} الصافي ≈ {money(tot, cur, True)} (قبل العمولة)",
+             f"أفضل سهم: {best[0]} {money(best[1], cur, True)}"]
+        if worst[0] != best[0]:
+            L.append(f"أسوأ سهم: {worst[0]} {money(worst[1], cur, True)}")
+        L += ["التفاصيل في التطبيق ← 📈", when()]
+        tg_send("\n".join(L), chat=ch)
+
+
 HOLD_AR = {"sell_profit": "🟢 بيع بربح", "sell_loss": "🔴 بيع بخسارة", "close_risk": "⚠️ قرّب الإغلاق وأنت خسران",
            "wait": "🟡 انتظر"}
 
@@ -1116,6 +1243,7 @@ def cycle(prev, fund, test=False):
     setup_hist = prev.get("_setup_hist", {})
     perf = prev.get("_perf", [])
     hold, hold_last = {}, dict(prev.get("_hold_last") or {})
+    peaks, pev, trail = dict(prev.get("_peaks") or {}), dict(prev.get("_pos_ev") or {}), {}
     suggest = dict(prev.get("suggest") or {})
     ny_now = now.astimezone(NY)
     after_close = ny_now.weekday() < 5 and ny_now.strftime("%H:%M") >= "16:05"
@@ -1268,6 +1396,12 @@ def cycle(prev, fund, test=False):
                 S_u = {**us["settings"], "target_pct": tg_, "stop_pct": sp_}
                 g[u["id"]] = guard(t, us["open"][t], price, ind, S_u, now, alerts, [], u["id"], "", ch)
                 try:
+                    tr_ = pos_monitor(t, us["open"][t], u["id"], ch, c1, ind, S_u, alerts, peaks, pev, now)
+                    if tr_:
+                        trail.setdefault(u["id"], {})[t] = tr_
+                except Exception as e:
+                    log(f"{t}: تعذرت رقابة الصفقة ({e})")
+                try:
                     hv = hold_view(t, us["open"][t], price, ind, c1, S_u, {"res": res_lvl[0] if res_lvl else None, "sup": sup_lvl[0] if sup_lvl else None}, f, now)
                 except Exception as e:
                     hv = None
@@ -1276,6 +1410,8 @@ def cycle(prev, fund, test=False):
                     hold.setdefault(u["id"], {})[t] = hv
                     hk = f"{u['id']}|{t}|{us['open'][t]['entries'][0]['t']}"
                     last = hold_last.get(hk)
+                    if last is not None and hv["v"] != last:
+                        pev.setdefault(hk, []).append({"t": now.isoformat(timespec="seconds"), "x": f"الحكم صار {HOLD_AR[hv['v']]}"})
                     if hv["v"] != "wait" and last is not None and hv["v"] != last and ch:
                         why = "\n".join(("✓ " if k == "ok" else "✗ " if k == "no" else "! ") + x for k, x in hv["why"][:4])
                         tg_send(f"{t} · حكم الصفقة تغيّر\n{HOLD_AR[hv['v']]}\nالان {fmt(price)}$ ({hv['pnl']:+.2f}%)\n{why}\n{when()}", chat=ch)
@@ -1350,12 +1486,45 @@ def cycle(prev, fund, test=False):
     out["_setup_hist"] = setup_hist
     out["suggest"] = {k: v for k, v in suggest.items() if k in watch}
     out["hold"] = hold
+    live_pids = {f"{u['id']}|{t}|{p['entries'][0]['t']}" for u in US for t, p in (states[u["id"]].get("open") or {}).items() if p.get("entries")}
+    out["_peaks"] = {k: v for k, v in peaks.items() if k in live_pids}
+    out["_pos_ev"] = {k: v for k, v in pev.items() if k in live_pids}
+    out["pos_ev"], out["trail"] = out["_pos_ev"], trail
+    # ملخص دوري لصفقاتك المفتوحة (اختياري)
+    for u in US:
+        us = states[u["id"]]
+        n_ = int(us["settings"].get("pos_summary_min") or 0)
+        ch = user_chat(u, us)
+        if not n_ or not ch or session(now) != "regular" or not hold.get(u["id"]):
+            continue
+        k_ = f"{u['id']}|psum|{int(now.timestamp() // (n_ * 60))}"
+        if k_ in alerts:
+            continue
+        alerts[k_] = now.isoformat(timespec="seconds")
+        L = ["⏱ ملخص صفقاتك"]
+        for t, hv in hold[u["id"]].items():
+            px_ = (out["tickers"].get(t) or {}).get("price")
+            dst = f" · الوقف يبعد {(px_ / hv['st'] - 1) * 100:.2f}%" if px_ and hv.get("st") else ""
+            L.append(f"{t} {hv['pnl']:+.2f}% · {HOLD_AR[hv['v']]}{dst}")
+        L.append(when())
+        tg_send("\n".join(L), chat=ch)
+    if after_close and prev.get("_report_day") != ny_now.date().isoformat():
+        try:
+            daily_report(US, states, perf, now)
+        except Exception as e:
+            log(f"التقرير اليومي: {e}")
+        out["_report_day"] = ny_now.date().isoformat()
+    else:
+        out["_report_day"] = prev.get("_report_day")
     cut_log = (now - timedelta(hours=48)).isoformat()
     log_ = [x for x in (prev.get("alerts_log") or []) + ALERT_LOG if x["t"] >= cut_log]
     ALERT_LOG.clear()
     out["alerts_log"] = log_[-600:]
     out["_hold_last"] = {k: v for k, v in hold_last.items() if any(k.startswith(f"{u['id']}|{t}|") for u in US for t in states[u["id"]]["open"])}
     out["_perf"] = perf[-600:]
+    cut14 = (now - timedelta(days=14)).isoformat()
+    out["perf_items"] = [{k: p.get(k) for k in ("sym", "key", "at", "entry", "tg", "sp", "res", "pnl", "mins", "mfe", "mae", "bucket", "q")}
+                         for p in perf[-300:] if p["at"] >= cut14]
     out["perf"] = perf_summary(perf[-600:])
     out["_seen"] = seen
     publish(out)
@@ -2050,7 +2219,16 @@ def main():
             state = cycle(state, fund)
         except Exception as e:
             log(f"خطأ في الدورة: {e}")
-        time.sleep(max(5, CFG["loop_seconds"] - (time.time() - start)))
+        # فحص سريع كل 20 ثانية للأسهم اللي عليها صفقة مفتوحة
+        for k in (1, 2):
+            wait = start + 20 * k - time.time()
+            if wait > 0:
+                time.sleep(wait)
+            try:
+                fast_watch(state)
+            except Exception as e:
+                log(f"خطأ في الفحص السريع: {e}")
+        time.sleep(max(3, CFG["loop_seconds"] - (time.time() - start)))
 
 
 if __name__ == "__main__":
