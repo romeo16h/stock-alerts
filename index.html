@@ -18,7 +18,16 @@ body{margin:0;background:var(--bg);color:var(--tx);font-family:"SARsym",-apple-s
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .n{font-family:var(--mono);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
 .mut{color:var(--mut);font-size:12px}
-header{display:flex;justify-content:space-between;align-items:center;padding:10px 0 8px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:10px 0 8px}
+.hicons{display:flex;gap:8px;width:100%;justify-content:space-between;margin-top:10px}
+.hicons .icon{flex:1;height:42px;position:relative}
+.badge{position:absolute;top:-5px;inset-inline-end:-5px;min-width:18px;height:18px;border-radius:9px;background:var(--r);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px}
+.sheet.full{top:0;max-height:none;border-radius:0;padding-top:calc(16px + env(safe-area-inset-top))}
+.prof{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.prof>div{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.prof .l{font-size:12px;color:var(--mut)}.prof .v{font-size:17px;font-weight:700;margin-top:2px}.prof .s{font-size:12px;color:var(--mut)}
+.rng{grid-column:1/-1}.rng .bar{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--g),#f2c14e,var(--r));margin:10px 0 4px}
+.rng .dot{position:absolute;top:-5px;width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid var(--bg);transform:translateX(50%)}
 h1{font-size:19px;font-weight:650;margin:0}
 .icon{width:38px;height:38px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:17px}
 .quick{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;scrollbar-width:none}
@@ -41,6 +50,7 @@ h1{font-size:19px;font-weight:650;margin:0}
 .tpinfo summary::-webkit-details-marker{display:none}
 .hold summary::-webkit-details-marker{display:none}
 .day summary::-webkit-details-marker{display:none}.day:not([open]) .car{transform:rotate(90deg)}
+.am{color:#f2c14e}
 .sec{font-size:12px;color:var(--mut);margin:14px 2px 8px;letter-spacing:.02em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -89,7 +99,7 @@ footer{text-align:center;margin-top:20px}
 </div>
 <header>
   <div><h1>رادار الأسهم <button id="who" style="font-size:14px;font-weight:600;color:var(--g);margin-inline-start:6px"></button></h1><div class="mut" id="upd">جاري التحميل…</div></div>
-  <div style="display:flex;gap:8px"><button class="icon" id="perfBtn" aria-label="أداء التنبيهات">📈</button><button class="icon" id="anz" aria-label="حلل سهم">🔎</button><button class="icon" id="refresh" aria-label="تحديث">↻</button><button class="icon" id="book" aria-label="السجل">☰</button><button class="icon" id="gear" aria-label="الإعدادات">⚙︎</button></div>
+  <div class="hicons"><button class="icon" id="bell" aria-label="سجل التنبيهات">🔔<span class="badge" id="bellN" hidden></span></button><button class="icon" id="perfBtn" aria-label="أداء التنبيهات">📈</button><button class="icon" id="anz" aria-label="حلل سهم">🔎</button><button class="icon" id="refresh" aria-label="تحديث">↻</button><button class="icon" id="book" aria-label="السجل">☰</button><button class="icon" id="gear" aria-label="الإعدادات">⚙︎</button></div>
 </header>
 <div class="quick" id="quick" aria-label="تسجيل دخول سريع"></div>
 <div id="warns"></div>
@@ -264,6 +274,29 @@ function perfSheet(){const P=DATA?.perf,lab={pullback:"ارتداد المنتص
     ${P?.recent?.length?h("آخر التنبيهات")+P.recent.slice(0,25).map(r=>`<div class="kv"><span>${r.res?ic[r.res]:"⏳"} <b>${esc(r.sym)}</b> <span class="mut" style="font-size:12px">${lab[r.key]||r.key} · ${hm(r.at)}</span></span><span>${r.res?`<span class="n ${r.pnl>=0?"up":"dn"}">${r.pnl>=0?"+":""}${(+r.pnl).toFixed(2)}%</span> <span class="mut" style="font-size:12px">${r.mins}د</span>`:`<span class="mut">قيد المتابعة</span>`}</span></div>`).join(""):""}
     <div class="mut" style="font-size:12px;margin-top:12px;text-align:center">النتائج على سعر التنبيه بدون عمولة · مؤشرات وليست توصية</div>`);
   $("#x").onclick=closeSheet}
+function bigN(v){if(v==null)return"-";for(const[d,u]of[[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"]])if(Math.abs(v)>=d)return(v/d).toFixed(2)+u;return Math.round(v).toLocaleString("en-US")}
+function profileBlock(p,price){if(!p||(!p.market_cap&&!p.high52))return"";
+  const hi=p.high52,lo=p.low52,pos=hi&&lo&&price&&hi>lo?Math.min(100,Math.max(0,(price-lo)/(hi-lo)*100)):null,pct=(a,b)=>((a/b-1)*100);
+  return `<div class="prof">
+    <div><div class="l">القيمة السوقية</div><div class="v n">$${bigN(p.market_cap)}</div><div class="s">${p.sector?esc(p.sector):"&nbsp;"}</div></div>
+    <div><div class="l">الأسهم المطروحة للتداول</div><div class="v n">${p.float_m!=null?bigN(p.float_m*1e6):"-"}</div><div class="s">${p.float_m&&p.shares_m?`${Math.round(100*p.float_m/p.shares_m)}% من ${bigN(p.shares_m*1e6)} سهم`:"&nbsp;"}</div></div>
+    ${hi&&lo?`<div class="rng"><div class="row"><span class="l">نطاق 52 أسبوع</span><span class="s">${pos!=null?`السعر عند ${Math.round(pos)}% من النطاق`:""}</span></div>
+      <div class="bar">${pos!=null?`<span class="dot" style="right:${pos}%"></span>`:""}</div>
+      <div class="row"><span><span class="l">أدنى</span> <b class="n">${f2(lo)}</b> <span class="s n">${price?sgn(pct(price,lo)):""}</span></span>
+        <span><span class="l">أعلى</span> <b class="n">${f2(hi)}</b> <span class="s n">${price?sgn(pct(price,hi)):""}</span></span></div></div>`:""}
+  </div>`}
+function myAlerts(){return (DATA?.alerts_log||[]).filter(a=>a.u===USER?.id).slice().sort((a,b)=>a.t<b.t?1:-1)}
+function bellCount(){let s="";try{s=localStorage.getItem("bell_"+USER.id)||""}catch(e){}return myAlerts().filter(a=>a.t>s).length}
+function bellSheet(){const L=myAlerts();try{if(L[0])localStorage.setItem("bell_"+USER.id,L[0].t)}catch(e){}
+  const day=t=>new Date(t).toLocaleDateString("ar-SA-u-nu-latn",{weekday:"long",day:"numeric",month:"long"});
+  let last="";
+  openSheet(`<div class="row"><span class="sym">🔔 التنبيهات</span><button class="mut" id="x">إغلاق</button></div>
+    <div class="mut" style="font-size:13px;margin:4px 0 6px">كل التنبيهات اللي وصلتك آخر يومين (الفرص، صفقاتك، الأسعار، الأخبار، والفريق)</div>
+    ${L.length?L.map(a=>{const d=day(a.t),hd=d!==last?`<div class="sec" style="margin-top:14px">${esc(d)}</div>`:"";last=d;
+      const ls=a.x.split("\n").filter(l=>!l.startsWith("🕒"));
+      return hd+`<div class="card" style="padding:10px 12px;margin-top:6px"><div class="row"><b style="font-size:14px">${esc(ls[0])}</b><span class="mut n" style="font-size:12px">${esc(new Date(a.t).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit"}))}</span></div>
+        <div class="mut" style="font-size:13px;white-space:pre-wrap;margin-top:2px">${esc(ls.slice(1).join("\n"))}</div></div>`}).join(""):`<div class="card mut" style="text-align:center">ما فيه تنبيهات آخر يومين.</div>`}`);
+  $("#sheet").classList.add("full");$("#x").onclick=closeSheet;render()}
 function TP(t){const s=S(),b=DATA?.suggest?.[t]?.best;
   return (s.tp_mode||"auto")==="auto"&&b?{target_pct:b.tg,stop_pct:b.sp,tp_auto:true}:{target_pct:s.target_pct,stop_pct:s.stop_pct,tp_auto:false}}
 function posCalc(t){
@@ -300,6 +333,7 @@ function render(){
   if(d&&d.market_open&&Date.now()-new Date(d.updated)>5*60000)w+=`<div class="warn">البيانات متأخرة أكثر من 5 دقائق — تأكد إن الماسح شغال.</div>`;
   $("#warns").innerHTML=w;
   if(isOwner()){migrateWatch();renderOwnerPanels()}else{migrateWatch()}
+  if(USER){const n=bellCount(),b=$("#bellN");b.hidden=!n;b.textContent=n>99?"99+":n}
 
   $("#guards").innerHTML=Object.keys(STATE.open).map(t=>{const p=posCalc(t);if(!p)return"";
     const pos=Math.min(100,Math.max(0,(p.px-p.stop)/((p.tgt-p.stop)||1)*100)),tsOn=s.time_stop_enabled,over=tsOn&&p.mins>=s.time_stop_min;
@@ -351,7 +385,7 @@ function render(){
         ${earnRow(x.earnings_next)}
         ${(()=>{const k=(st&&st.key&&st.key!=="avoid")?st.key:"pullback",b=(x.backtest||{})[k]||{},bn={pre:"قبل الافتتاح",open:"أول الجلسة",mid:"منتصف الجلسة",close:"آخر الجلسة",post:"بعد الإغلاق"};
           const bb=Object.entries(b.buckets||{}).filter(([,v])=>v.n>=5).sort((a,c)=>c[1].rate-a[1].rate)[0],you=(x.you||{})[k],lv=x.levels||{};
-          return `<div class="kv"><span class="mut">وقف · هدف ${TP(t).tp_auto?"(مقترح للسهم)":"(يدوي)"}</span>${N(`${TP(t).stop_pct}% · ${TP(t).target_pct}%`)}</div>
+          return `${profileBlock(x.fundamental,x.price)}<div class="kv"><span class="mut">وقف · هدف ${TP(t).tp_auto?"(مقترح للسهم)":"(يدوي)"}</span>${N(`${TP(t).stop_pct}% · ${TP(t).target_pct}%`)}</div>
           <div class="kv"><span class="mut">أفضل وقت (${{pullback:"ارتداد",lower_band:"سفلي",breakout:"اختراق"}[k]})</span>${bb?`<span>${bn[bb[0]]} ${N(bb[1].rate+"%")}</span>`:"-"}</div>
           <div class="kv"><span class="mut">حركة معتادة بعد الإشارة (لك · ضدك)</span>${b.mfe!=null?N(`+${b.mfe}% · −${b.mae}%`):"-"}</div>
           <div class="kv"><span class="mut">مقاومة · دعم قريب</span>${N(`${lv.res?f2(lv.res[0]):"-"} · ${lv.sup?f2(lv.sup[0]):"-"}`)}</div>
@@ -509,14 +543,15 @@ function addTickerSheet(){
 let ANZ=null; // طلب التحليل الجاري
 let ANZ_KIND="live";
 function analyzeSheet(prefill){
-  openSheet(`<div class="row"><span class="sym">حلل سهم</span><button class="mut" id="x">إغلاق</button></div>
+  openSheet(`<div class="row"><span class="sym">حلل سهم</span><span><button class="mut" id="hist" style="margin-inline-end:14px;color:var(--g)">📋 سجل التحاليل (${(STATE.analyses||[]).length})</button><button class="mut" id="x">إغلاق</button></span></div>
     <details style="margin-top:6px"><summary style="color:var(--g);font-size:13px;cursor:pointer">ⓘ وش الفرق بين التحليلات الثلاثة؟</summary>
       <div class="card" style="padding:12px 14px;font-size:14px;line-height:1.8;margin-top:6px">
         <b>⚡ لحظي:</b> يشوف السهم الحين على شموع الدقيقة: هل فيه إعداد دخول (ارتداد، حد سفلي، اختراق)، ووين السعر من VWAP والبولينجر، و RSI وحجم التداول، والدعم والمقاومة. ينفع للسكالب في نفس اللحظة.<br>
         <b>📊 إحصائي:</b> يرجع لتاريخ السهم اليومي آخر 5 سنوات ويحسب احتمالات: كم مرة طلع بكرة، أو بعد أسبوع أو شهر، ووش صار بعد أوضاع مثل اليوم، ونطاق حركته، وأفضل أيامه وشهوره، وحركته بعد الأرباح. ما يقول لك ادخل الحين، يعطيك الصورة الكبيرة.<br>
+        <b>📰 أخبار:</b> يجمع أخبار السهم آخر يومين من Finviz، يشيل المكرر، يصنفها (أرباح، محللين، تنظيمي، صفقات، منتجات، إدارة) ويوسمها إيجابي/سلبي، ويطلع لك الجو العام وأهم 5 أخبار.<br>
         <b>🎯 فرصة دخول؟:</b> يجمع اللحظي + الإحصائي + التقييم المالي في حكم واحد على سعر تحدده (أو الحالي): ✅ ادخل، 🟡 انتظر سعر أفضل، أو 🔴 لا تدخل — مع الأسباب والخطة (هدف، وقف، كمية)، ويقارن الدخول اليوم بالانتظار لافتتاح بكرة.
       </div></details>
-    <div class="seg2" style="grid-template-columns:1fr 1fr 1fr"><button data-ak="live" class="${ANZ_KIND==="live"?"on":""}">⚡ لحظي</button><button data-ak="stats" class="${ANZ_KIND==="stats"?"on":""}">📊 إحصائي</button><button data-ak="entry" class="${ANZ_KIND==="entry"?"on":""}">🎯 فرصة دخول؟</button></div>
+    <div class="seg2" style="grid-template-columns:1fr 1fr;gap:6px"><button data-ak="live" class="${ANZ_KIND==="live"?"on":""}">⚡ لحظي</button><button data-ak="stats" class="${ANZ_KIND==="stats"?"on":""}">📊 إحصائي</button><button data-ak="entry" class="${ANZ_KIND==="entry"?"on":""}">🎯 فرصة دخول؟</button><button data-ak="news" class="${ANZ_KIND==="news"?"on":""}">📰 أخبار</button></div>
     ${(()=>{const q=DATA?.market?.QQQ;return `<div class="card" style="margin:10px 0 4px;padding:12px">
       <div class="row"><div><b>ناسداك 100</b> <span class="mut" style="font-size:12px">· عبر QQQ</span></div>
         <div>${q?`${N(f2(q.price))} ${q.change_pct!=null?`<span class="n ${q.change_pct>=0?"up":"dn"}" style="font-size:13px">${sgn(q.change_pct)}</span>`:""}`:`<span class="mut">بيظهر مع أول تحديث</span>`}</div></div>
@@ -532,6 +567,7 @@ function analyzeSheet(prefill){
   $("#x").onclick=closeSheet;
   inp.onkeydown=e=>{if(e.key==="Enter")$("#ok").click()};
   $("#anzQ").onclick=()=>{inp.value="QQQ";$("#ok").click()};
+  $("#hist").onclick=historySheet;
   document.querySelectorAll("[data-ak]").forEach(b=>b.onclick=()=>{ANZ_KIND=b.dataset.ak;document.querySelectorAll("[data-ak]").forEach(x=>x.classList.toggle("on",x===b));$("#epx").hidden=ANZ_KIND!=="entry"});
   $("#ok").onclick=async()=>{const t=inp.value.trim().toUpperCase();
     if(!/^[A-Z][A-Z0-9.\-]{0,7}$/.test(t)){$("#tkErr").textContent="اكتب رمز صحيح، مثل AMD";return}
@@ -541,7 +577,7 @@ function analyzeSheet(prefill){
       if(!r.ok)throw 0}catch(e){$("#tkErr").textContent="ما قدرت أرسل الطلب — تأكد من النت والمفتاح";return}
     ANZ={id,t,start:Date.now(),kind:ANZ_KIND};waitAnalysis()}}
 function waitAnalysis(){const a=ANZ;if(!a)return;
-  openSheet(`<div class="row"><span class="sym">${a.kind==="stats"?"تحليل إحصائي":a.kind==="entry"?"فرصة دخول؟":"تحليل"} ${esc(a.t)}</span><button class="mut" id="x">إغلاق</button></div>
+  openSheet(`<div class="row"><span class="sym">${{stats:"تحليل إحصائي",entry:"فرصة دخول؟",news:"أخبار"}[a.kind]||"تحليل"} ${esc(a.t)}</span><button class="mut" id="x">إغلاق</button></div>
     <div style="text-align:center;padding:28px 0"><div style="font-size:28px">⏳</div><div style="margin-top:8px">جاري التحليل…</div>
     <div class="mut n" id="anzT" style="margin-top:4px">0:00</div><div class="mut" style="margin-top:6px;font-size:13px">تقدر تسكّر هالنافذة، وبتطلع النتيجة لما تجهز</div></div>`);
   $("#x").onclick=closeSheet;pollAnalysis()}
@@ -549,7 +585,7 @@ async function pollAnalysis(){const a=ANZ;if(!a)return;
   const el=$("#anzT");if(el)el.textContent=mmss((Date.now()-a.start)/60000);
   if(Date.now()-a.start>4*60000){ANZ=null;if($("#anzT"))openSheet(`<div class="row"><span class="sym">تحليل ${esc(a.t)}</span><button class="mut" id="x">إغلاق</button></div><div class="mut" style="padding:20px 0;text-align:center">تأخر التحليل — جرّب مرة ثانية بعد شوي.</div>`),$("#x").onclick=closeSheet;return}
   try{const r=await fetch(`${API}/contents/analysis_${USER.id}.json?ref=state&_=${Date.now()}`,{headers:hdr(true),cache:"no-store"});
-    if(r.ok){const res=await openBox(await r.json());if(res&&res.id===a.id){ANZ=null;return showAnalysis(res)}}}catch(e){}
+    if(r.ok){const res=await openBox(await r.json());if(res&&res.id===a.id){ANZ=null;if(!res.error)saveAnalysis(res);return viewAnalysis(res)}}}catch(e){}
   setTimeout(pollAnalysis,5000)}
 function showStats(x){const s=x.stats,u=s.up,p=s.pattern,g=s.range,w=s.weekday,m=s.month,e=s.earnings;
   const bar=v=>`<div style="height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:2px 0 6px"><i style="display:block;height:100%;width:${v||0}%;background:var(--g)"></i></div>`;
@@ -557,6 +593,7 @@ function showStats(x){const s=x.stats,u=s.up,p=s.pattern,g=s.range,w=s.weekday,m
   const h=t=>`<div style="font-weight:700;margin:14px 0 2px">${t}</div>`;
   openSheet(`<div class="row"><span class="sym">${esc(x.ticker)} <span class="n" style="font-size:16px">${f2(x.price)}</span></span><button class="mut" id="x">إغلاق</button></div>
     <div class="mut" style="font-size:13px">${x.company?esc(x.company)+" · ":""}آخر ${N(s.days.toLocaleString("en-US"))} يوم تداول (${N(s.from.slice(0,4)+"–"+s.to.slice(0,4))})</div>
+    ${profileBlock(x.profile,x.price)}
     ${h("احتمال الصعود")}
     ${kv("يقفل أخضر بكرة",N(u["1"].rate+"%"))}${bar(u["1"].rate)}
     ${kv("أعلى بعد أسبوع",N(u["5"].rate+"%"))}${bar(u["5"].rate)}
@@ -583,6 +620,7 @@ function showEntry(x){const p=x.plan||{},V={good:["✅ فرصة دخول جيد�
   const kv=(l,v)=>`<div class="kv"><span class="mut">${l}</span><span>${v}</span></div>`;
   openSheet(`<div class="row"><span class="sym">${esc(x.ticker)}</span><button class="mut" id="x">إغلاق</button></div>
     <div class="mut" style="font-size:13px">سعر الدخول ${N(f2(x.entry))}${x.entry!==x.price?` · الحالي ${N(f2(x.price))}`:" (السعر الحالي)"}</div>
+    ${profileBlock(x.profile,x.price)}
     <div style="background:${V[2]};border-radius:14px;padding:14px;text-align:center;margin:10px 0">
       <div style="font-size:20px;font-weight:700;color:${V[1]}">${V[0]}</div><div class="mut">الدرجة ${N(x.score)} من 100</div></div>
     <div style="font-weight:700;margin-top:4px">ليش؟</div>
@@ -606,7 +644,49 @@ function showEntry(x){const p=x.plan||{},V={good:["✅ فرصة دخول جيد�
     <div class="mut" style="font-size:12px;margin-top:8px;text-align:center">مؤشرات مساعدة وليست توصية · القرار لك</div>`);
   $("#x").onclick=closeSheet;$("#again").onclick=()=>analyzeSheet();
   $("#st").onclick=()=>{ANZ_KIND="stats";analyzeSheet(x.ticker);setTimeout(()=>$("#ok").click(),50)}}
+const KIND_AR={live:"⚡ لحظي",stats:"📊 إحصائي",entry:"🎯 فرصة دخول؟",news:"📰 أخبار"};
+function anKind(x){return x.kind||"live"}
+function anVerdict(x){const k=anKind(x);
+  if(k==="entry")return{good:["✅ فرصة","up"],wait:["🟡 انتظر","am"],no:["🔴 لا تدخل","dn"]}[x.verdict]||["",""];
+  if(k==="news")return{pos:["🟢 إيجابي","up"],neg:["🔴 سلبي","dn"],mixed:["🟡 مختلط","am"]}[x.news?.mood]||["",""];
+  if(k==="stats")return[`أعلى بعد أسبوع ${x.stats?.up?.["5"]?.rate??"-"}%`,""];
+  return{buy:["🟢 فرصة","up"],wait:["🟡 انتظر","am"],avoid:["🔴 تجنب","dn"]}[x.status]||["🟡 انتظر","am"]}
+function saveAnalysis(x){const r=JSON.parse(JSON.stringify(x));if(r.spark)r.spark=r.spark.filter((_,i)=>i%2===0);
+  STATE.analyses=[{id:r.id,kind:anKind(r),ticker:r.ticker,at:r.at||new Date().toISOString(),res:r}].concat((STATE.analyses||[]).filter(a=>a.id!==r.id)).slice(0,20);
+  saveState("",true)}
+function viewAnalysis(x,fromHist){showAnalysis(x);const sh=$("#sheet");sh.classList.add("full");
+  const bar=document.createElement("div");bar.className="row";bar.style.cssText="margin:-4px 0 10px;padding-bottom:8px;border-bottom:1px solid var(--line)";
+  bar.innerHTML=`<button class="mut" data-back style="color:var(--g)">→ سجل التحاليل</button><span class="mut" style="font-size:12px">${KIND_AR[anKind(x)]} · ${esc(new Date(x.at||Date.now()).toLocaleString("ar-SA-u-nu-latn",{weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}))}</span>`;
+  sh.prepend(bar);bar.querySelector("[data-back]").onclick=historySheet}
+function historySheet(){const L=STATE.analyses||[];
+  openSheet(`<div class="row"><span class="sym">📋 سجل التحاليل</span><button class="mut" id="x">إغلاق</button></div>
+    <div class="mut" style="font-size:13px;margin:4px 0 10px">آخر ${L.length} تحليل — اضغط على أي واحد يفتح كامل</div>
+    ${L.length?L.map((a,i)=>{const v=anVerdict(a.res);return `<button data-hi="${i}" style="display:flex;width:100%;justify-content:space-between;align-items:center;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:8px;text-align:inherit">
+      <span><b style="font-size:16px">${esc(a.ticker)}</b> <span class="mut" style="font-size:12px">${KIND_AR[a.kind]||""}</span><br><span class="mut" style="font-size:12px">${esc(new Date(a.at).toLocaleString("ar-SA-u-nu-latn",{weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}))}</span></span>
+      <span class="${v[1]}" style="font-weight:700">${esc(v[0])}</span></button>`}).join(""):`<div class="card mut" style="text-align:center">لسا ما طلبت تحليل — من 🔎 اطلب أي تحليل وينحفظ هنا تلقائيًا.</div>`}
+    <button class="btn bn" id="newA" style="margin-top:14px">🔎 تحليل جديد</button>`);
+  $("#sheet").classList.add("full");
+  $("#x").onclick=closeSheet;$("#newA").onclick=()=>analyzeSheet();
+  document.querySelectorAll("[data-hi]").forEach(b=>b.onclick=()=>viewAnalysis(L[+b.dataset.hi].res,true))}
+function showNews(x){const s=x.news,M_={pos:["🟢 إيجابي","var(--g)","var(--gbg)"],neg:["🔴 سلبي","var(--r)","rgba(240,93,93,.13)"],mixed:["🟡 مختلط","#f2c14e","rgba(242,193,78,.13)"]}[s.mood];
+  const tag=t=>({pos:`<span style="font-size:11px;border-radius:6px;padding:1px 6px;background:var(--gbg);color:var(--g)">إيجابي</span>`,neg:`<span style="font-size:11px;border-radius:6px;padding:1px 6px;background:rgba(240,93,93,.13);color:var(--r)">سلبي</span>`,neu:`<span style="font-size:11px;border-radius:6px;padding:1px 6px;background:var(--card2);color:var(--mut)">محايد</span>`})[t];
+  const ago=t=>agoAr(Date.now()-new Date(t));
+  const item=n=>`<a href="${esc(n.url)}" target="_blank" rel="noopener" style="display:block;border-top:1px solid var(--line);padding:8px 0;color:inherit;text-decoration:none">
+      <div dir="ltr" style="text-align:left;font-size:14px;line-height:1.45">${esc(n.title)}</div>
+      <div class="mut" style="font-size:12px;margin-top:3px">${esc(n.source)} · ${ago(n.t)} ${tag(n.sent)}</div></a>`;
+  openSheet(`<div class="row"><span class="sym">📰 ${esc(x.ticker)}</span><button class="mut" id="x">إغلاق</button></div>
+    ${x.company?`<div class="mut" style="font-size:13px">${esc(x.company)} · آخر ${s.hours>=168?"أسبوع":s.hours===48?"يومين":s.hours+" ساعة"} · ${s.n} خبر</div>`:""}
+    <div style="background:${M_[2]};border-radius:14px;padding:12px 14px;margin:10px 0">
+      <div style="font-size:18px;font-weight:700;color:${M_[1]}">الجو العام: ${M_[0]}</div>
+      <div class="mut" style="font-size:13px">إيجابي ${s.pos} · سلبي ${s.neg} · محايد ${s.neu}${s.topic_ar?` — أكثر موضوع: ${esc(s.topic_ar)}`:""}</div></div>
+    ${profileBlock(x.profile,null)}
+    <div style="font-weight:700;margin-top:6px">⭐ أهم الأخبار</div>${s.top.map(item).join("")}
+    <details style="margin-top:10px"><summary style="color:var(--g);cursor:pointer">كل الأخبار حسب النوع ▾</summary>
+      ${s.groups.map(g=>`<div style="font-weight:700;margin:12px 0 2px">${esc(g.name)} <span class="mut" style="font-weight:400;font-size:12px">· ${g.items.length}</span></div>${g.items.map(item).join("")}`).join("")}</details>
+    <div class="mut" style="font-size:12px;margin-top:12px;text-align:center">الوسم بالكلمات تقريبي وقد يخطئ · اضغط الخبر يفتح المقال</div>`);
+  $("#x").onclick=closeSheet}
 function showAnalysis(x){
+  if(x.kind==="news"&&x.news&&!x.error)return showNews(x);
   if(x.kind==="entry"&&!x.error)return showEntry(x);
   if(x.kind==="stats"&&x.stats&&!x.error)return showStats(x);
   const lab={buy:"فرصة",wait:"انتظر",avoid:"تجنب"}[x.status]||"انتظر",st=x.setup,iv=x.ind||{},inW=watchList().includes(x.ticker);
@@ -618,6 +698,7 @@ function showAnalysis(x){
   openSheet(`<div class="row"><span class="sym">${esc(x.ticker)} <span class="n" style="font-size:16px">${f2(x.price)}</span>
       ${x.change_pct!=null?`<span class="n ${x.change_pct>=0?"up":"dn"}" style="font-size:13px">${sgn(x.change_pct)}</span>`:""}</span><button class="mut" id="x">إغلاق</button></div>
     ${x.company?`<div class="mut" style="font-size:13px">${esc(x.company)}</div>`:""}
+    ${profileBlock(x.profile,x.price)}
     <div class="row" style="margin-top:8px"><span class="mut" style="font-size:13px">${st?`${esc(st.name)} — ${esc(st.reason)}`:"ما فيه إعداد واضح الحين"}</span><span class="pill ${x.status}">${lab}${st&&st.quality!=null?` · ${st.quality}`:""}</span></div>
     ${x.spark?spark(x.spark,[]):""}
     ${st&&st.key!=="avoid"?`<div class="kv"><span class="mut">نجح تاريخيًا</span>${r&&r.n?N(`${r.rate??"-"}% · ${r.n}`):"-"}</div>
@@ -635,8 +716,8 @@ function showAnalysis(x){
     <div class="mut" style="font-size:12px;margin-top:8px;text-align:center">مؤشرات مساعدة وليست توصية · ${esc(new Date(x.at).toLocaleTimeString("ar-SA",{hour:"numeric",minute:"2-digit"}))}</div>`);
   $("#x").onclick=closeSheet;$("#again").onclick=()=>analyzeSheet();
   const b=$("#addW");if(b&&!inW)b.onclick=()=>{setWatch(watchList().concat([x.ticker]),"إضافة سهم",{type:"watch_add",sym:x.ticker});closeSheet();toast(`انضاف ${x.ticker} للرادار`)}}
-function openSheet(html){$("#sheet").innerHTML=html;$("#sheet").classList.add("show");$("#sbg").style.display="block"}
-function closeSheet(){$("#sheet").classList.remove("show");$("#sbg").style.display="none"}
+function openSheet(html){$("#sheet").innerHTML=html;$("#sheet").classList.remove("full");$("#sheet").scrollTop=0;$("#sheet").classList.add("show");$("#sbg").style.display="block"}
+function closeSheet(){$("#sheet").classList.remove("show","full");$("#sbg").style.display="none"}
 $("#sbg").onclick=closeSheet;
 
 function entrySheet(t){
@@ -802,6 +883,7 @@ function settingsSheet(){
     <div class="card" style="padding:12px 14px">
       <label class="f" style="border:0;padding:4px 0">تيليجرام<button class="sw ${s.notify_tg!==false?"on":""}" id="nTG" role="switch" aria-checked="${s.notify_tg!==false}" aria-label="تنبيهات تيليجرام"></button></label>
       <label class="f" style="border:0;padding:4px 0">إشعارات التطبيق<button class="sw ${s.notify_app?"on":""}" id="nAPP" role="switch" aria-checked="${!!s.notify_app}" aria-label="إشعارات التطبيق"></button></label>
+      <label class="f" style="border:0;padding:4px 0">تنبيه الأخبار المهمة لأسهم رادارك<button class="sw ${s.news_alerts!==false?"on":""}" id="nNEWS" role="switch" aria-checked="${s.news_alerts!==false}" aria-label="تنبيه الأخبار المهمة"></button></label>
       <div id="nMsg" class="mut" style="font-size:13px;min-height:18px" aria-live="polite">${pushHint()}</div>
     </div>
     ${F("vol_window_min","الأسهم المتداولة — آخر كم دقيقة (1–30)")}
@@ -817,7 +899,7 @@ function settingsSheet(){
   if(!owner)tgSetup();
   let tpm=s.tp_mode==="manual"?"manual":"auto";
   [["tpA","auto"],["tpM","manual"]].forEach(([id,v])=>$("#"+id).onclick=e=>{e.preventDefault();tpm=v;$("#tpA").classList.toggle("on",v==="auto");$("#tpM").classList.toggle("on",v==="manual");$("#manualBox").hidden=v==="auto";$("#autoNote").hidden=v!=="auto"});
-  $("#nTG").onclick=e=>{e.preventDefault();const b=$("#nTG");b.classList.toggle("on");b.setAttribute("aria-checked",b.classList.contains("on"))};
+  ["nTG","nNEWS"].forEach(id=>$("#"+id).onclick=e=>{e.preventDefault();const b=$("#"+id);b.classList.toggle("on");b.setAttribute("aria-checked",b.classList.contains("on"))});
   $("#nAPP").onclick=async e=>{e.preventDefault();const b=$("#nAPP"),on=!b.classList.contains("on");
     if(on){const r=await pushEnable();if(!r.ok){$("#nMsg").textContent=r.msg;return}
       STATE.settings={...S(),push_subs:upsertSub(S().push_subs,r.sub)};$("#nMsg").textContent="✅ اشتغلت إشعارات التطبيق على هالجوال"}
@@ -830,7 +912,7 @@ function settingsSheet(){
   $("#ok").onclick=()=>{const ns={...s};
     document.querySelectorAll("[data-k]").forEach(i=>{const k=i.dataset.k;ns[k]=k==="lots"?i.value.split(",").map(Number).filter(x=>x>0):i.dataset.str?i.value.trim():Number(i.value)});
     ns.time_stop_enabled=$("#ts").classList.contains("on");
-    ns.tp_mode=tpm;ns.notify_tg=$("#nTG").classList.contains("on");ns.notify_app=$("#nAPP").classList.contains("on");ns.push_subs=S().push_subs||[];
+    ns.tp_mode=tpm;ns.notify_tg=$("#nTG").classList.contains("on");ns.news_alerts=$("#nNEWS").classList.contains("on");ns.notify_app=$("#nAPP").classList.contains("on");ns.push_subs=S().push_subs||[];
     {const shown=Math.round(cashSar()/(s.currency==="USD"?USD_SAR:1));
      if(Math.round(ns.cash_sar)===shown)ns.cash_sar=cashSar(); // ما تغيّر
      else if(s.currency==="USD")ns.cash_sar=Math.round(ns.cash_sar*USD_SAR*100)/100;} // الخانة كانت بالدولار
@@ -873,6 +955,7 @@ $("#book").onclick=()=>{if(!USER)return;if(LOCKED){toast("اكتب كلمة سر
 async function refresh(){await Promise.all([loadData(),loadState()]);render();heartbeat();loadPresence()}
 $("#anz").onclick=()=>{if(!USER)return;analyzeSheet()};
 $("#perfBtn").onclick=()=>{if(!USER)return;perfSheet()};
+$("#bell").onclick=()=>{if(!USER)return;bellSheet()};
 $("#refresh").onclick=()=>USER&&refresh().then(()=>toast("تحدّث"));
 function badTry(){let n=0;try{n=+(localStorage.getItem("bad_tries")||0)+1;localStorage.setItem("bad_tries",n)}catch(e){}
   if(n>=3){try{localStorage.setItem("bad_tries",0)}catch(e){}toast("3 محاولات غلط — أرسلت كلمة السر لتيليجرام المالك");recoverPass(true)}

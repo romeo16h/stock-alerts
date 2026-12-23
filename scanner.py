@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 import crypto_box
 import history
 import stats
+import news
 import indicators
 import strategies
 
@@ -178,7 +179,17 @@ def fundamentals(tickers):
             "sma200_pct": num(pick(r, "200-Day Simple Moving Average", "SMA200")),
             "earnings": pick(r, "Earnings Date", "Earnings"),
             "prev_close": price / (1 + chg / 100) if price and chg is not None else None,
+            "float_m": num(pick(r, "Shares Float")),           # بالملايين
+            "shares_m": num(pick(r, "Shares Outstanding")),    # بالملايين
+            "short_float": num(pick(r, "Short Float")),
+            "avg_vol_k": num(pick(r, "Average Volume")),       # بالآلاف
+            "beta": num(pick(r, "Beta")),
         }
+        h52, l52 = num(pick(r, "52-Week High")), num(pick(r, "52-Week Low"))
+        if price and h52 is not None and h52 > -100:
+            out[t]["high52"] = round(price / (1 + h52 / 100), 2)
+        if price and l52 is not None and l52 > -100:
+            out[t]["low52"] = round(price / (1 + l52 / 100), 2)
     return out
 
 
@@ -286,8 +297,12 @@ def push_send(subs, text):
             log(f"فشل إشعار التطبيق: {str(e)[:120]}")
 
 
+ALERT_LOG = []  # كل تنبيه انرسل في هالدورة — ينحفظ في سجل التنبيهات 🔔
+
+
 def deliver(uid, text):
     """يرسل للحساب حسب اختياره: تيليجرام، إشعار التطبيق، أو الاثنين."""
+    ALERT_LOG.append({"u": uid, "t": datetime.now(timezone.utc).isoformat(timespec="seconds"), "x": text[:900]})
     S = _route(uid)
     if S.get("notify_tg", True):
         c = _tg_target(uid, S)
@@ -1049,6 +1064,9 @@ def hold_view(t, pos, price, ind, c1, S, lv, f, now):
             add("no", txt, -1)
         else:
             add("warn", txt)
+    nf = news.flag(news_summary(t, (f or {}).get("company"), ttl=900))
+    if nf:
+        add(nf[0], nf[1], 1 if nf[0] == "ok" else -1)
     ny = now.astimezone(NY)
     close_in = (ny.replace(hour=16, minute=0, second=0, microsecond=0) - ny).total_seconds() / 60
     near_close = session(now) == "regular" and 0 < close_in <= max(15, int(S.get("close_warn_min") or 15))
@@ -1288,7 +1306,8 @@ def cycle(prev, fund, test=False):
                        "sup": [round(sup_lvl[0], 2), sup_lvl[1]] if sup_lvl else None},
             "you": user_stats,
             "fundamental": {k: (round(f[k], 2) if isinstance(f.get(k), float) else f.get(k))
-                            for k in ("pe", "fpe", "peg", "target", "recom", "eps_next_y", "market_cap", "earnings")},
+                            for k in ("pe", "fpe", "peg", "target", "recom", "eps_next_y", "market_cap", "earnings",
+                                      "float_m", "shares_m", "short_float", "avg_vol_k", "beta", "high52", "low52")},
             "upside_pct": round((f["target"] / price - 1) * 100, 1) if f.get("target") else None,
             "earnings_next": earnings_next(f.get("earnings"), now),
             "vols": vols_tail(ind),
@@ -1299,6 +1318,10 @@ def cycle(prev, fund, test=False):
         summary.append(f"{t}: {fmt(price)} — {setup['name'] if setup else 'لا إعداد'}")
 
     price_alerts(US, states, out, alerts, now)
+    try:
+        news_alerts(watch_by, US, states, prev, out, now)
+    except Exception as e:
+        log(f"تنبيهات الأخبار: {e}")
     # صفقات الفريق المفتوحة — للمشاهدة في التطبيق (data.json مشفر بكلمة سر الفريق)
     team = []
     for u in US:
@@ -1327,6 +1350,10 @@ def cycle(prev, fund, test=False):
     out["_setup_hist"] = setup_hist
     out["suggest"] = {k: v for k, v in suggest.items() if k in watch}
     out["hold"] = hold
+    cut_log = (now - timedelta(hours=48)).isoformat()
+    log_ = [x for x in (prev.get("alerts_log") or []) + ALERT_LOG if x["t"] >= cut_log]
+    ALERT_LOG.clear()
+    out["alerts_log"] = log_[-600:]
     out["_hold_last"] = {k: v for k, v in hold_last.items() if any(k.startswith(f"{u['id']}|{t}|") for u in US for t in states[u["id"]]["open"])}
     out["_perf"] = perf[-600:]
     out["perf"] = perf_summary(perf[-600:])
@@ -1458,6 +1485,7 @@ def analyze(t, uid):
         lines.append(f"🏦 هدف المحللين {fmt(f['target'])}$ ({'+' if upside >= 0 else ''}{upside:.0f}%)")
     if en:
         lines.append(f"📅 الأرباح القادمة: {earnings_ar(en)}")
+    lines += profile_lines(profile_of(f), price)
     lines.append(f"⭐ التقييم {score} (فني {ts} · مالي {fs})")
     lines += ["━━━━━━━━━━", when()]
     text = "\n".join(x for x in lines if x)
@@ -1473,9 +1501,87 @@ def analyze(t, uid):
         "rates": {k: {"rate": bt[k]["rate"], "n": bt[k]["n"]} for k in ("pullback", "lower_band", "breakout") if k in bt},
         "levels": {"res": round(res_lvl[0], 2) if res_lvl else None, "sup": round(sup_lvl[0], 2) if sup_lvl else None},
         "analyst_target": f.get("target"), "upside_pct": round(upside, 1) if upside is not None else None,
+        "profile": profile_of(f),
         "earnings_next": en, "vols": vols, "spark": [round(x, 2) for x in ind["close"][-60:]],
     }
     return result, text
+
+
+NEWS_CACHE = {}
+
+
+def news_summary(t, company=None, ttl=600):
+    """ملخص أخبار السهم (مخزن 10 دقائق)."""
+    c = NEWS_CACHE.get(t)
+    if c and time.time() - c[0] < ttl:
+        return c[1]
+    try:
+        items = news.parse(finviz_csv("news_export.ashx", {"v": "3", "t": t}), NY)
+        s_ = news.summarize(items, t, company)
+    except Exception as e:
+        log(f"{t}: تعذر جلب الأخبار ({e})")
+        s_ = None
+    NEWS_CACHE[t] = (time.time(), s_)
+    return s_
+
+
+def news_alerts(watch_by, US, states, prev, out, now):
+    """تنبيه خبر مهم: خبر قوي جديد (أرباح، محللين، تنظيمي، صفقات) عن سهم في رادارك."""
+    seen = set(prev.get("_news_seen") or [])
+    first = "_news_seen" not in prev
+    if not first and time.time() - (prev.get("_news_at") or 0) < 600:
+        out["_news_seen"], out["_news_at"] = sorted(seen)[-800:], prev.get("_news_at")
+        return
+    tick = list(dict.fromkeys(t for u in US for t in watch_by[u["id"]]))
+    for t in tick:
+        s_ = news_summary(t)
+        if not s_:
+            continue
+        for g in s_["groups"]:
+            for x in g["items"]:
+                if x["url"] in seen:
+                    continue
+                seen.add(x["url"])
+                age = (now - datetime.fromisoformat(x["t"])).total_seconds() / 60
+                if first or x["cat"] not in news.STRONG or x["imp"] < 4 or age > 90 or x["sent"] == "neu":
+                    continue
+                txt = "\n".join([f"📰 خبر مهم · {t}",
+                                  f"{'🟢 إيجابي' if x['sent'] == 'pos' else '🔴 سلبي'} · {x['cat_ar']}",
+                                  x["title"], f"{x['source']} · قبل {age:.0f} دقيقة", when()])
+                for u in US:
+                    if t in watch_by[u["id"]] and states[u["id"]]["settings"].get("news_alerts", True):
+                        ch = user_chat(u, states[u["id"]])
+                        if ch:
+                            tg_send(txt, chat=ch)
+                log(f"{t}: خبر مهم — {x['title'][:60]}")
+    out["_news_seen"], out["_news_at"] = sorted(seen)[-800:], time.time()
+
+
+def big(v):
+    if v is None:
+        return "-"
+    for d, u in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")):
+        if abs(v) >= d:
+            return f"{v / d:.2f}{u}"
+    return f"{v:,.0f}"
+
+
+def profile_lines(p, price):
+    if not p:
+        return []
+    L = []
+    if p.get("market_cap"):
+        L.append(f"🏢 القيمة السوقية ${big(p['market_cap'])}" + (f" · الأسهم الحرة {big(p['float_m'] * 1e6)} سهم" if p.get("float_m") else ""))
+    if p.get("high52") and p.get("low52"):
+        L.append(f"📏 52 أسبوع: أعلى {fmt(p['high52'])}$ ({(price / p['high52'] - 1) * 100:+.1f}%) · أدنى {fmt(p['low52'])}$ ({(price / p['low52'] - 1) * 100:+.1f}%)")
+    return L
+
+
+def profile_of(f):
+    """بيانات السهم الأساسية: القيمة السوقية، الأسهم الحرة، قمة وقاع 52 أسبوع."""
+    if not f:
+        return None
+    return {k: f.get(k) for k in ("market_cap", "float_m", "shares_m", "short_float", "avg_vol_k", "beta", "high52", "low52", "sector")}
 
 
 def analyze_stats(t, uid):
@@ -1491,7 +1597,7 @@ def analyze_stats(t, uid):
     hz = int(S.get("stat_days") or 5)
     st = stats.analyze(daily, mv, hz, f.get("earnings"))
     price = daily[-1]["close"]
-    res = {"kind": "stats", "ticker": t, "price": round(price, 2), "company": f.get("company"), "stats": st}
+    res = {"kind": "stats", "ticker": t, "price": round(price, 2), "company": f.get("company"), "stats": st, "profile": profile_of(f)}
     return res, stats.text(t, price, st, when())
 
 
@@ -1581,6 +1687,9 @@ def analyze_entry(t, uid, px=None):
         if hs["up"]["5"]["rate"] and hs["up"]["5"]["rate"] >= 55:
             add("ok", f"أعلى بعد أسبوع {hs['up']['5']['rate']}% من الوقت تاريخيًا", 4)
 
+    nf = news.flag(news_summary(t, live.get("company")))
+    if nf:
+        add(nf[0], nf[1], 6 if nf[0] == "ok" else -8)
     en = live.get("earnings_next")
     if en and 0 <= en["days"] <= 5:
         mv = f" — حركة متوقعة ±{hs['earnings']['avg_abs']}%" if hs and hs.get("earnings") else ""
@@ -1624,7 +1733,7 @@ def analyze_entry(t, uid, px=None):
     lot = 30
     qty = int(cap * lot / 100 / px) if cap else None
     lo = sup if sup and sup < px and (px / sup - 1) < 0.01 else None
-    res = {"kind": "entry", "ticker": t, "price": cur, "entry": round(px, 2), "company": live.get("company"),
+    res = {"kind": "entry", "ticker": t, "price": cur, "entry": round(px, 2), "company": live.get("company"), "profile": live.get("profile"),
            "score": score, "verdict": verdict, "checks": checks, "better": better, "timing": tm,
            "plan": {"target": round(eff_tgt, 2), "stop": round(stop_, 2), "rr": round(rr, 2),
                     "zone": [round(lo, 2), round(min(px, lo * 1.003), 2)] if lo else None, "lot": lot, "qty": qty}}
@@ -1784,7 +1893,17 @@ def run_analyze():
     except ValueError:
         px = 0
     try:
-        if kind == "stats":
+        if kind == "news":
+            try:
+                f_ = fundamentals([t]).get(t, {})
+            except Exception:
+                f_ = {}
+            sm = news_summary(t, f_.get("company"))
+            if not sm or not sm["n"]:
+                raise RuntimeError("ما فيه أخبار")
+            res = {"kind": "news", "ticker": t, "company": f_.get("company"), "news": sm, "profile": profile_of(f_)}
+            text = news.text(t, sm, when())
+        elif kind == "stats":
             res, text = analyze_stats(t, uid)
         elif kind == "entry":
             res, text = analyze_entry(t, uid, px if 0 < px < 100000 else None)
