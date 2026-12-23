@@ -1036,8 +1036,7 @@ def hold_view(t, pos, price, ind, c1, S, lv, f, now):
         score += pts
     if price >= tg_px:
         return {"v": "sell_profit", "why": [["ok", f"وصل هدفك {fmt(tg_px)}$"]], "pnl": round(pnl, 2), "sar_now": round(sar_now)}
-    if price <= st_px:
-        return {"v": "sell_loss", "why": [["no", f"ضرب الوقف {fmt(st_px)}$"]], "pnl": round(pnl, 2), "sar_now": round(sar_now)}
+    # الحكم ما يعتمد على الوقف: نحكم على وضع السهم نفسه (لو ضرب الوقف ما يصير «بيع» تلقائي)
     vw = ind["vwap"][i]
     if vw:
         if price >= vw:
@@ -1055,13 +1054,16 @@ def hold_view(t, pos, price, ind, c1, S, lv, f, now):
         add("ok", f"قريب من دعم {fmt(sup)}$", 1)
     if res_ and price < res_ < tg_px:
         add("warn", f"مقاومة {fmt(res_)}$ قبل هدفك {fmt(tg_px)}$")
-    up, dn = (tg_px / price - 1) * 100, (1 - st_px / price) * 100
+    # بدون وقف: هل يرجع لمتوسطك (لو خسران) أو يوصل هدفك (لو رابح) قبل ما ينزل زيادة بنفس مسافة الوقف؟
+    goal = avg if price < avg else tg_px
+    up, dn = max(0.05, (goal / price - 1) * 100), max(0.3, float(S["stop_pct"]))
     key = (t, round(up, 2), round(dn, 2))
     od = ODDS_CACHE.get(key)
     if od is None:
         od = ODDS_CACHE[key] = history.reach_odds(c1, up, dn)
     if od:
-        txt = f"تاريخيًا من وضع مثل هذا وصل هدفك قبل الوقف {od['rate']}% من {times_ar(od['n'])}"
+        what = f"رجع لمتوسطك {fmt(avg)}$" if price < avg else f"وصل هدفك {fmt(tg_px)}$"
+        txt = f"تاريخيًا من وضع مثل هذا {what} قبل ما ينزل {dn:.2f}% زيادة: {od['rate']}% من {times_ar(od['n'])}"
         if od["rate"] >= 60:
             add("ok", txt, 1)
         elif od["rate"] <= 40:
@@ -1089,11 +1091,13 @@ def hold_view(t, pos, price, ind, c1, S, lv, f, now):
     else:
         v = "wait"
     if sar_now < 0:
-        add("warn", f"البيع الحين خسارته ≈ {money(sar_now, S.get('currency') or 'SAR')} · لو ضرب الوقف ≈ {money(sar_stop, S.get('currency') or 'SAR')}")
+        add("warn", f"البيع الحين خسارته ≈ {money(sar_now, S.get('currency') or 'SAR')}")
     flip = None
     if v == "wait":
-        lvl = max(x for x in (vw if vw and vw < price else None, st_px) if x)
-        flip = f"ينقلب «بيع» لو نزل تحت {fmt(lvl)}$" + (" (VWAP)" if vw and lvl == vw else " (الوقف)")
+        lv_ = [(x, n) for x, n in ((vw, "VWAP"), (sup, "الدعم")) if x and x < price]
+        if lv_:
+            lvl, nm = max(lv_)
+            flip = f"ينقلب «بيع» لو نزل تحت {fmt(lvl)}$ ({nm})"
     return {"v": v, "why": R, "flip": flip, "pnl": round(pnl, 2), "sar_now": round(sar_now), "sar_stop": round(sar_stop),
             "odds": od, "tg": round(tg_px, 2), "st": round(st_px, 2)}
 
