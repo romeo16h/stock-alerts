@@ -1107,8 +1107,12 @@ def hold_view(t, pos, price, ind, c1, S, lv, f, now):
     if od is None:
         od = ODDS_CACHE[key] = history.reach_odds(c1, up, dn)
     if od:
-        what = f"رجع لمتوسطك {fmt(avg)}$" if price < avg else f"وصل هدفك {fmt(tg_px)}$"
-        txt = f"تاريخيًا من وضع مثل هذا {what} قبل ما ينزل {dn:.2f}% زيادة: {od['rate']}% من {times_ar(od['n'])}"
+        what = f"يرجع لمتوسطك {fmt(avg)}$" if price < avg else f"يوصل هدفك {fmt(tg_px)}$"
+        r_ = od["rate"]
+        txt = (f"عشان {what} يحتاج يطلع {up:.2f}%. في {times_ar(od['n'])} مشابهة خلال ساعة: "
+               + (f"ولا مرة طلع هالنسبة — كل المرات نزل {dn:.2f}% زيادة قبل" if r_ == 0 else
+                  f"كل المرات طلع لها قبل ما ينزل {dn:.2f}%" if r_ == 100 else
+                  f"طلع لها {r_}% من المرات، ونزل {dn:.2f}% زيادة قبلها {100 - r_}%"))
         if od["rate"] >= 60:
             add("ok", txt, 1)
         elif od["rate"] <= 40:
