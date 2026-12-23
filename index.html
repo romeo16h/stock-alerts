@@ -22,6 +22,31 @@ header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:cen
 .hicons{display:flex;gap:8px;width:100%;justify-content:space-between;margin-top:10px}
 .hicons .icon{flex:1;height:42px;position:relative}
 .badge{position:absolute;top:-5px;inset-inline-end:-5px;min-width:18px;height:18px;border-radius:9px;background:var(--r);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px}
+.sheet.chat{padding:0!important;display:flex;flex-direction:column;overflow:hidden;background:#0b141a}
+.chwrap{display:flex;flex-direction:column;height:100%;min-height:0;flex:1}
+.chh{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:#1f2c33}
+.chh .av{width:36px;height:36px;border-radius:50%;background:#1f6f5c;display:flex;align-items:center;justify-content:center}
+.chl{flex:1;overflow-y:auto;padding:10px 10px 6px;min-height:0}
+.cb{max-width:80%;padding:6px 9px 4px;border-radius:12px;margin:4px 0;font-size:15px;line-height:1.45;word-wrap:break-word;position:relative}
+.cme{background:#005c4b;margin-inline-end:auto;border-end-start-radius:3px}
+.cot{background:#202c33;margin-inline-start:0;margin-inline-end:auto;margin-inline-start:auto;border-end-end-radius:3px}
+.cme{margin-inline-start:auto;margin-inline-end:0;border-end-start-radius:12px;border-end-end-radius:3px}
+.cot{margin-inline-start:0;margin-inline-end:auto;border-end-end-radius:12px;border-end-start-radius:3px}
+[hidden]{display:none!important}
+.csel{outline:2px solid #53bdeb}.cflash{outline:2px solid var(--y)}
+.cn{font-size:12px;font-weight:700;margin-bottom:2px}.ctx{white-space:pre-wrap}
+.ct{font-size:11px;color:#8696a0;text-align:end;margin-top:2px}
+.crp{background:rgba(0,0,0,.22);border-inline-start:3px solid #53bdeb;border-radius:6px;padding:4px 8px;margin-bottom:4px;font-size:13px;cursor:pointer}
+.ccard{background:rgba(0,0,0,.25);border-radius:8px;padding:8px 10px;margin:2px 0 4px;cursor:pointer;min-width:180px}
+.cvo{display:flex;align-items:center;gap:8px}.cplay{width:34px;height:34px;border-radius:50%;background:#00a884;color:#0b141a;font-weight:700}
+.cday{text-align:center;margin:10px 0}.cday span{background:#182229;color:#8696a0;font-size:12px;padding:3px 10px;border-radius:8px}
+.cha,.chr{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px 10px;background:#1f2c33;border-top:1px solid #2a3942}
+.cha button,.chr button{background:#2a3942;border-radius:8px;padding:6px 10px;font-size:14px}
+.chin{display:flex;gap:6px;align-items:flex-end;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#0b141a}
+.chin textarea{flex:1;resize:none;background:#202c33;border:0;border-radius:20px;padding:9px 14px;color:var(--tx);font:inherit;font-size:16px;max-height:120px}
+.chin>button,.chb{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;flex:none;cursor:pointer}
+.chs{background:#00a884!important;color:#0b141a}.crec{background:var(--r)!important}
+.cview{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:50;display:flex;align-items:center;justify-content:center}.cview img{max-width:100%;max-height:100%}
 .sheet.full{top:0;max-height:none;border-radius:0;padding-top:calc(16px + env(safe-area-inset-top))}
 .prof{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
 .prof>div{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
@@ -99,7 +124,7 @@ footer{text-align:center;margin-top:20px}
 </div>
 <header>
   <div><h1>رادار الأسهم <button id="who" style="font-size:14px;font-weight:600;color:var(--g);margin-inline-start:6px"></button></h1><div class="mut" id="upd">جاري التحميل…</div></div>
-  <div class="hicons"><button class="icon" id="bell" aria-label="سجل التنبيهات">🔔<span class="badge" id="bellN" hidden></span></button><button class="icon" id="perfBtn" aria-label="أداء التنبيهات">📈</button><button class="icon" id="anz" aria-label="حلل سهم">🔎</button><button class="icon" id="scout" aria-label="الباحث">🧭</button><button class="icon" id="refresh" aria-label="تحديث">↻</button><button class="icon" id="book" aria-label="السجل">☰</button><button class="icon" id="gear" aria-label="الإعدادات">⚙︎</button></div>
+  <div class="hicons"><button class="icon" id="bell" aria-label="سجل التنبيهات">🔔<span class="badge" id="bellN" hidden></span></button><button class="icon" id="perfBtn" aria-label="أداء التنبيهات">📈</button><button class="icon" id="anz" aria-label="حلل سهم">🔎</button><button class="icon" id="scout" aria-label="الباحث">🧭</button><button class="icon" id="chat" aria-label="شات الفريق" style="position:relative">💬<span class="badge" id="chatN" hidden></span></button><button class="icon" id="refresh" aria-label="تحديث">↻</button><button class="icon" id="book" aria-label="السجل">☰</button><button class="icon" id="gear" aria-label="الإعدادات">⚙︎</button></div>
 </header>
 <div class="quick" id="quick" aria-label="تسجيل دخول سريع"></div>
 <div id="warns"></div>
@@ -115,7 +140,7 @@ footer{text-align:center;margin-top:20px}
 <button class="sec fold" data-fold="radar" aria-expanded="true"><span>الرادار <span class="fc" id="fc_radar"></span></span><span class="car">▾</span></button>
 <div class="fbody" data-fb="radar"><div class="watch" id="watch"></div>
 <div id="radar"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 76 · 23 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 77 · 23 ديسمبر 2026</div></footer>
 
 <div class="sheet-bg" id="sbg"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -889,6 +914,144 @@ function showScout(x){const it=x.items||[],C=k=>k==="ok"?"var(--g)":k==="no"?"va
   document.querySelectorAll("[data-sc]").forEach(d=>d.ontoggle=()=>{if(d.open)SCOUT_OPEN=d.dataset.sc})
   document.querySelectorAll("[data-sadd]").forEach(b=>b.onclick=()=>scoutAdd(b.dataset.sadd,x));
   document.querySelectorAll("[data-sanz]").forEach(b=>b.onclick=()=>{analyzeSheet();const i=$("#tk");if(i)i.value=b.dataset.sanz})}
+/* ===== 💬 شات الفريق ===== */
+const CH={box:{},etag:{},mine:{msgs:[],read:""},sha:null,open:false,reply:null,sel:null,shown:new Set(),media:{},rec:null,lastRead:""};
+const chFile=id=>`chat_${id}.json`;
+async function chFetch(id){
+  const h={...hdr(false),Accept:"application/vnd.github.raw"};if(CH.etag[id])h["If-None-Match"]=CH.etag[id];
+  const r=await fetch(`${API}/contents/${chFile(id)}?ref=state`,{headers:h,cache:"no-store"});
+  if(r.status===304||r.status===404)return false;if(!r.ok)return false;
+  CH.etag[id]=r.headers.get("ETag")||"";const raw=await r.json();const o=await openBox(raw);if(!o)return false;CH.box[id]=o;return true}
+async function chPoll(){if(!USER||!tok()||!pass())return false;let ch=false;
+  for(const u of USERS){try{if(await chFetch(u.id))ch=true}catch(e){}}
+  if(CH.box[USER.id]&&!CH.dirty)CH.mine=CH.box[USER.id];
+  chBadge();return ch}
+function chAll(){const a=[];for(const u of USERS)for(const m of (u.id===USER.id?CH.mine:CH.box[u.id]||{msgs:[]}).msgs||[])a.push({...m,u:u.id});return a.sort((x,y)=>x.t<y.t?-1:1)}
+function chUnread(){const r=CH.mine.read||"";return chAll().filter(m=>m.u!==USER.id&&!m.del&&m.t>r).length}
+function chBadge(){const b=$("#chatN");if(!b)return;const n=chUnread();b.hidden=!n;b.textContent=n>99?"99+":n}
+async function chSave(){CH.dirty=true;
+  for(let k=0;k<3;k++){try{
+    const g=await fetch(`${API}/contents/${chFile(USER.id)}?ref=state&_=${Date.now()}`,{headers:hdr(false),cache:"no-store"});
+    const sha=g.ok?(await g.json()).sha:null;
+    CH.mine.msgs=(CH.mine.msgs||[]).slice(-500);
+    const body={message:"chat",branch:"state",content:b64(JSON.stringify(await encObj(CH.mine,pass())))};if(sha)body.sha=sha;
+    const r=await fetch(`${API}/contents/${chFile(USER.id)}`,{method:"PUT",headers:hdr(false),body:JSON.stringify(body)});
+    if(r.ok){CH.dirty=false;CH.etag[USER.id]="";return true}}catch(e){}
+    await new Promise(r=>setTimeout(r,800))}
+  CH.dirty=false;return false}
+async function chMedia(id,mime,dataB64){
+  const body={message:"chat media",branch:"state",content:b64(JSON.stringify(await encObj({mime,d:dataB64},pass())))};
+  const r=await fetch(`${API}/contents/chatm_${id}.json`,{method:"PUT",headers:hdr(false),body:JSON.stringify(body)});return r.ok}
+async function chGetMedia(id){if(CH.media[id])return CH.media[id];
+  const r=await fetch(`${API}/contents/chatm_${id}.json?ref=state`,{headers:{...hdr(false),Accept:"application/vnd.github.raw"}});if(!r.ok)return null;
+  const o=await openBox(await r.json());if(!o)return null;const bin=Uint8Array.from(atob(o.d),c=>c.charCodeAt(0));
+  return CH.media[id]=URL.createObjectURL(new Blob([bin],{type:o.mime}))}
+const chId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+async function chSend(m){m={id:chId(),t:new Date().toISOString(),...m};if(CH.reply){m.reply=CH.reply;CH.reply=null}
+  CH.mine.msgs=(CH.mine.msgs||[]).concat([m]);CH.mine.read=m.t;chRender();
+  const ok=await chSave();if(!ok){toast("ما انرسلت — تأكد من النت");m.fail=1;chRender(true);return}
+  fetch(`${API}/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({event_type:"chat",client_payload:{user:USER.id,id:m.id}})}).catch(()=>{})}
+function chName(id){return (USERS.find(u=>u.id===id)||{}).name||id}
+const CH_COL={0:"#53bdeb",1:"#f2c14e",2:"#e98bd1",3:"#7fd18b"};
+function chTicks(m){if(m.fail)return`<span style="color:var(--r)">!</span>`;const o=USERS.filter(u=>u.id!==USER.id);
+  const all=o.every(u=>((CH.box[u.id]||{}).read||"")>=m.t);return`<span style="color:${all?"#53bdeb":"#8696a0"}">✓✓</span>`}
+function chTime(t){return new Date(t).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit"})}
+function chDay(t){const d=new Date(t),n=new Date();const s=d.toDateString();return s===n.toDateString()?"اليوم":s===new Date(n-864e5).toDateString()?"أمس":d.toLocaleDateString("ar-SA-u-nu-latn",{weekday:"long",day:"numeric",month:"long"})}
+function chBubble(m,all){const me=m.u===USER.id,idx=USERS.findIndex(u=>u.id===m.u);
+  if(m.del)return`<div class="cb ${me?"cme":"cot"}" data-cm="${m.id}"><i class="mut">🚫 ${me?"حذفت هالرسالة":"انحذفت هالرسالة"}</i><div class="ct">${chTime(m.t)}</div></div>`;
+  const rp=m.reply?all.find(x=>x.id===m.reply):null;
+  const c=m.card;
+  return`<div class="cb ${me?"cme":"cot"} ${CH.sel===m.id?"csel":""}" data-cm="${m.id}">
+    ${me?"":`<div class="cn" style="color:${CH_COL[idx%4]}">${esc(chName(m.u))}</div>`}
+    ${rp?`<div class="crp" data-jump="${rp.id}"><b style="color:${CH_COL[USERS.findIndex(u=>u.id===rp.u)%4]}">${esc(chName(rp.u))}</b><div>${rp.del?"رسالة محذوفة":esc((rp.text||"").slice(0,80))||(rp.img?"📷 صورة":rp.voice?"🎙️ رسالة صوتية":rp.card?"📡 "+esc(rp.card.sym):"")}</div></div>`:""}
+    ${m.img?`<div class="cimg" data-img="${m.img}">📷 جاري التحميل…</div>`:""}
+    ${m.voice?`<div class="cvo" data-voice="${m.voice}"><button class="cplay" aria-label="شغّل الرسالة الصوتية">▶</button><span>🎙️ ${m.dur||""} ث</span></div>`:""}
+    ${c?`<div class="ccard" data-csym="${esc(c.sym)}"><div class="row"><b>📡 ${esc(c.sym)}</b><span class="n ${(c.chg||0)>=0?"up":"dn"}">${c.chg==null?"":sgn(c.chg)}</span></div>
+      <div class="n" style="font-size:22px;font-weight:800">${N(f2(c.price))}</div>${c.st?`<div style="font-size:12px">${esc(c.st)}</div>`:""}
+      ${c.tg?`<div style="font-size:12px">🎯 ${N(f2(c.tg))} · 🛑 ${N(f2(c.sp))}</div>`:""}</div>`:""}
+    ${m.text?`<div class="ctx">${esc(m.text)}</div>`:""}
+    <div class="ct">${chTime(m.t)} ${me?chTicks(m):""}</div></div>`}
+function chList(){const all=chAll();let out="",day="";
+  for(const m of all){const d=chDay(m.t);if(d!==day){day=d;out+=`<div class="cday"><span>${esc(d)}</span></div>`}out+=chBubble(m,all)}
+  return out||`<div class="mut" style="text-align:center;margin-top:40px">🔒 الرسائل مشفّرة وتوصل لفريقك بس.<br>ابدأ المحادثة 👋</div>`}
+function chHeader(){const others=USERS.filter(u=>u.id!==USER.id);
+  let sub=USERS.map(u=>u.id===USER.id?"أنت":u.name).join("، ");
+  const isOn=u=>{const p=PRES[u.id];return p&&p.t&&Date.now()-new Date(p.t)<3*60000&&p.state!=="hidden"};
+  if(isOwner()){const on=others.filter(isOn).map(u=>u.name);
+    sub=on.length?`${on.join(" و ")} متصل`:others.map(u=>PRES[u.id]&&PRES[u.id].t?`${u.name} آخر ظهور ${chTime(PRES[u.id].t)}`:u.name).join(" · ")}
+  return sub}
+function chRender(force){if(!CH.open)return;const L=$("#chL");if(!L)return;
+  const nearBottom=L.scrollHeight-L.scrollTop-L.clientHeight<120;
+  const sig=JSON.stringify(chAll().map(m=>[m.id,m.del,m.fail]))+CH.sel+JSON.stringify(USERS.map(u=>(CH.box[u.id]||{}).read));
+  if(!force&&sig===CH.sig)return;CH.sig=sig;
+  const playing=[...L.querySelectorAll("audio")].some(a=>!a.paused);if(playing&&!force)return;
+  L.innerHTML=chList();$("#chSub").textContent=chHeader();
+  chWire();if(nearBottom||force)L.scrollTop=L.scrollHeight;
+  chMarkRead()}
+let CH_RT=0;
+function chMarkRead(){const last=chAll().filter(m=>m.u!==USER.id).map(m=>m.t).pop()||"";
+  if(last&&last>(CH.mine.read||"")){CH.mine.read=last;chBadge();clearTimeout(CH_RT);CH_RT=setTimeout(()=>chSave(),1500)}}
+function chWire(){const L=$("#chL");
+  L.querySelectorAll("[data-img]").forEach(async el=>{const u=await chGetMedia(el.dataset.img);el.innerHTML=u?`<img src="${u}" alt="صورة" style="max-width:100%;border-radius:8px;display:block">`:"تعذر تحميل الصورة";
+    const im=el.querySelector("img");if(im)im.onclick=e=>{e.stopPropagation();chView(u)}});
+  L.querySelectorAll("[data-voice]").forEach(el=>{const b=el.querySelector(".cplay");b.onclick=async e=>{e.stopPropagation();b.textContent="…";const u=await chGetMedia(el.dataset.voice);
+    if(!u){b.textContent="!";return}el.innerHTML=`<audio controls src="${u}" style="width:220px;height:36px"></audio>`;el.querySelector("audio").play().catch(()=>{})}});
+  L.querySelectorAll("[data-csym]").forEach(el=>el.onclick=e=>{e.stopPropagation();chClose();const t=el.dataset.csym;if(watchList().includes(t)){const c=document.querySelector(`[data-card="${t}"]`);if(c)c.scrollIntoView({behavior:"smooth",block:"center"})}else{analyzeSheet();const i=$("#tk");if(i)i.value=t}});
+  L.querySelectorAll("[data-jump]").forEach(el=>el.onclick=e=>{e.stopPropagation();const t=L.querySelector(`[data-cm="${el.dataset.jump}"]`);if(t){t.scrollIntoView({block:"center"});t.classList.add("cflash");setTimeout(()=>t.classList.remove("cflash"),1200)}});
+  L.querySelectorAll("[data-cm]").forEach(el=>el.onclick=()=>{const id=el.dataset.cm,m=chAll().find(x=>x.id===id);if(!m||m.del)return;CH.sel=CH.sel===id?null:id;chActs();chRender(true)})}
+function chActs(){const a=$("#chA");if(!CH.sel){a.innerHTML="";a.hidden=true;return}const m=chAll().find(x=>x.id===CH.sel);a.hidden=false;
+  a.innerHTML=`<button id="caR">↩︎ رد</button>${m.text?`<button id="caC">نسخ</button>`:""}${m.u===USER.id?`<button id="caD" style="color:var(--r)">🗑 حذف</button>`:""}<button id="caX">✕</button>`;
+  $("#caR").onclick=()=>{CH.reply=CH.sel;CH.sel=null;chActs();chReplyBar();chRender(true);$("#chT").focus()};
+  if($("#caC"))$("#caC").onclick=()=>{navigator.clipboard?.writeText(m.text);toast("انتسخت");CH.sel=null;chActs();chRender(true)};
+  if($("#caD"))$("#caD").onclick=async()=>{if(!confirm("تحذف الرسالة عند الكل؟"))return;const x=CH.mine.msgs.find(z=>z.id===CH.sel);if(x){x.del=1;delete x.text;delete x.card}CH.sel=null;chActs();chRender(true);await chSave()};
+  $("#caX").onclick=()=>{CH.sel=null;chActs();chRender(true)}}
+function chReplyBar(){const b=$("#chR");if(!CH.reply){b.hidden=true;return}const m=chAll().find(x=>x.id===CH.reply);b.hidden=false;
+  b.innerHTML=`<div style="flex:1;min-width:0"><b style="color:#53bdeb">رد على ${esc(m.u===USER.id?"نفسك":chName(m.u))}</b><div class="mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.text||(m.img?"📷 صورة":m.voice?"🎙️ رسالة صوتية":m.card?"📡 "+m.card.sym:""))}</div></div><button id="crX" aria-label="إلغاء الرد">✕</button>`;
+  $("#crX").onclick=()=>{CH.reply=null;chReplyBar()}}
+function chView(u){const v=document.createElement("div");v.className="cview";v.innerHTML=`<img src="${u}" alt="صورة">`;v.onclick=()=>v.remove();document.body.appendChild(v)}
+async function chPickImg(f){if(!f)return;toast("جاري إرسال الصورة…");
+  const img=await createImageBitmap(f).catch(()=>null);if(!img){toast("ما قدرت أقرأ الصورة");return}
+  const k=Math.min(1,1280/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);const d=c.toDataURL("image/jpeg",0.78).split(",")[1];const id=chId();
+  if(!(await chMedia(id,"image/jpeg",d))){toast("ما انرسلت الصورة");return}
+  const tx=$("#chT").value.trim();$("#chT").value="";chSend({img:id,...(tx?{text:tx}:{})})}
+async function chVoice(){const b=$("#chV");
+  if(CH.rec){CH.rec.stop();return}
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast("التسجيل الصوتي ما يشتغل على هالمتصفح");return}
+  let st;try{st=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){toast("اسمح للتطبيق يستخدم المايك");return}
+  const rec=new MediaRecorder(st),parts=[],t0=Date.now();CH.rec=rec;b.textContent="⏹";b.classList.add("crec");
+  const tm=setInterval(()=>{$("#chT").placeholder=`🔴 يسجّل… ${Math.round((Date.now()-t0)/1000)} ث — اضغط ⏹ للإرسال`;if(Date.now()-t0>60000)rec.stop()},500);
+  rec.ondataavailable=e=>parts.push(e.data);
+  rec.onstop=async()=>{clearInterval(tm);st.getTracks().forEach(t=>t.stop());CH.rec=null;b.textContent="🎙️";b.classList.remove("crec");$("#chT").placeholder="اكتب رسالة…";
+    if(CH.recCancel){CH.recCancel=false;return}
+    const blob=new Blob(parts,{type:rec.mimeType||"audio/mp4"}),dur=Math.max(1,Math.round((Date.now()-t0)/1000));
+    if(dur<1)return;const buf=new Uint8Array(await blob.arrayBuffer());let s="";for(let i=0;i<buf.length;i+=8192)s+=String.fromCharCode(...buf.subarray(i,i+8192));
+    toast("جاري إرسال الرسالة الصوتية…");const id=chId();if(!(await chMedia(id,blob.type,btoa(s)))){toast("ما انرسلت");return}chSend({voice:id,dur})};
+  rec.start()}
+function chCardPick(){const w=watchList(),a=$("#chA");a.hidden=false;
+  a.innerHTML=`<span class="mut" style="font-size:12px">شارك سهم:</span>${w.map(t=>`<button data-csend="${esc(t)}">${esc(t)}</button>`).join("")}<button id="caX">✕</button>`;
+  a.querySelectorAll("[data-csend]").forEach(b=>b.onclick=()=>{const t=b.dataset.csend,x=DATA?.tickers?.[t]||{},p=STATE.open?.[t];
+    const st=x.status==="buy"?"🟢 فرصة دخول":x.status==="avoid"?"🔴 تجنّب":"⚪ مراقبة";
+    const tg=x.price&&x.target_pct?x.price*(1+x.target_pct/100):null,sp=x.price&&x.stop_pct?x.price*(1-x.stop_pct/100):null;
+    chSend({card:{sym:t,price:x.price,chg:x.change_pct,st:st+(x.setup?.quality!=null?` · جودة ${x.setup.quality}`:"")+(p?" · عندي صفقة مفتوحة":""),...(tg?{tg:+tg.toFixed(2),sp:+sp.toFixed(2)}:{})}});
+    a.hidden=true;a.innerHTML=""});
+  $("#caX").onclick=()=>{a.hidden=true;a.innerHTML=""}}
+let CH_T=null;
+async function chatSheet(){CH.open=true;CH.sel=null;CH.reply=null;CH.sig="";
+  openSheet(`<div class="chwrap"><div class="chh"><button class="mut" id="chX" aria-label="رجوع">→</button><div class="av">👥</div><div style="flex:1;min-width:0"><b>الفريق</b><div class="mut" id="chSub" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div></div></div>
+    <div class="chl" id="chL"><div class="mut" style="text-align:center;margin-top:40px">جاري التحميل…</div></div>
+    <div class="cha" id="chA" hidden></div><div class="chr" id="chR" hidden></div>
+    <div class="chin"><button id="chP" aria-label="شارك سهم">📡</button><label class="chb" aria-label="أرسل صورة">📷<input type="file" accept="image/*" id="chF" hidden></label>
+      <textarea id="chT" rows="1" placeholder="اكتب رسالة…" aria-label="الرسالة"></textarea><button id="chV" class="chs" aria-label="رسالة صوتية">🎙️</button></div></div>`);
+  $("#sheet").classList.add("full","chat");
+  $("#chX").onclick=chClose;const T=$("#chT"),V=$("#chV");
+  T.oninput=()=>{T.style.height="auto";T.style.height=Math.min(120,T.scrollHeight)+"px";const has=T.value.trim();V.textContent=has?"➤":"🎙️";V.setAttribute("aria-label",has?"أرسل":"رسالة صوتية")};
+  V.onclick=()=>{const tx=T.value.trim();if(tx){T.value="";T.oninput();chSend({text:tx.slice(0,4000)})}else chVoice()};
+  $("#chF").onchange=e=>{chPickImg(e.target.files[0]);e.target.value=""};$("#chP").onclick=chCardPick;
+  await chPoll();chRender(true);clearInterval(CH_T);CH_T=setInterval(async()=>{if(!CH.open||document.hidden)return;if(await chPoll())chRender()},3000)}
+function chClose(){CH.open=false;clearInterval(CH_T);if(CH.rec){CH.recCancel=true;CH.rec.stop()}$("#sheet").classList.remove("chat");closeSheet()}
+setInterval(()=>{if(USER&&!CH.open&&!document.hidden)chPoll()},30000);
+
 function showAnalysis(x){
   if(x.kind==="scout"&&!x.error)return showScout(x);
   if(x.kind==="news"&&x.news&&!x.error)return showNews(x);
@@ -921,8 +1084,8 @@ function showAnalysis(x){
     <div class="mut" style="font-size:12px;margin-top:8px;text-align:center">مؤشرات مساعدة وليست توصية · ${esc(new Date(x.at).toLocaleTimeString("ar-SA",{hour:"numeric",minute:"2-digit"}))}</div>`);
   $("#x").onclick=closeSheet;$("#again").onclick=()=>analyzeSheet();
   const b=$("#addW");if(b&&!inW)b.onclick=()=>{setWatch(watchList().concat([x.ticker]),"إضافة سهم",{type:"watch_add",sym:x.ticker});closeSheet();toast(`انضاف ${x.ticker} للرادار`)}}
-function openSheet(html){$("#sheet").innerHTML=html;$("#sheet").classList.remove("full");$("#sheet").scrollTop=0;$("#sheet").classList.add("show");$("#sbg").style.display="block"}
-function closeSheet(){$("#sheet").classList.remove("show","full");$("#sbg").style.display="none"}
+function openSheet(html){$("#sheet").innerHTML=html;$("#sheet").classList.remove("full","chat");$("#sheet").scrollTop=0;$("#sheet").classList.add("show");$("#sbg").style.display="block"}
+function closeSheet(){if(CH.open){CH.open=false;clearInterval(CH_T)}$("#sheet").classList.remove("show","full","chat");$("#sbg").style.display="none"}
 $("#sbg").onclick=closeSheet;
 
 function entrySheet(t){
@@ -1100,6 +1263,7 @@ function settingsSheet(){
     <div class="card" style="padding:12px 14px">
       <label class="f" style="border:0;padding:4px 0">تيليجرام<button class="sw ${s.notify_tg!==false?"on":""}" id="nTG" role="switch" aria-checked="${s.notify_tg!==false}" aria-label="تنبيهات تيليجرام"></button></label>
       <label class="f" style="border:0;padding:4px 0">إشعارات التطبيق<button class="sw ${s.notify_app?"on":""}" id="nAPP" role="switch" aria-checked="${!!s.notify_app}" aria-label="إشعارات التطبيق"></button></label>
+      <label class="f" style="border:0;padding:4px 0">إشعار رسائل الشات<button class="sw ${s.chat_notify!==false?"on":""}" id="nCHAT" role="switch" aria-checked="${s.chat_notify!==false}" aria-label="إشعار رسائل الشات"></button></label>
       <label class="f" style="border:0;padding:4px 0">تنبيه الأخبار المهمة لأسهم رادارك<button class="sw ${s.news_alerts!==false?"on":""}" id="nNEWS" role="switch" aria-checked="${s.news_alerts!==false}" aria-label="تنبيه الأخبار المهمة"></button></label>
       <div id="nMsg" class="mut" style="font-size:13px;min-height:18px" aria-live="polite">${pushHint()}</div>
     </div>
@@ -1116,7 +1280,7 @@ function settingsSheet(){
   if(!owner)tgSetup();
   let tpm=s.tp_mode==="manual"?"manual":"auto";
   [["tpA","auto"],["tpM","manual"]].forEach(([id,v])=>$("#"+id).onclick=e=>{e.preventDefault();tpm=v;$("#tpA").classList.toggle("on",v==="auto");$("#tpM").classList.toggle("on",v==="manual");$("#manualBox").hidden=v==="auto";$("#autoNote").hidden=v!=="auto"});
-  ["nTG","nNEWS","trOn","drOn"].forEach(id=>$("#"+id).onclick=e=>{e.preventDefault();const b=$("#"+id);b.classList.toggle("on");b.setAttribute("aria-checked",b.classList.contains("on"))});
+  ["nTG","nNEWS","nCHAT","trOn","drOn"].forEach(id=>$("#"+id).onclick=e=>{e.preventDefault();const b=$("#"+id);b.classList.toggle("on");b.setAttribute("aria-checked",b.classList.contains("on"))});
   $("#nAPP").onclick=async e=>{e.preventDefault();const b=$("#nAPP"),on=!b.classList.contains("on");
     if(on){const r=await pushEnable();if(!r.ok){$("#nMsg").textContent=r.msg;return}
       STATE.settings={...S(),push_subs:upsertSub(S().push_subs,r.sub)};$("#nMsg").textContent="✅ اشتغلت إشعارات التطبيق على هالجوال"}
@@ -1129,7 +1293,7 @@ function settingsSheet(){
   $("#ok").onclick=()=>{const ns={...s};
     document.querySelectorAll("[data-k]").forEach(i=>{const k=i.dataset.k;ns[k]=k==="lots"?i.value.split(",").map(Number).filter(x=>x>0):i.dataset.str?i.value.trim():Number(i.value)});
     ns.time_stop_enabled=$("#ts").classList.contains("on");
-    ns.tp_mode=tpm;ns.notify_tg=$("#nTG").classList.contains("on");ns.news_alerts=$("#nNEWS").classList.contains("on");ns.trail_on=$("#trOn").classList.contains("on");ns.daily_report=$("#drOn").classList.contains("on");ns.notify_app=$("#nAPP").classList.contains("on");ns.push_subs=S().push_subs||[];
+    ns.tp_mode=tpm;ns.notify_tg=$("#nTG").classList.contains("on");ns.news_alerts=$("#nNEWS").classList.contains("on");ns.chat_notify=$("#nCHAT").classList.contains("on");ns.trail_on=$("#trOn").classList.contains("on");ns.daily_report=$("#drOn").classList.contains("on");ns.notify_app=$("#nAPP").classList.contains("on");ns.push_subs=S().push_subs||[];
     {const shown=Math.round(cashSar()/(s.currency==="USD"?USD_SAR:1));
      if(Math.round(ns.cash_sar)===shown)ns.cash_sar=cashSar(); // ما تغيّر
      else if(s.currency==="USD")ns.cash_sar=Math.round(ns.cash_sar*USD_SAR*100)/100;} // الخانة كانت بالدولار
@@ -1173,6 +1337,7 @@ $("#book").onclick=()=>{if(!USER)return;if(LOCKED){toast("اكتب كلمة سر
 async function refresh(){await Promise.all([loadData(),loadState()]);render();heartbeat();loadPresence()}
 $("#anz").onclick=()=>{if(!USER)return;analyzeSheet()};
 $("#scout").onclick=()=>{if(!USER)return;scoutSheet()};
+$("#chat").onclick=()=>{if(!USER)return;chatSheet()};
 $("#perfBtn").onclick=()=>{if(!USER)return;perfSheet()};
 $("#bell").onclick=()=>{if(!USER)return;bellSheet()};
 $("#refresh").onclick=()=>USER&&refresh().then(()=>toast("تحدّث"));

@@ -2191,6 +2191,46 @@ def run_grid():
 SCOUT_FILTERS = "cap_largeover,fa_netmargin_pos,fa_roe_o15,fa_debteq_u1,fa_epsqoq_pos,sh_avgvol_o1000,sh_price_o10"
 
 
+def read_box(fname):
+    """يقرأ ملف مشفّر من فرع state."""
+    try:
+        if OFFLINE_DIR:
+            p = os.path.join(OFFLINE_DIR, fname)
+            raw = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
+        else:
+            raw = json.loads(http_get(f"https://api.github.com/repos/{REPO}/contents/{fname}?ref=state",
+                                      headers={"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github.raw"}))
+        return open_box(raw, fname) if raw else None
+    except Exception as e:
+        log(f"تعذر قراءة {fname} ({e})")
+        return None
+
+
+def run_chat_notify():
+    """رسالة جديدة في شات الفريق: نبلّغ الباقين (تيليجرام/إشعار التطبيق حسب اختيار كل واحد)."""
+    uid, mid = os.environ.get("PRESENCE_USER", ""), os.environ.get("REQ_ID", "")
+    US = users()
+    u = next((x for x in US if x["id"] == uid), None)
+    box = read_box(f"chat_{uid}.json") if u else None
+    m = next((x for x in (box or {}).get("msgs", []) if x.get("id") == mid), None)
+    if not m or m.get("del"):
+        log("الشات: ما لقيت الرسالة")
+        return
+    c = m.get("card") or {}
+    body = (m.get("text") or "").strip() or ("📷 صورة" if m.get("img") else "🎙️ رسالة صوتية" if m.get("voice")
+                                            else f"📡 {c.get('sym', '')} · {c.get('price', '')}$" if c else "رسالة")
+    if m.get("text") and m.get("img"):
+        body = "📷 " + body
+    for v in US:
+        if v["id"] == uid:
+            continue
+        S = _route(v["id"])
+        if S.get("chat_notify") is False:
+            continue
+        deliver(v["id"], f"💬 {u['name']}: {body[:400]}")
+    log(f"الشات: بلّغت عن رسالة {u['name']}")
+
+
 def run_scout(uid):
     cols = ",".join(str(i) for i in range(0, 130))
     rows = finviz_csv("export.ashx", {"v": "152", "f": SCOUT_FILTERS, "c": cols, "o": "-relativevolume"})
@@ -2420,6 +2460,9 @@ def main():
         return
     if MODE == "tglink":
         run_tglink()
+        return
+    if MODE == "chat":
+        run_chat_notify()
         return
     if MODE == "presence":
         uid = os.environ.get("PRESENCE_USER", "")
