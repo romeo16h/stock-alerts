@@ -24,6 +24,7 @@ import stats
 import news
 import monitor
 import archive
+import learn
 import indicators
 import strategies
 
@@ -1017,6 +1018,8 @@ def tp_for(S, t, suggest):
 
 ODDS_CACHE = {}
 MON_TAB = {}   # t -> (اليوم, جدول التوقع من الأرشيف)
+MODELS = {}    # t -> (اليوم, النموذج المتعلم)
+LIVE = {}      # t -> أعمدة آخر شموع (لسياق السوق QQQ)
 
 
 def long_for(t, c1, S):
@@ -1033,10 +1036,29 @@ def long_for(t, c1, S):
             hist = [b for b in long if b["t"][:10] < day] or long
             ind_l = indicators.compute_scalp(hist, int(S["bb_len"]), float(S["bb_mult"]), int(S["rsi_len"]))
             tab = MON_TAB[t] = (day, monitor.build_table(hist, ind_l))
+            if t != "QQQ":
+                qh = [b for b in archive.long_series("QQQ", []) if b["t"][:10] < day]
+                Qh = learn.prep(qh, indicators.compute_scalp(qh)) if len(qh) > 100 else None
+                M = learn.train(learn.prep(hist, ind_l), Qh)
+                MODELS[t] = (day, M)
+                if M:
+                    log(f"{t}: تدرّب النموذج على {M['n']} حالة من {M['days']} يوم" + (f" · دقة الاختبار {M['acc']['hit']}%" if M.get("acc") else ""))
         except Exception as e:
             log(f"{t}: تعذر بناء جدول التوقع ({e})")
             tab = (day, None)
     return long, tab[1]
+
+
+def model_now(t, c1, ind):
+    M = (MODELS.get(t) or (None, None))[1]
+    if not M:
+        return None
+    try:
+        P = learn.prep(c1, ind)
+        return learn.predict(M, P, LIVE.get("QQQ"))
+    except Exception as e:
+        log(f"{t}: تعذر توقع النموذج ({e})")
+        return None
 
 
 def hold_view(t, pos, price, ind, c1, S, lv, f, now):
@@ -1269,6 +1291,7 @@ def cycle(prev, fund, test=False):
     bt_cache = prev.get("_bt", {})
     setup_hist = prev.get("_setup_hist", {})
     perf = prev.get("_perf", [])
+    tune_ = learn.tune(perf)
     hold, mon, hold_last = {}, {}, dict(prev.get("_hold_last") or {})
     fc_log, fc_acc, fc_now = list(prev.get("_fc_log") or []), dict(prev.get("_fc_acc") or {}), {}
     peaks, pev, trail = dict(prev.get("_peaks") or {}), dict(prev.get("_pos_ev") or {}), {}
@@ -1323,10 +1346,22 @@ def cycle(prev, fund, test=False):
         except Exception as e:
             log(f"{t}: تعذر تحديث الأرشيف ({e})")
         long_t, tab_t = long_for(t, c1, S)
+        if t == "QQQ":
+            try:
+                LIVE["QQQ"] = learn.prep(c1, ind)
+            except Exception:
+                pass
+        md_t = model_now(t, c1, ind)
         try:
             fc_t = monitor.forecast(c1, ind, table=tab_t)
+            if fc_t and md_t:
+                fc_t["model"] = md_t
+                for it_ in fc_t["items"]:
+                    if it_["h"] == 30:
+                        it_["up_table"], it_["up"] = it_["up"], md_t["p"]
+                fc_t["label"] = "يميل للصعود" if md_t["p"] >= 58 else "يميل للنزول" if md_t["p"] <= 42 else "متعادل"
             monitor.journal(fc_log, fc_acc, t, c1, fc_t)
-            fc_now[t] = {"fc": fc_t, "acc": monitor.accuracy(fc_acc.get(t)), "days": archive.days(t) or None}
+            fc_now[t] = {"fc": fc_t, "model": md_t, "acc": monitor.accuracy(fc_acc.get(t)), "days": archive.days(t) or None}
         except Exception as e:
             log(f"{t}: تعذر سجل التوقع ({e})")
         sg = suggest.get(t)
@@ -1385,6 +1420,11 @@ def cycle(prev, fund, test=False):
                 us_ = user_stats.get(key)
                 if us_ and us_["n"] >= 5:
                     q += 5 if us_["rate"] >= 70 else -5 if us_["rate"] < 45 else 0
+                tn_ = tune_.get(f"{t}|{key}")
+                if tn_:  # التطبيق يعدّل نفسه من نتائج تنبيهاته الأخيرة
+                    q += tn_["adj"]
+                    reason += (f" · 🧠 مخفّف: نجح {tn_['rate']}% بس من آخر {tn_['n']}" if tn_["adj"] < 0
+                               else f" · 🧠 مدعوم: نجح {tn_['rate']}% من آخر {tn_['n']}")
                 q = clamp(q)
                 status = "buy" if q >= S["min_quality"] else "wait"
                 setup = {"key": key, "name": strategies.NAMES[key], "reason": reason, "quality": q,
@@ -1448,7 +1488,7 @@ def cycle(prev, fund, test=False):
                 try:
                     avg_ = sum(e["px"] * e["qty"] for e in us["open"][t]["entries"]) / sum(e["qty"] for e in us["open"][t]["entries"])
                     mon.setdefault(u["id"], {})[t] = {**monitor.analyze(c1, ind, price, avg_, sup_lvl[0] if sup_lvl else None, res_lvl[0] if res_lvl else None, long=long_t, table=tab_t),
-                                                      "acc": monitor.accuracy(fc_acc.get(t))}
+                                                      "acc": monitor.accuracy(fc_acc.get(t)), "model": md_t}
                 except Exception as e:
                     log(f"{t}: تعذرت إحصائيات المراقبة ({e})")
                 if hv:
@@ -1503,6 +1543,8 @@ def cycle(prev, fund, test=False):
         news_alerts(watch_by, US, states, prev, out, now)
     except Exception as e:
         log(f"تنبيهات الأخبار: {e}")
+        out.setdefault("_news_arch", prev.get("_news_arch") or {})
+        out.setdefault("news_learn", prev.get("news_learn") or {})
     # صفقات الفريق المفتوحة — للمشاهدة في التطبيق (data.json مشفر بكلمة سر الفريق)
     team = []
     for u in US:
@@ -1534,6 +1576,11 @@ def cycle(prev, fund, test=False):
     out["mon"] = mon
     out["_fc_log"], out["_fc_acc"] = fc_log, {k: v for k, v in fc_acc.items() if k in watch}
     out["fc"] = fc_now
+    out["tune"] = tune_
+    try:
+        out["team_learn"] = learn.team(US, states)
+    except Exception as e:
+        log(f"تعذر تحليل صفقات الفريق ({e})")
     live_pids = {f"{u['id']}|{t}|{p['entries'][0]['t']}" for u in US for t, p in (states[u["id"]].get("open") or {}).items() if p.get("entries")}
     out["_peaks"] = {k: v for k, v in peaks.items() if k in live_pids}
     out["_pos_ev"] = {k: v for k, v in pev.items() if k in live_pids}
@@ -1748,8 +1795,28 @@ def news_alerts(watch_by, US, states, prev, out, now):
     first = "_news_seen" not in prev
     if not first and time.time() - (prev.get("_news_at") or 0) < 600:
         out["_news_seen"], out["_news_at"] = sorted(seen)[-800:], prev.get("_news_at")
+        out["_news_arch"], out["news_learn"] = prev.get("_news_arch") or {}, prev.get("news_learn") or {}
         return
     tick = list(dict.fromkeys(t for u in US for t in watch_by[u["id"]]))
+    narch = {k: v for k, v in (prev.get("_news_arch") or {}).items() if k in tick}
+    for t in tick:
+        s_ = news_summary(t)
+        if not s_:
+            continue
+        lst = narch.setdefault(t, [])
+        have = {x["u"] for x in lst}
+        for g in s_["groups"]:
+            for x in g["items"]:
+                if x["url"] not in have and x["cat"] != "market":
+                    lst.append({"u": x["url"], "ny": learn.news_ny(x["t"]), "cat": x["cat"], "sent": x["sent"], "imp": x["imp"]})
+                    have.add(x["url"])
+        del lst[:-300]
+        try:
+            learn.news_react(lst, archive.bars(t))
+        except Exception as e:
+            log(f"{t}: تعذر حساب تفاعل الأخبار ({e})")
+    nl = {t: learn.news_stats(v) for t, v in narch.items()}
+    out["_news_arch"], out["news_learn"] = narch, nl
     for t in tick:
         s_ = news_summary(t)
         if not s_:
@@ -1762,9 +1829,12 @@ def news_alerts(watch_by, US, states, prev, out, now):
                 age = (now - datetime.fromisoformat(x["t"])).total_seconds() / 60
                 if first or x["cat"] not in news.STRONG or x["imp"] < 4 or age > 90 or x["sent"] == "neu":
                     continue
+                hs = (nl.get(t) or {}).get(f"{x['cat']}|{x['sent']}")
                 txt = "\n".join([f"📰 خبر مهم · {t}",
                                   f"{'🟢 إيجابي' if x['sent'] == 'pos' else '🔴 سلبي'} · {x['cat_ar']}",
-                                  x["title"], f"{x['source']} · قبل {age:.0f} دقيقة", when()])
+                                  x["title"], f"{x['source']} · قبل {age:.0f} دقيقة"]
+                                 + ([f"🧠 تاريخيًا بعد خبر مثله: طلع {hs['up']}% من {hs['n']} مرة · متوسط {hs['avg']:+.2f}% خلال ساعة"] if hs and hs["n"] >= 5 else [])
+                                 + [when()])
                 for u in US:
                     if t in watch_by[u["id"]] and states[u["id"]]["settings"].get("news_alerts", True):
                         ch = user_chat(u, states[u["id"]])

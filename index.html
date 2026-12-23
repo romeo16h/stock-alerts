@@ -115,7 +115,7 @@ footer{text-align:center;margin-top:20px}
 <button class="sec fold" data-fold="radar" aria-expanded="true"><span>الرادار <span class="fc" id="fc_radar"></span></span><span class="car">▾</span></button>
 <div class="fbody" data-fb="radar"><div class="watch" id="watch"></div>
 <div id="radar"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 68 · 23 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 69 · 23 ديسمبر 2026</div></footer>
 
 <div class="sheet-bg" id="sbg"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -256,6 +256,11 @@ async function pushEnable(){const h=pushHint();if(h)return{ok:false,msg:h};
     if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(vk)});
     return{ok:true,sub:JSON.parse(JSON.stringify(sub))}}catch(e){return{ok:false,msg:"ما قدرت أفعّل الإشعارات: "+(e.message||e)}}}
 let MON_T=null;
+function modelBlock(md){if(!md)return`<div class="mut" style="font-size:13px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">🧠 النموذج المتعلم يبدأ لما يتجمع 300 حالة في الأرشيف.</div>`;
+  const c=md.p>=58?"var(--g)":md.p<=42?"var(--r)":"#f2c14e";
+  return`<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><div class="row"><span style="font-weight:700">🧠 النموذج المتعلم</span><b style="color:${c};font-size:17px">${md.p}% يطلع خلال 30د</b></div>
+    ${md.drivers.length?`<div style="font-size:13px;margin-top:4px">أكثر شي مأثر الحين: ${md.drivers.map(([n,k])=>`<span style="color:${k==="ok"?"var(--g)":"var(--r)"}">${k==="ok"?"▲":"▼"} ${esc(n)}</span>`).join(" · ")}</div>`:""}
+    <div class="mut" style="font-size:12px;margin-top:4px">يتدرّب كل يوم على ${md.n} حالة من ${md.days} يوم · يحسب سياق السوق (QQQ) ووقت الجلسة${md.acc?` · دقته على أيام ما شافها: <b style="color:${md.acc.hit>=60?"var(--g)":md.acc.hit<50?"var(--r)":"#f2c14e"}">${md.acc.hit}%</b> من ${md.acc.n} توقع واثق`:""}</div></div>`}
 function accLine(a){if(!a||a.conf<10)return`<div style="font-size:13px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">🎯 التطبيق يراجع توقعاته بنفسه كل 30 دقيقة — الدقة تظهر بعد 10 توقعات واثقة${a?` (عنده ${a.conf})`:""}</div>`;
   const c=a.hit>=60?"var(--g)":a.hit<50?"var(--r)":"#f2c14e";
   return`<div style="font-size:13px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">🎯 دقة توقعاته على هالسهم: <b style="color:${c}">صح ${a.hit}%</b> <span class="mut">من ${a.conf} توقع واثق منذ ${esc(a.since)}</span>${a.hit<50?`<div style="color:var(--r);margin-top:2px">التوقع على هالسهم ضعيف حاليًا — لا تعتمد عليه</div>`:""}</div>`}
@@ -271,6 +276,7 @@ function monStats(m,p,x){if(!m)return`<div class="card mut" style="margin-top:12
   o+=H("🔮","توقع حركة السهم")+(fc?`<div class="card" style="padding:12px 14px"><div class="row"><span class="mut" style="font-size:13px">من المرات اللي كان فيها بنفس وضعه الحين</span>${pill(fc.label,fc.label.includes("صعود")?"var(--g)":fc.label.includes("نزول")?"var(--r)":"#f2c14e")}</div>
     <div class="prof" style="grid-template-columns:repeat(${fc.items.length},1fr);margin-top:8px">${fc.items.map(f=>`<div><div class="l">بعد ${f.h} د</div><div class="v n ${f.up>=55?"up":f.up<=45?"dn":""}">${f.up}%</div><div class="s">يطلع · الوسيط ${N((f.med>0?"+":"")+f.med+"%")}</div>${meter(f.up)}</div>`).join("")}</div>
     <div class="mut" style="font-size:12px;margin-top:6px">من ${fc.items[0].n} حالة مشابهة في ${m.days||"؟"} يوم محفوظ (فوق/تحت VWAP + RSI + زخم آخر 5 د)</div>
+    ${modelBlock(m.model)}
     ${accLine(m.acc)}</div>`:`<div class="card mut" style="font-size:13px">ما فيه حالات مشابهة كفاية للتوقع الحين.</div>`);
   const b=m.back;
   if(p.px<p.avg)o+=H("⏳","متى يرجع لمتوسطك؟")+(b?`<div class="card" style="padding:12px 14px"><div class="mut" style="font-size:13px">يحتاج يطلع <b class="n" style="color:var(--tx)">${N(b.need+"%")}</b> عشان يرجع ${N(f2(p.avg))}</div>
@@ -345,6 +351,7 @@ function perfSheet(){const P=DATA?.perf,lab={pullback:"ارتداد المنتص
   const ic={win:"✅",loss:"❌",time:"⏱"},hm=t=>new Date(t).toLocaleString("ar-SA",{weekday:"short",hour:"numeric",minute:"2-digit"});
   openSheet(`<div class="row"><span class="sym">📈 أداء التنبيهات</span><button class="mut" id="x">إغلاق</button></div>
     <div class="grid2" style="margin-top:10px"><button class="btn bg" data-rp="sum">📋 تقرير ملخص</button><button class="btn bn" data-rp="det">🔍 تقرير مفصّل</button></div>
+    <button class="btn bn" id="lrn" style="margin-top:8px;width:100%">🧠 تعلّم من صفقاتكم</button>
     <div class="mut" style="font-size:13px">كل تنبيه فرصة يرسله الرادار يتسجل ويتابع: وصل الهدف ✅، ضرب الوقف ❌، أو خلصت 30 دقيقة بدون حسم ⏱.</div>
     ${!A?`<div class="card mut" style="margin-top:12px">${P?.open?`فيه ${P.open} تنبيه قيد المتابعة — النتائج تطلع هنا أول ما تنحسم.`:"لسا ما فيه تنبيهات مسجلة — يبدأ التسجيل مع أول تنبيه فرصة."}</div>`:`
     <div class="card" style="margin-top:12px;text-align:center">
@@ -358,7 +365,7 @@ function perfSheet(){const P=DATA?.perf,lab={pullback:"ارتداد المنتص
     ${Object.entries(DATA?.suggest||{}).map(([t,v])=>`<div class="kv"><span>${esc(t)}</span><span>${v.best?N(`هدف ${v.best.tg}% · وقف ${v.best.sp}%`)+` <span class="mut" style="font-size:12px">· متوسط ${v.best.ev>=0?"+":""}${v.best.ev.toFixed(2)}% · ${v.best.n} صفقة</span>`:`<span class="mut">ما فيه تركيبة رابحة</span>`}</span></div>`).join("")||`<div class="mut">يطلع بعد أول تحديث للماسح.</div>`}
     ${P?.recent?.length?h("آخر التنبيهات")+P.recent.slice(0,25).map(r=>`<div class="kv"><span>${r.res?ic[r.res]:"⏳"} <b>${esc(r.sym)}</b> <span class="mut" style="font-size:12px">${lab[r.key]||r.key} · ${hm(r.at)}</span></span><span>${r.res?`<span class="n ${r.pnl>=0?"up":"dn"}">${r.pnl>=0?"+":""}${(+r.pnl).toFixed(2)}%</span> <span class="mut" style="font-size:12px">${r.mins}د</span>`:`<span class="mut">قيد المتابعة</span>`}</span></div>`).join(""):""}
     <div class="mut" style="font-size:12px;margin-top:12px;text-align:center">النتائج على سعر التنبيه بدون عمولة · مؤشرات وليست توصية</div>`);
-  $("#x").onclick=closeSheet;document.querySelectorAll("[data-rp]").forEach(b=>b.onclick=()=>{REP.tab=b.dataset.rp;reportSheet()})}
+  $("#x").onclick=closeSheet;$("#lrn").onclick=()=>learnSheet();document.querySelectorAll("[data-rp]").forEach(b=>b.onclick=()=>{REP.tab=b.dataset.rp;reportSheet()})}
 function bigN(v){if(v==null)return"-";for(const[d,u]of[[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"]])if(Math.abs(v)>=d)return(v/d).toFixed(2)+u;return Math.round(v).toLocaleString("en-US")}
 function profileBlock(p,price){if(!p||(!p.market_cap&&!p.high52))return"";
   const hi=p.high52,lo=p.low52,pos=hi&&lo&&price&&hi>lo?Math.min(100,Math.max(0,(price-lo)/(hi-lo)*100)):null,pct=(a,b)=>((a/b-1)*100);
@@ -756,6 +763,25 @@ function historySheet(){const L=STATE.analyses||[];
   $("#sheet").classList.add("full");
   $("#x").onclick=closeSheet;$("#newA").onclick=()=>analyzeSheet();
   document.querySelectorAll("[data-hi]").forEach(b=>b.onclick=()=>viewAnalysis(L[+b.dataset.hi].res,true))}
+function newsLearn(t){const L=DATA?.news_learn?.[t],C_={analysts:"المحللين",earnings:"الأرباح",risk:"المخاطر والتنظيم",deals:"الصفقات والاستحواذ",products:"المنتجات",people:"الإدارة"};if(!L||!Object.keys(L).length)return`<div class="card mut" style="font-size:13px;margin:6px 0">🧠 التطبيق يحفظ كل خبر وحركة السهم بعده — بيطلع لك كيف يتفاعل ${esc(t)} مع كل نوع خبر لما تتجمع حالات كفاية.</div>`;
+  return`<div class="card" style="padding:10px 14px;margin:6px 0"><div style="font-weight:700;margin-bottom:4px">🧠 كيف يتفاعل ${esc(t)} مع الأخبار (خلال ساعة)</div>${Object.entries(L).sort((a,b)=>b[1].n-a[1].n).map(([k,v])=>{const[c,s_]=k.split("|");
+    return`<div class="kv"><span>${C_[c]||esc(c)} · ${s_==="pos"?"🟢 إيجابي":s_==="neg"?"🔴 سلبي":"محايد"} <span class="mut" style="font-size:12px">(${v.n})</span></span><b class="n ${v.avg>=0?"up":"dn"}">طلع ${v.up}% · ${sgn(v.avg)}</b></div>`}).join("")}</div>`}
+function learnSheet(who){const T=DATA?.team_learn||{},me=USER.id,own=isOwner();who=who||(own?"_team":me);
+  const r=T[who],B={pre:"قبل الافتتاح",open:"أول ساعة",mid:"منتصف الجلسة",close:"آخر ساعة",post:"بعد الإغلاق"},nm=id=>id==="_team"?"الفريق كله":(USERS.find(u=>u.id===id)?.name||id);
+  const tabs=(own?["_team",...USERS.map(u=>u.id)]:[me,"_team"]).map(id=>`<button data-lw="${id}" class="${id===who?"on":""}">${esc(id===me&&!own?"أنا":nm(id))}</button>`).join("");
+  const grp=(tt,g,lab)=>g&&Object.keys(g).length?`<div style="font-weight:700;margin-top:10px">${tt}</div>${Object.entries(g).filter(([,v])=>v).sort((a,b)=>b[1].win-a[1].win).map(([k,v])=>`<div class="kv"><span>${esc(lab?.[k]||k)} <span class="mut" style="font-size:12px">· ${v.n} · فوز ${v.win}%</span></span><b class="n ${v.sar>=0?"up":"dn"}">${M(v.sar,1)}</b></div>`).join("")}`:"";
+  const tn=Object.entries(DATA?.tune||{}),SL={pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"اختراق"};
+  openSheet(`<div class="row"><span class="sym">🧠 تعلّم من صفقاتكم</span><button class="mut" id="x">إغلاق</button></div>
+    <div class="seg2" style="grid-template-columns:repeat(${Math.min(4,(own?USERS.length+1:2))},1fr);margin-top:10px">${tabs}</div>
+    ${!r?`<div class="card mut" style="margin-top:12px;text-align:center">ما فيه صفقات مقفلة في آخر 60 يوم.</div>`:`
+    <div class="prof" style="margin-top:12px"><div><div class="l">الصفقات</div><div class="v n">${r.all.n}</div></div><div><div class="l">نسبة الفوز</div><div class="v n ${r.all.win>=50?"up":"dn"}">${r.all.win}%</div></div>
+      <div><div class="l">متوسط الربح</div><div class="v n up">${r.all.avg_w!=null?"+"+r.all.avg_w+"%":"-"}</div></div><div><div class="l">متوسط الخسارة</div><div class="v n dn">${r.all.avg_l!=null?r.all.avg_l+"%":"-"}</div></div></div>
+    <div class="card" style="text-align:center;margin-top:10px"><div class="big n ${r.all.sar>=0?"up":"dn"}" style="font-size:26px">${M(r.all.sar,1)}</div><div class="mut">صافي آخر 60 يوم</div></div>
+    ${r.tips.length?`<div class="card" style="margin-top:10px;padding:10px 14px"><div style="font-weight:700;margin-bottom:4px">💡 وش تعلّم التطبيق</div>${r.tips.map(x=>`<div style="font-size:14px;padding:3px 0">${esc(x)}</div>`).join("")}</div>`:`<div class="mut" style="font-size:13px;margin-top:8px">النصائح تطلع لما يصير عندكم 4 صفقات أو أكثر في كل مجموعة.</div>`}
+    ${grp("حسب وقت الدخول",r.bucket,B)}${grp("حسب السهم",r.sym)}${grp("حسب مدة الصفقة",r.dur)}${grp("التعزيز",r.adds)}`}
+    <div style="font-weight:700;margin-top:14px">🧠 تنبيهات عدّلها التطبيق بنفسه</div>
+    ${tn.length?tn.map(([k,v])=>{const[s_,kk]=k.split("|");return`<div class="kv"><span>${esc(s_)} · ${SL[kk]||esc(kk)} <span class="mut" style="font-size:12px">نجح ${v.rate}% من ${v.n}</span></span><b style="color:${v.adj<0?"var(--r)":"var(--g)"}">${v.adj<0?"مخفّف":"مدعوم"}</b></div>`}).join(""):`<div class="mut" style="font-size:13px">ما فيه — كل الإعدادات أداها طبيعي آخر أسبوعين. لو إعداد فشل أكثر من 60% (8 تنبيهات أو أكثر) التطبيق يخففه تلقائي.</div>`}`);
+  $("#sheet").classList.add("full");$("#x").onclick=closeSheet;document.querySelectorAll("[data-lw]").forEach(b=>b.onclick=()=>learnSheet(b.dataset.lw))}
 function showNews(x){const s=x.news,M_={pos:["🟢 إيجابي","var(--g)","var(--gbg)"],neg:["🔴 سلبي","var(--r)","rgba(240,93,93,.13)"],mixed:["🟡 مختلط","#f2c14e","rgba(242,193,78,.13)"]}[s.mood];
   const tag=t=>({pos:`<span style="font-size:11px;border-radius:6px;padding:1px 6px;background:var(--gbg);color:var(--g)">إيجابي</span>`,neg:`<span style="font-size:11px;border-radius:6px;padding:1px 6px;background:rgba(240,93,93,.13);color:var(--r)">سلبي</span>`,neu:`<span style="font-size:11px;border-radius:6px;padding:1px 6px;background:var(--card2);color:var(--mut)">محايد</span>`})[t];
   const ago=t=>agoAr(Date.now()-new Date(t));
@@ -768,6 +794,7 @@ function showNews(x){const s=x.news,M_={pos:["🟢 إيجابي","var(--g)","var
       <div style="font-size:18px;font-weight:700;color:${M_[1]}">الجو العام: ${M_[0]}</div>
       <div class="mut" style="font-size:13px">إيجابي ${s.pos} · سلبي ${s.neg} · محايد ${s.neu}${s.topic_ar?` — أكثر موضوع: ${esc(s.topic_ar)}`:""}</div></div>
     ${profileBlock(x.profile,null)}
+    ${newsLearn(x.ticker)}
     <div style="font-weight:700;margin-top:6px">⭐ أهم الأخبار</div>${s.top.map(item).join("")}
     <details style="margin-top:10px"><summary style="color:var(--g);cursor:pointer">كل الأخبار حسب النوع ▾</summary>
       ${s.groups.map(g=>`<div style="font-weight:700;margin:12px 0 2px">${esc(g.name)} <span class="mut" style="font-weight:400;font-size:12px">· ${g.items.length}</span></div>${g.items.map(item).join("")}`).join("")}</details>
