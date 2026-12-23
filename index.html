@@ -141,7 +141,7 @@ footer{text-align:center;margin-top:20px}
 <button class="sec fold" data-fold="radar" aria-expanded="true"><span>الرادار <span class="fc" id="fc_radar"></span></span><span class="car">▾</span></button>
 <div class="fbody" data-fb="radar"><div class="watch" id="watch"></div>
 <div id="radar"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 79 · 23 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">80</span> · 24 ديسمبر 2026</div></footer>
 
 <div class="sheet-bg" id="sbg"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -1419,6 +1419,37 @@ function presencePing(){
 }
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){presencePing();heartbeat()}else heartbeat("hidden")});
 setInterval(()=>{if(USER&&!document.hidden){heartbeat();if(isOwner())loadPresence()}},30000);
+/* ===== وش الجديد ===== */
+const APP_VER=80;
+const NEWS_LOG={
+  80:{title:"وش الجديد",items:["🆕 نافذة «وش الجديد» تطلع لك مرة وحدة مع كل تحديث"]}
+};
+const TOUR=[
+ ["📡","الرادار","يراقب أسهمك كل دقيقة ويطلع لك الفرص مع 🟢 سعر الدخول و🎯 سعر البيع و🛑 الوقف. زر 🔔/🔕 عند كل سهم يوقف تنبيهاته أو يشغّلها."],
+ ["🎯","نمط الفرص (⚙︎)","⚡ تلقائي: كل الفرص · 🎯 فرصة فرصة: لما تقبل فرصة تتوقف الفرص الجديدة لين تقفل صفقتك."],
+ ["🛡","صفقاتك المفتوحة","فحص كل 20 ثانية، حكم 🟢 بيع / 🟡 انتظر مع الأسباب، وقف متحرك اختياري، وتنبيه للحركات القوية."],
+ ["🛰","غرفة المراقبة","لكل صفقة: اتجاه السهم، توقع حركته، متى يرجع لمتوسطك لو خسران، الدعم والمقاومة، وسجل الصفقة لحظة بلحظة."],
+ ["🔎","التحليل","⚡ لحظي · 📊 إحصائي من 5 سنوات · 🎯 فرصة دخول؟ (اليوم ولا تنتظر الافتتاح) · 📰 ملخص الأخبار — مع سجل لكل تحاليلك."],
+ ["🧭","الباحث","يدوّر في السوق على أقوى 5 فرص من الشركات القوية ماليًا، مع الهدف والوقف وليش هي فرصة."],
+ ["🧠","يتعلم بنفسه","يحفظ تاريخ كل سهم ويكبر كل يوم، يتدرّب عليه، يراجع توقعاته ويقيس دقته، ويخفف التنبيهات اللي تفشل."],
+ ["📈","التقارير","لو دخلت مع التنبيهات كم كنت بتكسب؟ ملخص ومفصّل، «لو مشيت فرصة فرصة»، و«وش تعلّم التطبيق»، وتقرير يومي بعد الإغلاق."],
+ ["📰","الأخبار","تنبيه الأخبار المهمة لحظة صدورها، وكيف تفاعل السهم مع أخبار مثلها في الماضي."],
+ ["💬","شات الفريق","مثل الواتساب: رسائل، رد، ✓✓، صور، رسائل صوتية، ومشاركة بطاقة سهم."],
+ ["🔔","التنبيهات","على تيليجرام أو إشعار الجوال (تختار من ⚙︎)، وسجل 🔔 لكل تنبيهات اليوم، وتنبيهات سعر على أي سهم."],
+ ["📒","السجل","صفقاتك مقسّمة بالأيام مع ربح كل أسبوع، وتشوف صفقات الفريق."],
+ ["🔒","الأمان","كل بياناتك ورسائلك مشفّرة، وكل واحد له حسابه وقائمة أسهمه."]];
+function whatsNew(){if(!USER)return;const k="seen_ver_"+USER.id;let seen=0;try{seen=+localStorage.getItem(k)||0}catch(e){}
+  if(seen>=APP_VER)return;
+  const first=!seen,vs=Object.keys(NEWS_LOG).map(Number).filter(v=>v>seen&&v<=APP_VER).sort((a,b)=>b-a);
+  const done=()=>{try{localStorage.setItem(k,APP_VER)}catch(e){}closeSheet()};
+  openSheet(first?`<div style="text-align:center;padding-top:6px"><div style="font-size:40px">📡</div><div class="sym" style="font-size:22px">أهلًا ${esc(USER.name)} في رادار الأسهم</div><div class="mut" style="font-size:13px;margin-top:4px">هذي أهم مميزات التطبيق باختصار</div></div>
+      ${TOUR.map(([i,t,d])=>`<div style="display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line)"><div style="font-size:24px;line-height:1">${i}</div><div><b>${t}</b><div class="mut" style="font-size:13px;line-height:1.6;margin-top:2px">${d}</div></div></div>`).join("")}
+      <div class="mut" style="font-size:12px;text-align:center;margin:8px 0">بعد كذا تطلع لك هالنافذة بس لما يكون فيه تحديث جديد</div>
+      <button class="btn bg" id="wnOk" style="width:100%">يلا نبدأ 👍</button>`
+    :`<div style="text-align:center;padding-top:6px"><div style="font-size:40px">✨</div><div class="sym" style="font-size:22px">وش الجديد في التطبيق</div><div class="mut" style="font-size:13px">الإصدار ${APP_VER}</div></div>
+      ${vs.map(v=>`<div class="card" style="margin-top:10px;padding:10px 14px"><div class="mut" style="font-size:12px">الإصدار ${v}</div>${NEWS_LOG[v].items.map(x=>`<div style="padding:4px 0;font-size:14px;line-height:1.6">${esc(x)}</div>`).join("")}</div>`).join("")||`<div class="card mut">تحسينات عامة.</div>`}
+      <button class="btn bg" id="wnOk" style="width:100%;margin-top:12px">تمام 👍</button>`);
+  $("#sheet").classList.add("full");$("#wnOk").onclick=done}
 function showPick(){
   $("#pickList").innerHTML=USERS.map(u=>`<button class="pickbtn" data-user="${esc(u.id)}">${esc(u.name)}</button>`).join("");
   $("#pick").style.display="flex";
@@ -1428,7 +1459,7 @@ function pickUser(id){
   STATE={settings:{...DEF},open:{},closed:[]};
   try{const s=JSON.parse(localStorage.getItem(SK()));if(s)STATE=s}catch(e){}
   $("#who").textContent=`· ${USER.name} ⇄`;$("#pick").style.display="none";render();
-  refresh().then(()=>{if(LOCKED)unlockSheet();else{presencePing();if(needCash())cashSheet()}});
+  refresh().then(()=>{if(LOCKED)unlockSheet();else{presencePing();if(needCash())cashSheet();else whatsNew()}});
 }
 $("#pickList").addEventListener("click",e=>{const b=e.target.closest("[data-user]");if(b)pickUser(b.dataset.user)});
 $("#who").onclick=showPick;
