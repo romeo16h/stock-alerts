@@ -1816,6 +1816,18 @@ def main():
     if MODE == "analyze":
         run_analyze()
         return
+    if MODE == "newsprobe":  # فحص: هل Finviz يعطي الأخبار؟ (للسجل فقط، بدون المفتاح)
+        t = (os.environ.get("TICKER") or "NVDA").upper()
+        for path in (f"news_export.ashx?v=3&t={t}", f"news_export.ashx?t={t}", f"export/news?t={t}"):
+            try:
+                raw = http_get(f"https://elite.finviz.com/{path}&auth={FINVIZ_TOKEN}")
+                lines = raw.splitlines()
+                log(f"{path.split('?')[0]}: {len(lines)} سطر")
+                for ln in lines[:6]:
+                    log("   " + ln[:220])
+            except Exception as e:
+                log(f"{path.split('?')[0]}: خطأ {type(e).__name__} {getattr(e, 'code', '')}")
+        return
     if MODE == "pushtest":  # إشعار تجربة على التطبيق فقط
         uid = os.environ.get("REQ_USER") or users()[0]["id"]
         S = _route(uid)
