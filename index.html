@@ -115,7 +115,7 @@ footer{text-align:center;margin-top:20px}
 <button class="sec fold" data-fold="radar" aria-expanded="true"><span>الرادار <span class="fc" id="fc_radar"></span></span><span class="car">▾</span></button>
 <div class="fbody" data-fb="radar"><div class="watch" id="watch"></div>
 <div id="radar"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 72 · 23 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 73 · 23 ديسمبر 2026</div></footer>
 
 <div class="sheet-bg" id="sbg"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -308,11 +308,11 @@ function monitorSheet(t){const p=posCalc(t);if(!p){MON_T=null;closeSheet();retur
       <div><div class="l">🔒 الوقف المتحرك</div><div class="v n" style="font-size:15px">${tr&&tr.on?(tr.stop?f2(tr.stop):"عند ربح +"+tr.start+"%"):"مطفي"}</div><div class="s">${tr&&tr.on?(tr.stop?`يلحق أعلى سعر ${f2(tr.peak)}`:"يتفعّل لما تربح"):"فعّله من ⚙︎"}</div></div>
       <div><div class="l">متوسط سعر اليوم (VWAP)</div><div class="v n" style="font-size:15px">${f2(iv.vwap)}</div><div class="s">${iv.vwap?(p.px>=iv.vwap?"السعر فوقه ✓ (إيجابي)":"السعر تحته ✗ (سلبي)"):""} · قوة الشراء RSI ${iv.rsi??"-"}</div></div></div>
     ${monStats(DATA?.mon?.[USER.id]?.[t],p,x)}
-    <div style="font-weight:700;margin-top:14px">سجل الصفقة لحظة بلحظة</div>
-    ${evs.map(e=>`<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px"><span class="mut n" style="min-width:48px;font-size:12px">${esc(new Date(e.t).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit"}))}</span><span>${esc(e.x)}</span></div>`).join("")}
+    <div style="font-weight:700;margin-top:14px">سجل الصفقة لحظة بلحظة <span class="mut" style="font-weight:400;font-size:12px">· بتوقيت السوق الأمريكي (نيويورك)</span></div>
+    ${evs.map(e=>`<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px"><span class="mut n" style="min-width:48px;font-size:12px">${esc(new Date(e.t).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit",timeZone:"America/New_York"}))}</span><span>${esc(e.x)}</span></div>`).join("")}
     <div class="mut" style="font-size:12px;margin-top:10px;text-align:center">يتحدث تلقائيًا · الماسح يفحص صفقتك كل 20 ثانية</div>`);
   $("#sheet").classList.add("full");$("#x").onclick=()=>{MON_T=null;closeSheet()}}
-setInterval(async()=>{if(MON_T&&$("#sheet").classList.contains("show")&&!document.hidden&&!PRESSING){await loadData();monitorSheet(MON_T)}else if(!$("#sheet").classList.contains("show"))MON_T=null},20000);
+setInterval(async()=>{if(MON_T&&$("#sheet").classList.contains("show")&&!document.hidden&&!PRESSING){await loadData();const sh=$("#sheet"),y=sh.scrollTop;if(!MON_T)return;monitorSheet(MON_T);sh.scrollTop=y}else if(!$("#sheet").classList.contains("show"))MON_T=null},20000);
 let REP={tab:"sum",days:7};
 const REP_OPEN=new Set();
 function repIn(p,d){if(d===0)return true;const a=new Date(p.at),t0=new Date();t0.setHours(0,0,0,0);return d===1?a>=t0:a>=new Date(t0-(d-1)*864e5)}
