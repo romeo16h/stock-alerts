@@ -115,7 +115,7 @@ footer{text-align:center;margin-top:20px}
 <button class="sec fold" data-fold="radar" aria-expanded="true"><span>الرادار <span class="fc" id="fc_radar"></span></span><span class="car">▾</span></button>
 <div class="fbody" data-fb="radar"><div class="watch" id="watch"></div>
 <div id="radar"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 74 · 23 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 75 · 23 ديسمبر 2026</div></footer>
 
 <div class="sheet-bg" id="sbg"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -866,6 +866,11 @@ function showScout(x){const it=x.items||[],C=k=>k==="ok"?"var(--g)":k==="no"?"va
       <div class="mut" style="font-size:12px">${esc(s.company||"")}${s.sector?" · "+esc(s.sector):""}</div>
       <div class="row" style="margin-top:4px"><span class="n" style="font-size:26px;font-weight:800">${N(f2(s.price))}</span><span class="n ${(s.chg||0)>=0?"up":"dn"}">${s.chg==null?"":sgn(s.chg)}</span></div>
       <div>${s.tags.map(pill).join("")}</div>
+      ${s.plan?`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px;text-align:center">
+        <div style="background:var(--card2);border-radius:10px;padding:6px 4px"><div class="mut" style="font-size:11px">🟢 لو دخلت بـ</div><b class="n">${N(f2(s.plan.entry))}</b></div>
+        <div style="background:var(--gbg);border-radius:10px;padding:6px 4px"><div class="mut" style="font-size:11px">🎯 الهدف</div><b class="n up">${N(f2(s.plan.tg))}</b><div class="n up" style="font-size:11px">+${s.plan.tg_pct}%</div></div>
+        <div style="background:rgba(240,93,93,.13);border-radius:10px;padding:6px 4px"><div class="mut" style="font-size:11px">🛑 الوقف</div><b class="n dn">${N(f2(s.plan.sp))}</b><div class="n dn" style="font-size:11px">−${s.plan.sp_pct}%</div></div></div>
+        <div class="mut" style="font-size:12px;margin-top:4px">${s.plan.odds!=null?`وصل الهدف قبل الوقف ${s.plan.odds}% من ${s.plan.n} مرة · `:""}${s.plan.src==="best"?"أفضل هدف ووقف لهالسهم من آخر أسبوعين":"هدفك ووقفك من الإعدادات"}${s.analyst?` · المحللين يستهدفون ${N(f2(s.analyst))}`:""}</div>`:""}
       <div class="mut" style="font-size:13px;margin-top:4px">${s.setup?esc(s.setup.name)+" · ":""}الترند ${esc(s.trend)}${s.model!=null?` · احتمال يطلع خلال 30د ${s.model}%`:""} <span style="font-size:12px">▾ ليش؟</span></div></summary>
       <div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px">
         <div style="font-weight:700">💪 القوة المالية <span class="mut" style="font-weight:400;font-size:12px">(${s.fin.score} من 100)</span></div>

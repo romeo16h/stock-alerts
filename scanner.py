@@ -2216,6 +2216,11 @@ def run_scout(uid):
     cands.sort(reverse=True)
     log(f"الباحث: {len(rows)} شركة قوية ماليًا — أحلل أقوى {min(20, len(cands))}")
     try:
+        u_ = next(x for x in users() if x["id"] == uid)
+        S_ = load_state(u_["file"])["settings"]
+    except Exception:
+        S_ = dict(DEFAULT_SETTINGS)
+    try:
         qc = candles("QQQ", "i1")
         Q = learn.prep(qc, indicators.compute_scalp(qc))
     except Exception:
@@ -2261,6 +2266,22 @@ def run_scout(uid):
                 up = (f["target"] / price - 1) * 100
                 why.append(["ok" if up > 10 else "warn", f"سعر المحللين المستهدف {fmt(f['target'])}$ ({up:+.0f}%)"])
             score += f["fin"] * 0.25
+            # الهدف والوقف لو دخلت بالسعر الحين: أفضل تركيبة لهالسهم من آخر أسبوعين، وإلا أرقام حسابك
+            plan = None
+            try:
+                sg_ = suggest_tp(ind, c1, S_)
+                b_ = sg_.get("best")
+                tg_p, sp_p = (b_["tg"], b_["sp"]) if b_ else (S_["target_pct"], S_["stop_pct"])
+                od_ = history.reach_odds(c1, tg_p, sp_p)
+                plan = {"entry": round(price, 2), "tg_pct": tg_p, "sp_pct": sp_p,
+                        "tg": round(price * (1 + tg_p / 100), 2), "sp": round(price * (1 - sp_p / 100), 2),
+                        "src": "best" if b_ else "settings", "odds": od_["rate"] if od_ else None, "n": od_["n"] if od_ else None}
+                if od_:
+                    score += 8 if od_["rate"] >= 60 else -8 if od_["rate"] < 45 else 0
+                    why.append(["ok" if od_["rate"] >= 60 else "no" if od_["rate"] < 45 else "warn",
+                                f"تاريخيًا وصل هدف +{tg_p}% قبل وقف −{sp_p}% في {od_['rate']}% من {od_['n']} مرة"])
+            except Exception as e:
+                log(f"الباحث: {t} تعذر حساب الهدف ({e})")
             q = clamp(35 + score)
             tags = []
             if (f["margin"] or 0) >= 20: tags.append("ربحية عالية")
@@ -2268,7 +2289,7 @@ def run_scout(uid):
             if f["de"] is not None and f["de"] < 0.3: tags.append("ديون قليلة")
             if (f["epsq"] or 0) >= 20: tags.append("أرباح تنمو")
             out.append({"sym": t, "company": f["company"], "sector": f["sector"], "price": round(price, 2),
-                        "chg": f["chg"], "score": q, "setup": setup, "trend": tr["label"], "model": md["p"] if md else None,
+                        "chg": f["chg"], "score": q, "setup": setup, "plan": plan, "analyst": f["target"], "trend": tr["label"], "model": md["p"] if md else None,
                         "fin": {"score": f["fin"], "margin": f["margin"], "roe": f["roe"], "de": f["de"], "epsq": f["epsq"],
                                 "mcap": f["market_cap"], "cr": f["cr"]}, "tags": tags, "why": why})
         except Exception as e:
@@ -2278,6 +2299,9 @@ def run_scout(uid):
     lines = [f"🧭 الباحث · أقوى الفرص من {len(rows)} شركة قوية ماليًا"]
     for k, x in enumerate(out[:5], 1):
         lines.append(f"{k}. {x['sym']} · {fmt(x['price'])}$ · فرصة {x['score']} · {x['trend']}" + (f" · {x['setup']['name']}" if x["setup"] else ""))
+        if x.get("plan"):
+            p_ = x["plan"]
+            lines.append(f"   🎯 الهدف {fmt(p_['tg'])}$ (+{p_['tg_pct']}%) · 🛑 الوقف {fmt(p_['sp'])}$ (−{p_['sp_pct']}%)")
     lines.append(when())
     return res, "\n".join(lines)
 
