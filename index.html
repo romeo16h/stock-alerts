@@ -115,7 +115,7 @@ footer{text-align:center;margin-top:20px}
 <button class="sec fold" data-fold="radar" aria-expanded="true"><span>الرادار <span class="fc" id="fc_radar"></span></span><span class="car">▾</span></button>
 <div class="fbody" data-fb="radar"><div class="watch" id="watch"></div>
 <div id="radar"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 64 · 23 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 65 · 23 ديسمبر 2026</div></footer>
 
 <div class="sheet-bg" id="sbg"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -393,7 +393,7 @@ function render(){
     const pos=Math.min(100,Math.max(0,(p.px-p.stop)/((p.tgt-p.stop)||1)*100)),tsOn=s.time_stop_enabled,over=tsOn&&p.mins>=s.time_stop_min;
     return `<div class="card guard ${p.pnl<0?"loss":""}">
       <div class="row"><span class="sym">${esc(t)} <span class="mut">· ${N(f0(p.q))} سهم</span></span><span class="big n ${p.pnl>=0?"up":"dn"}">${sgn(p.pnl)}</span></div>
-      <div class="row mut" style="margin-top:4px"><span>متوسط ${N(f2(p.avg))} ← الآن ${N(f2(p.px))}</span><span class="n ${p.usd>=0?"up":"dn"}">${M(p.usd*USD_SAR)}</span></div>
+      <div class="row" style="align-items:flex-end"><div style="display:flex;align-items:baseline;gap:8px;margin-top:6px"><span class="mut" style="font-size:13px">الآن</span><span class="n" style="font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1.1">${N(f2(p.px))}</span><span class="n mut" style="font-size:13px">متوسط ${N(f2(p.avg))}</span></div><span class="n ${p.usd>=0?"up":"dn"}" style="font-weight:700">${M(p.usd*USD_SAR)}</span></div>
       <div class="bar"><i style="right:0;width:${pos}%;background:${p.pnl>=0?"var(--g)":"var(--r)"}"></i></div>
       <div class="row mut" style="margin-top:4px"><span>وقف ${N(f2(p.stop))}</span><span>${tsOn?`<span class="${over?"dn":""}">⏱ ${N(mmss(p.mins))} / ${s.time_stop_min}د</span>`:N(mmss(p.mins))}</span><span>هدف ${N(f2(p.tgt))}</span></div>
       <div class="mut" style="margin-top:4px">${p.nextAdd?`التعزيز ${p.adds+1}/${s.max_adds} عند ${N(f2(p.nextAdd))}`:`استخدمت كل دفعات التعزيز (${s.max_adds})`}</div>
@@ -474,7 +474,7 @@ function renderTeam(){const T=DATA?.team;
     const px=DATA.tickers?.[p.sym]?.price??p.price,pct=px!=null&&p.avg?(px/p.avg-1)*100:null,sar=px!=null?(px-p.avg)*p.q*USD_SAR:null,cl=pct==null?"":pct>=0?"up":"dn";
     return `<div class="card" style="padding:12px 14px">
       <div class="row"><span><b>${p.uid===USER?.id?"أنت":esc(p.name)}</b> · <span class="sym" style="font-size:15px">${esc(p.sym)}</span> · ${N(f0(p.q))} سهم</span><b class="n ${cl}">${pct==null?"-":sgn(pct)}</b></div>
-      <div class="row mut" style="margin-top:4px"><span>متوسط ${N(f2(p.avg))} ← الآن ${N(f2(px))}</span><span class="n ${cl}">${sar==null?"-":M(sar)}</span></div>
+      <div class="row" style="align-items:flex-end"><div style="display:flex;align-items:baseline;gap:8px;margin-top:6px"><span class="mut" style="font-size:13px">الآن</span><span class="n" style="font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1.1">${N(f2(px))}</span><span class="n mut" style="font-size:13px">متوسط ${N(f2(p.avg))}</span></div><span class="n ${cl}" style="font-weight:700">${sar==null?"-":M(sar)}</span></div>
       <div class="mut" style="font-size:12px;margin-top:2px">دخل ${hm(p.entry_t)}${p.adds?` · تعزيز ${p.adds}/${s.max_adds}`:""}</div></div>`}).join("")}
 const FOLD_DEF={team:false,palerts:false,radar:true};
 function foldOpen(k){try{const v=localStorage.getItem("fold_"+k);return v===null?FOLD_DEF[k]:v==="1"}catch(e){return FOLD_DEF[k]}}
