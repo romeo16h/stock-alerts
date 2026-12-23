@@ -15,8 +15,8 @@ def _slope(vals, n=5):
     return (v[-1] / v[0] - 1) * 100 if len(v) >= 2 and v[0] else 0.0
 
 
-def trend(c1, ind):
-    """حكم الترند على 3 أطر: الدقيقة، 5 دقائق، والأيام."""
+def trend(long, _unused, c1, ind):
+    """حكم الترند على 3 أطر: الدقيقة، 5 دقائق، والأيام (الأيام من الأرشيف الطويل)."""
     c = ind["close"]
     i = len(c) - 1
     price = c[i]
@@ -38,7 +38,7 @@ def trend(c1, ind):
         pts += 1 if price >= vw else -1
         R.append(["ok" if price >= vw else "no", f"السعر {'فوق' if price >= vw else 'تحت'} VWAP بـ {abs(price / vw - 1) * 100:.2f}%"])
     days = {}
-    for b in c1:
+    for b in long:
         if _in_session(b):
             days[b["t"][:10]] = b["close"]
     dc = list(days.values())
@@ -46,6 +46,10 @@ def trend(c1, ind):
         d5 = (price / dc[-6] - 1) * 100
         pts += 1 if d5 > 1 else -1 if d5 < -1 else 0
         R.append(["ok" if d5 > 1 else "no" if d5 < -1 else "warn", f"آخر 5 أيام: {d5:+.2f}%"])
+    if len(dc) >= 21:
+        d20 = (price / dc[-21] - 1) * 100
+        pts += 1 if d20 > 3 else -1 if d20 < -3 else 0
+        R.append(["ok" if d20 > 3 else "no" if d20 < -3 else "warn", f"آخر 20 يوم: {d20:+.2f}%"])
     lab = ("صاعد قوي" if pts >= 4 else "صاعد" if pts >= 2 else "هابط قوي" if pts <= -4 else "هابط" if pts <= -2 else "عرضي")
     return {"label": lab, "score": pts, "why": R}
 
@@ -60,7 +64,25 @@ def _state(ind, i):
     return (c >= vw, rb, mom)
 
 
-def forecast(c1, ind, horizons=(15, 30, 60)):
+def build_table(bars, ind, horizons=(15, 30, 60)):
+    """جدول من كل التاريخ المحفوظ: لكل وضع → تغيّر السعر بعد 15/30/60 دقيقة."""
+    H = max(horizons)
+    tab = {}
+    for j in range(25, len(bars) - H, 2):
+        if not _in_session(bars[j]):
+            continue
+        k = _state(ind, j)
+        if k is None:
+            continue
+        d = bars[j]["t"][:10]
+        row = tab.setdefault(k, {h: [] for h in horizons})
+        for h in horizons:
+            if bars[j + h]["t"][:10] == d:
+                row[h].append(round((bars[j + h]["close"] / bars[j]["close"] - 1) * 100, 3))
+    return tab
+
+
+def forecast(c1, ind, horizons=(15, 30, 60), table=None):
     """من كل مرة كان السهم في وضع مشابه (فوق/تحت VWAP + RSI + زخم آخر 5د): كم مرة كان أعلى بعد 15/30/60 دقيقة."""
     i = len(c1) - 1
     key = _state(ind, i)
@@ -68,7 +90,9 @@ def forecast(c1, ind, horizons=(15, 30, 60)):
         return None
     H = max(horizons)
     res = {h: [] for h in horizons}
-    for j in range(25, len(c1) - H, 2):
+    if table is not None:
+        res = {h: list((table.get(key) or {}).get(h, [])) for h in horizons}
+    for j in (range(25, len(c1) - H, 2) if table is None else ()):
         if not _in_session(c1[j]) or _state(ind, j) != key:
             continue
         d = c1[j]["t"][:10]
@@ -145,9 +169,64 @@ def strong_move(c1, ind):
             "dir": "up" if ch5 > 0 else "dn", "rng30": round(rng30, 2)}
 
 
-def analyze(c1, ind, price, avg, sup=None, res=None):
-    out = {"trend": trend(c1, ind), "fc": forecast(c1, ind), "move": strong_move(c1, ind)}
+def recent_sessions(bars, n=60):
+    """آخر n يوم تداول من السلسلة الطويلة."""
+    ds = sorted({b["t"][:10] for b in bars})[-n:]
+    if not ds:
+        return bars
+    first = ds[0]
+    lo = next((i for i, b in enumerate(bars) if b["t"][:10] >= first), 0)
+    return bars[lo:]
+
+
+def analyze(c1, ind, price, avg, sup=None, res=None, long=None, table=None):
+    long = long or c1
+    out = {"trend": trend(long, None, c1, ind),
+           "fc": forecast(c1, ind, table=table), "move": strong_move(c1, ind)}
     if price < avg:
-        out["back"] = back_to_avg(c1, (avg / price - 1) * 100)
+        out["back"] = back_to_avg(recent_sessions(long, 60), (avg / price - 1) * 100)
+    out["days"] = len({b["t"][:10] for b in long if _in_session(b)})
     out["sup"], out["res"] = sup, res
     return out
+
+
+def _plus(t, mins):
+    from datetime import datetime, timedelta
+    return (datetime.strptime(t, "%Y-%m-%d %H:%M") + timedelta(minutes=mins)).strftime("%Y-%m-%d %H:%M")
+
+
+def journal(log, acc, t, c1, fc, h=30, every=10):
+    """التطبيق يراجع نفسه: يسجّل توقع الـ30 دقيقة كل 10 دقائق، وبعد 30 دقيقة يشوف هل صدق."""
+    if not c1:
+        return
+    last = c1[-1]
+    by_t = {b["t"]: b for b in c1[-400:]}
+    keep = []
+    for e in log:
+        if e["s"] != t:
+            keep.append(e)
+            continue
+        tgt = _plus(e["at"], h)
+        if tgt in by_t:
+            up = by_t[tgt]["close"] > e["px"]
+            acc.setdefault(t, []).append([e["p"], 1 if up else 0, e["at"]])
+            del acc[t][:-400]
+        elif e["at"] >= _plus(last["t"], -24 * 60):
+            keep.append(e)
+    log[:] = keep
+    if fc and _in_session(last) and last["t"][11:16] <= "15:30":
+        mine = [e for e in log if e["s"] == t]
+        if not mine or _plus(mine[-1]["at"], every) <= last["t"]:
+            it = next((x for x in fc["items"] if x["h"] == h), None)
+            if it:
+                log.append({"s": t, "at": last["t"], "px": last["close"], "p": it["up"]})
+
+
+def accuracy(rows):
+    """دقة التوقعات الواثقة (فوق 58% أو تحت 42%)."""
+    if not rows:
+        return None
+    conf = [(p, u) for p, u, _ in rows if p >= 58 or p <= 42]
+    hit = sum(1 for p, u in conf if (p >= 58) == bool(u))
+    return {"n": len(rows), "conf": len(conf), "hit": round(100 * hit / len(conf)) if conf else None,
+            "since": rows[0][2][:10]}

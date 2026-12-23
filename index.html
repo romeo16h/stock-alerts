@@ -115,7 +115,7 @@ footer{text-align:center;margin-top:20px}
 <button class="sec fold" data-fold="radar" aria-expanded="true"><span>الرادار <span class="fc" id="fc_radar"></span></span><span class="car">▾</span></button>
 <div class="fbody" data-fb="radar"><div class="watch" id="watch"></div>
 <div id="radar"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 67 · 23 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 68 · 23 ديسمبر 2026</div></footer>
 
 <div class="sheet-bg" id="sbg"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -256,6 +256,9 @@ async function pushEnable(){const h=pushHint();if(h)return{ok:false,msg:h};
     if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(vk)});
     return{ok:true,sub:JSON.parse(JSON.stringify(sub))}}catch(e){return{ok:false,msg:"ما قدرت أفعّل الإشعارات: "+(e.message||e)}}}
 let MON_T=null;
+function accLine(a){if(!a||a.conf<10)return`<div style="font-size:13px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">🎯 التطبيق يراجع توقعاته بنفسه كل 30 دقيقة — الدقة تظهر بعد 10 توقعات واثقة${a?` (عنده ${a.conf})`:""}</div>`;
+  const c=a.hit>=60?"var(--g)":a.hit<50?"var(--r)":"#f2c14e";
+  return`<div style="font-size:13px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">🎯 دقة توقعاته على هالسهم: <b style="color:${c}">صح ${a.hit}%</b> <span class="mut">من ${a.conf} توقع واثق منذ ${esc(a.since)}</span>${a.hit<50?`<div style="color:var(--r);margin-top:2px">التوقع على هالسهم ضعيف حاليًا — لا تعتمد عليه</div>`:""}</div>`}
 function monStats(m,p,x){if(!m)return`<div class="card mut" style="margin-top:12px;font-size:13px;text-align:center">الإحصائيات تظهر مع تحديث الماسح الجاي.</div>`;
   const C=k=>k==="ok"?"var(--g)":k==="no"?"var(--r)":"#f2c14e",I=k=>k==="ok"?"✓":k==="no"?"✗":"!";
   const H=(ic,tt)=>`<div style="font-weight:700;margin-top:14px;margin-bottom:6px">${ic} ${tt}</div>`;
@@ -267,13 +270,14 @@ function monStats(m,p,x){if(!m)return`<div class="card mut" style="margin-top:12
   const fc=m.fc;
   o+=H("🔮","توقع حركة السهم")+(fc?`<div class="card" style="padding:12px 14px"><div class="row"><span class="mut" style="font-size:13px">من المرات اللي كان فيها بنفس وضعه الحين</span>${pill(fc.label,fc.label.includes("صعود")?"var(--g)":fc.label.includes("نزول")?"var(--r)":"#f2c14e")}</div>
     <div class="prof" style="grid-template-columns:repeat(${fc.items.length},1fr);margin-top:8px">${fc.items.map(f=>`<div><div class="l">بعد ${f.h} د</div><div class="v n ${f.up>=55?"up":f.up<=45?"dn":""}">${f.up}%</div><div class="s">يطلع · الوسيط ${N((f.med>0?"+":"")+f.med+"%")}</div>${meter(f.up)}</div>`).join("")}</div>
-    <div class="mut" style="font-size:12px;margin-top:6px">من ${fc.items[0].n} حالة مشابهة بآخر أسبوعين (فوق/تحت VWAP + RSI + زخم آخر 5 د)</div></div>`:`<div class="card mut" style="font-size:13px">ما فيه حالات مشابهة كفاية للتوقع الحين.</div>`);
+    <div class="mut" style="font-size:12px;margin-top:6px">من ${fc.items[0].n} حالة مشابهة في ${m.days||"؟"} يوم محفوظ (فوق/تحت VWAP + RSI + زخم آخر 5 د)</div>
+    ${accLine(m.acc)}</div>`:`<div class="card mut" style="font-size:13px">ما فيه حالات مشابهة كفاية للتوقع الحين.</div>`);
   const b=m.back;
   if(p.px<p.avg)o+=H("⏳","متى يرجع لمتوسطك؟")+(b?`<div class="card" style="padding:12px 14px"><div class="mut" style="font-size:13px">يحتاج يطلع <b class="n" style="color:var(--tx)">${N(b.need+"%")}</b> عشان يرجع ${N(f2(p.avg))}</div>
     <div class="prof" style="grid-template-columns:repeat(4,1fr);margin-top:8px">${b.by.map(z=>`<div><div class="l">خلال ${z.h} د</div><div class="v n">${z.p}%</div>${meter(z.p)}</div>`).join("")}<div><div class="l">قبل الإغلاق</div><div class="v n">${b.day}%</div>${meter(b.day)}</div></div>
     <div style="font-size:13px;margin-top:8px">${b.med_min!=null?`⏱ لما يرجع، عادةً يرجع خلال <b>${b.med_min} دقيقة</b> (الوسيط)`:""}</div>
     <div style="font-size:13px;margin-top:4px;color:${b.worse>=50?"var(--r)":"var(--tx)"}">⚠️ في ${b.worse}% من الحالات نزل ${N(b.need+"%")} زيادة قبل ما يرجع</div>
-    <div class="mut" style="font-size:12px;margin-top:6px">من ${b.n} حالة بآخر أسبوعين</div></div>`:`<div class="card mut" style="font-size:13px">ما فيه بيانات كفاية.</div>`);
+    <div class="mut" style="font-size:12px;margin-top:6px">من ${b.n} حالة في آخر ${Math.min(60,m.days||60)} يوم</div></div>`:`<div class="card mut" style="font-size:13px">ما فيه بيانات كفاية.</div>`);
   const mv=m.move;
   if(mv)o+=H("⚡","الحركة الحين")+`<div class="card" style="padding:12px 14px;${mv.strong?`border-color:${mv.dir==="up"?"var(--g)":"var(--r)"}`:""}"><div class="row"><span class="mut" style="font-size:13px">آخر 5 دقائق</span>${mv.strong?pill(mv.dir==="up"?"🚀 حركة قوية لفوق":"⚠️ حركة قوية لتحت",mv.dir==="up"?"var(--g)":"var(--r)"):pill("حركة عادية","#8b93a7")}</div>
     <div class="prof" style="grid-template-columns:repeat(3,1fr);margin-top:8px"><div><div class="l">التغير</div><div class="v n ${mv.ch5>=0?"up":"dn"}">${sgn(mv.ch5)}</div><div class="s">${mv.mult}× المعتاد</div></div>

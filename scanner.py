@@ -23,6 +23,7 @@ import history
 import stats
 import news
 import monitor
+import archive
 import indicators
 import strategies
 
@@ -1015,6 +1016,27 @@ def tp_for(S, t, suggest):
 
 
 ODDS_CACHE = {}
+MON_TAB = {}   # t -> (اليوم, جدول التوقع من الأرشيف)
+
+
+def long_for(t, c1, S):
+    """السلسلة الطويلة (الأرشيف + الحالي) وجدول التوقع — الجدول ينبني مرة باليوم."""
+    try:
+        long = archive.long_series(t, c1)
+    except Exception as e:
+        log(f"{t}: تعذر قراءة الأرشيف ({e})")
+        long = c1
+    day = c1[-1]["t"][:10] if c1 else ""
+    tab = MON_TAB.get(t)
+    if not tab or tab[0] != day:
+        try:
+            hist = [b for b in long if b["t"][:10] < day] or long
+            ind_l = indicators.compute_scalp(hist, int(S["bb_len"]), float(S["bb_mult"]), int(S["rsi_len"]))
+            tab = MON_TAB[t] = (day, monitor.build_table(hist, ind_l))
+        except Exception as e:
+            log(f"{t}: تعذر بناء جدول التوقع ({e})")
+            tab = (day, None)
+    return long, tab[1]
 
 
 def hold_view(t, pos, price, ind, c1, S, lv, f, now):
@@ -1248,6 +1270,7 @@ def cycle(prev, fund, test=False):
     setup_hist = prev.get("_setup_hist", {})
     perf = prev.get("_perf", [])
     hold, mon, hold_last = {}, {}, dict(prev.get("_hold_last") or {})
+    fc_log, fc_acc, fc_now = list(prev.get("_fc_log") or []), dict(prev.get("_fc_acc") or {}), {}
     peaks, pev, trail = dict(prev.get("_peaks") or {}), dict(prev.get("_pos_ev") or {}), {}
     suggest = dict(prev.get("suggest") or {})
     ny_now = now.astimezone(NY)
@@ -1295,6 +1318,17 @@ def cycle(prev, fund, test=False):
             log(f"{t}: آخر شمعة {c1[-1]['t']} · السعر {c1[-1]['close']}")
         resolve_perf(perf, t, c1)
         ind = indicators.compute_scalp(c1, int(S["bb_len"]), float(S["bb_mult"]), int(S["rsi_len"]))
+        try:
+            archive.merge(t, c1)
+        except Exception as e:
+            log(f"{t}: تعذر تحديث الأرشيف ({e})")
+        long_t, tab_t = long_for(t, c1, S)
+        try:
+            fc_t = monitor.forecast(c1, ind, table=tab_t)
+            monitor.journal(fc_log, fc_acc, t, c1, fc_t)
+            fc_now[t] = {"fc": fc_t, "acc": monitor.accuracy(fc_acc.get(t)), "days": archive.days(t) or None}
+        except Exception as e:
+            log(f"{t}: تعذر سجل التوقع ({e})")
         sg = suggest.get(t)
         if t in watch and (not sg or (after_close and sg.get("day") != ny_now.date().isoformat())):
             try:
@@ -1413,7 +1447,8 @@ def cycle(prev, fund, test=False):
                     log(f"{t}: تعذر حكم بيع/انتظر ({e})")
                 try:
                     avg_ = sum(e["px"] * e["qty"] for e in us["open"][t]["entries"]) / sum(e["qty"] for e in us["open"][t]["entries"])
-                    mon.setdefault(u["id"], {})[t] = monitor.analyze(c1, ind, price, avg_, sup_lvl[0] if sup_lvl else None, res_lvl[0] if res_lvl else None)
+                    mon.setdefault(u["id"], {})[t] = {**monitor.analyze(c1, ind, price, avg_, sup_lvl[0] if sup_lvl else None, res_lvl[0] if res_lvl else None, long=long_t, table=tab_t),
+                                                      "acc": monitor.accuracy(fc_acc.get(t))}
                 except Exception as e:
                     log(f"{t}: تعذرت إحصائيات المراقبة ({e})")
                 if hv:
@@ -1497,6 +1532,8 @@ def cycle(prev, fund, test=False):
     out["suggest"] = {k: v for k, v in suggest.items() if k in watch}
     out["hold"] = hold
     out["mon"] = mon
+    out["_fc_log"], out["_fc_acc"] = fc_log, {k: v for k, v in fc_acc.items() if k in watch}
+    out["fc"] = fc_now
     live_pids = {f"{u['id']}|{t}|{p['entries'][0]['t']}" for u in US for t, p in (states[u["id"]].get("open") or {}).items() if p.get("entries")}
     out["_peaks"] = {k: v for k, v in peaks.items() if k in live_pids}
     out["_pos_ev"] = {k: v for k, v in pev.items() if k in live_pids}
@@ -2106,6 +2143,7 @@ def run_analyze():
 
 
 def main():
+    archive.setup(REPO, GH_TOKEN, STATE_KEY, OFFLINE_DIR, log)
     if MODE == "chatid":
         send_chat_id()
         return
@@ -2213,7 +2251,13 @@ def main():
         return
 
     deadline = time.time() + DEADLINE_MIN * 60
+    arch_saved = time.time() - 3000  # أول حفظ بعد 10 دقائق
     while time.time() < deadline:
+        if time.time() - arch_saved > 3600:
+            n_ = archive.save()
+            arch_saved = time.time()
+            if n_:
+                log(f"الأرشيف: حفظت {n_} ملف")
         now = datetime.now(timezone.utc)
         if not market_open(now):
             ny = now.astimezone(NY)
@@ -2240,6 +2284,11 @@ def main():
             except Exception as e:
                 log(f"خطأ في الفحص السريع: {e}")
         time.sleep(max(3, CFG["loop_seconds"] - (time.time() - start)))
+    try:
+        n_ = archive.save()
+        log(f"الأرشيف: حفظت {n_} ملف قبل الإنهاء")
+    except Exception as e:
+        log(f"تعذر حفظ الأرشيف ({e})")
 
 
 if __name__ == "__main__":
