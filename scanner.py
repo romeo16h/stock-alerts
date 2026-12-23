@@ -1919,7 +1919,7 @@ def run_analyze():
     chat = user_chat(u, load_state(u["file"]))
     if chat:  # المالك، أو الموظف اللي ربط تيليجرامه
         tg_send(text, chat=chat)
-    log(f"{t}: تم التحليل ({kind}: {res.get('status') or res.get('verdict') or str(res.get('stats', {}).get('days')) + ' يوم'})")
+    log(f"{t}: تم التحليل ({kind}: {res.get('status') or res.get('verdict') or (res.get('news') or {}).get('mood') or str((res.get('stats') or {}).get('days')) + ' يوم'})")
     if res.get("timing"):
         tm_ = res["timing"]
         log(f"   اليوم/بكرة: {tm_['pick']} · أرخص بكرة {tm_['cheaper']}% · فجوة ±{tm_['gap_abs']}% · أول30د {tm_.get('open30')}")
