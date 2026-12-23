@@ -19,6 +19,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .n{font-family:var(--mono);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
 .mut{color:var(--mut);font-size:12px}
 header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:10px 0 8px}
+.mutebtn{width:34px;height:30px;border-radius:9px;background:var(--card2);font-size:15px;display:flex;align-items:center;justify-content:center}.mutebtn.off{background:var(--rbg)}
 .hicons{display:flex;gap:8px;width:100%;justify-content:space-between;margin-top:10px}
 .hicons .icon{flex:1;height:42px;position:relative}
 .badge{position:absolute;top:-5px;inset-inline-end:-5px;min-width:18px;height:18px;border-radius:9px;background:var(--r);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px}
@@ -140,7 +141,7 @@ footer{text-align:center;margin-top:20px}
 <button class="sec fold" data-fold="radar" aria-expanded="true"><span>الرادار <span class="fc" id="fc_radar"></span></span><span class="car">▾</span></button>
 <div class="fbody" data-fb="radar"><div class="watch" id="watch"></div>
 <div id="radar"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 77 · 23 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار 78 · 23 ديسمبر 2026</div></footer>
 
 <div class="sheet-bg" id="sbg"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -153,7 +154,7 @@ const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
 const USD_SAR = 3.75;
 const isUSD=()=>S().currency==="USD";
 function M(sar,signed,alt){const u=alt?!isUSD():isUSD(),v=(sar||0)/(u?USD_SAR:1),sg=signed?(v>=0?"+":"-"):(v<0?"-":""),n=Math.round(Math.abs(v)).toLocaleString("en-US");return "\u2066"+(u?`${sg}$${n}`:`${sg}${n}\u00A0\u20C1`)+"\u2069"}
-const DEF = {capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,close_warn_min:15,vol_window_min:1,stat_move_pct:3,stat_days:5,trail_start_pct:0.3,trail_gap_pct:0.3,pos_summary_min:0,report_lot:30};
+const DEF = {opp_mode:"auto",muted:[],capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,close_warn_min:15,vol_window_min:1,stat_move_pct:3,stat_days:5,trail_start_pct:0.3,trail_gap_pct:0.3,pos_summary_min:0,report_lot:30};
 let DATA=null, STATE={settings:{...DEF},open:{},closed:[]}, SHA=null, OPENED=new Set(), LOCKED=false, BADPASS=false;
 let USERS=[{id:"rami",name:"رامي",file:"state.json"},{id:"badr",name:"بدر",file:"state_badr.json"},{id:"asem",name:"عاصم",file:"state_asem.json"}], USER=null;
 const SK=()=>"state_"+(USER?USER.id:"x");
@@ -350,6 +351,8 @@ function reportSheet(){if(REP.tab==="learn")return learnReport();
   const tot=it.reduce((a,p)=>a+pl(p),0),w=it.filter(p=>p.res==="win").length,l=it.filter(p=>p.res==="loss").length;
   const grp=f=>{const g={};it.forEach(p=>{const k=f(p);(g[k]=g[k]||[]).push(p)});return Object.entries(g).map(([k,a])=>({k,n:a.length,win:Math.round(100*a.filter(p=>p.res==="win").length/a.length),sum:a.reduce((s,p)=>s+pl(p),0)})).sort((a,b)=>b.sum-a.sum)};
   const bySym=grp(p=>p.sym),bySet=grp(p=>p.key),byB=grp(p=>p.bucket);
+  const seq=(()=>{let busy=0;const a=[];it.slice().sort((x,y)=>x.at<y.at?-1:1).forEach(p=>{const t0=+new Date(p.at);if(t0>=busy){a.push(p);busy=t0+(p.mins||30)*6e4+6e4}});return a})();
+  const sTot=seq.reduce((a,p)=>a+pl(p),0),sW=seq.filter(p=>p.res==="win").length,sL=seq.filter(p=>p.res==="loss").length;
   const seg=(k,v,l)=>`<button data-rep="${k}:${v}" class="${REP[k]===v?"on":""}">${l}</button>`;
   const gRow=(name,g)=>`<div class="kv"><span>${name} <span class="mut" style="font-size:12px">· ${g.n} · فوز ${g.win}%</span></span><b class="n ${g.sum>=0?"up":"dn"}">${M(g.sum,1)}</b></div>`;
   openSheet(`<div class="row"><span class="sym">📈 تقرير التنبيهات</span><button class="mut" id="x">إغلاق</button></div>
@@ -358,7 +361,12 @@ function reportSheet(){if(REP.tab==="learn")return learnReport();
     ${since&&cnt(0)===cnt(1)?`<div class="mut" style="font-size:12px;margin-bottom:4px">سجل الأداء بدأ ${esc(new Date(since).toLocaleDateString("ar-SA-u-nu-latn",{weekday:"long",day:"numeric",month:"long"}))} — كل التنبيهات المنتهية لين الحين من اليوم، عشان كذا الثلاثة نفس الشي. بتفرق مع الأيام.</div>`:""}
     <div class="mut" style="font-size:13px">لو دخلت كل تنبيه بـ <b>${lot}%</b> من رأس مالك (${M(amt)} للصفقة) — تتغير من ⚙︎</div>
     ${!it.length?`<div class="card mut" style="margin-top:12px;text-align:center">ما فيه تنبيهات منتهية في هالفترة على أسهم رادارك.</div>`:REP.tab==="sum"?`
-    <div class="card" style="text-align:center;margin-top:12px"><div class="big n ${tot>=0?"up":"dn"}" style="font-size:28px">${M(tot,1)}</div><div class="mut">صافي الربح لو دخلت معها كلها (قبل العمولة)</div></div>
+    <div class="card" style="margin-top:12px;border-color:${S().opp_mode==="one"?"var(--g)":"var(--line)"}"><div class="row"><b>🎯 لو مشيت فرصة فرصة</b>${S().opp_mode==="one"?`<span class="pill buy" style="font-size:11px">نمطك</span>`:""}</div>
+      <div class="mut" style="font-size:12px">تدخل أول فرصة، وتتجاهل اللي بعدها لين تنتهي صفقتك (هدف أو وقف أو 30 دقيقة)، وبعدها الفرصة اللي بعدها</div>
+      <div class="big n ${sTot>=0?"up":"dn"}" style="font-size:26px;text-align:center;margin-top:6px">${M(sTot,1)}</div>
+      <div class="prof" style="margin-top:6px"><div><div class="l">صفقات</div><div class="v n">${seq.length} <span class="mut" style="font-size:12px">من ${it.length}</span></div></div><div><div class="l">وصلت الهدف</div><div class="v n up">${sW}${seq.length?` · ${Math.round(100*sW/seq.length)}%`:""}</div></div>
+        <div><div class="l">ضربت الوقف</div><div class="v n dn">${sL}</div></div><div><div class="l">ما حسمت</div><div class="v n">${seq.length-sW-sL}</div></div></div></div>
+    <div class="card" style="text-align:center;margin-top:10px;border-color:${S().opp_mode!=="one"?"var(--g)":"var(--line)"}"><div class="mut" style="font-size:13px">⚡ لو دخلت كل التنبيهات${S().opp_mode!=="one"?" (نمطك)":""}</div><div class="big n ${tot>=0?"up":"dn"}" style="font-size:24px">${M(tot,1)}</div><div class="mut" style="font-size:12px">قبل العمولة · صعب تدخلها كلها مع بعض</div></div>
     <div class="prof">
       <div><div class="l">عدد التنبيهات</div><div class="v n">${it.length}</div></div>
       <div><div class="l">وصلت الهدف</div><div class="v n up">${w} · ${Math.round(100*w/it.length)}%</div></div>
@@ -528,13 +536,16 @@ function render(){
         ${lock?`<span class="wx" role="img" aria-label="${esc(t)} عليه صفقة مفتوحة">🔒</span>`:`<button class="wx" data-wdel="${esc(t)}" aria-label="حذف ${esc(t)}">✕</button>`}</span>`}).join("")
       +(wl.length<MAX_TICKERS?`<button class="wchip add" data-wadd="1">＋ سهم</button>`:""):"";
   if(!d){$("#radar").innerHTML=`<div class="card mut">أول ما يشتغل الماسح بتظهر الفرص هنا.</div>`;}
-  else $("#radar").innerHTML=Object.entries(d.tickers).filter(([t,x])=>!x.invalid&&(wl.includes(t)||STATE.open[t])).map(([t,x])=>{
+  else $("#radar").innerHTML=(oppPaused()?`<div class="card" style="border-color:var(--y);background:var(--ybg);color:var(--y);padding:10px 14px">⏸ الفرص موقفة · أنت في صفقة ${esc(Object.keys(STATE.open).join("، "))}<div style="font-size:12px;color:var(--tx);margin-top:2px">ترجع الفرص لما تقفل الصفقة (نمط فرصة فرصة)</div></div>`:"")+Object.entries(d.tickers).filter(([t,x])=>!x.invalid&&(wl.includes(t)||STATE.open[t])).map(([t,x])=>{
     const st=x.setup,lab={buy:"فرصة",wait:"انتظر",avoid:"تجنب"}[x.status]||"انتظر",iv=x.ind||{},fu=x.fundamental||{};
     return `<div class="card ${OPENED.has(t)?"open":""}" data-card="${esc(t)}">
       <div class="row" style="align-items:flex-start"><div><div class="sym" style="font-size:15px">${esc(t)}</div>
         <div style="display:flex;align-items:baseline;gap:8px;margin-top:2px"><span class="n" style="font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1.1">${f2(x.price)}</span>
         <span class="n ${x.change_pct>=0?"up":"dn"}" style="font-size:15px;font-weight:700">${x.change_pct==null?"":sgn(x.change_pct)}</span></div></div>
-        <span class="pill ${x.status}">${lab}${st&&st.quality!=null?` · ${st.quality}`:""}</span></div>
+        <div style="display:flex;gap:6px;align-items:center"><button class="mutebtn ${isMuted(t)?"off":""}" data-mute="${esc(t)}" aria-label="${isMuted(t)?"شغّل تنبيهات":"أوقف تنبيهات"} ${esc(t)}">${isMuted(t)?"🔕":"🔔"}</button>
+        <span class="pill ${x.status}">${lab}${st&&st.quality!=null?` · ${st.quality}`:""}</span></div></div>
+      ${isMuted(t)?`<div class="mut" style="font-size:12px;margin-top:4px">🔕 تنبيهات ${esc(t)} موقفة — اضغط 🔕 تشغّلها</div>`:""}
+      ${x.status==="buy"&&oppPaused()&&!STATE.open[t]?`<div class="mut" style="font-size:12px;margin-top:4px">⏸ ما وصلك تنبيه هالفرصة — أنت في صفقة (نمط فرصة فرصة)</div>`:""}
       <div class="mut" style="margin-top:6px">${st?`${esc(st.name)} — ${esc(st.reason)}${st.rate!=null?` · نجح ${st.rate}% من ${st.n}`:""}`:"لا يوجد إعداد الحين"}</div>
       ${spark(x.spark,x.spark_vwap)}
       <div class="det">
@@ -555,7 +566,7 @@ function render(){
         <div class="kv"><span class="mut">هدف المحللين</span>${N(f2(fu.target))}${x.upside_pct!=null?` <span class="n ${x.upside_pct>=0?"up":"dn"}">(${sgn(x.upside_pct)})</span>`:""}</div>
         <div class="kv"><span class="mut">التقييم (فني · مالي)</span>${N(`${x.score} (${x.tech} · ${x.fund})`)}</div>
       </div>
-      ${STATE.open[t]?"":`<button class="btn bg" style="margin-top:10px" data-q="${esc(t)}">دخلت</button>`}
+      ${STATE.open[t]?"":x.status==="buy"&&!oppPaused()?`<button class="btn bg" style="margin-top:10px" data-q="${esc(t)}">✅ قبول الفرصة ودخلت</button>`:`<button class="btn bg" style="margin-top:10px" data-q="${esc(t)}">دخلت</button>`}
     </div>`}).join("");
 
   const today=new Date().toDateString(),cl=(STATE.closed||[]).filter(c=>new Date(c.exit_t).toDateString()===today);
@@ -1270,6 +1281,9 @@ function settingsSheet(){
     ${F("vol_window_min","الأسهم المتداولة — آخر كم دقيقة (1–30)")}
     ${F("stat_move_pct","التحليل الإحصائي — نسبة الحركة %")}
     ${F("stat_days","التحليل الإحصائي — خلال كم يوم")}
+    <div class="sec">نمط الفرص</div>
+    <div class="seg2" style="margin-top:0"><button id="omA" class="${(s.opp_mode||"auto")!=="one"?"on":""}">⚡ تلقائي — كل الفرص</button><button id="omO" class="${s.opp_mode==="one"?"on":""}">🎯 فرصة فرصة</button></div>
+    <div class="mut" id="omNote" style="font-size:13px;margin-bottom:8px">${s.opp_mode==="one"?"لما تقبل فرصة وتدخل، تتوقف تنبيهات الفرص الجديدة لين تقفل الصفقة بربح أو خسارة. تنبيهات صفقتك المفتوحة تكمل عادي.":"توصلك كل الفرص حتى وأنت داخل صفقة."}</div>
     ${F("min_quality","أقل جودة للتنبيه")}${F("close_warn_min","تنبيه قبل الإغلاق (دقيقة)")}
     <div class="sec">كلمة سر الصفقات (التشفير) — نفس اللي في GitHub Secrets باسم STATE_KEY</div>
     <input class="wide" id="pw" type="password" autocomplete="off" placeholder="كلمة سر طويلة" value="${esc(pass())}">
@@ -1278,7 +1292,9 @@ function settingsSheet(){
     <input class="wide" id="tk" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(localStorage.getItem("gh_token")||"")}">`:""}
     <button class="btn bg" id="ok" style="margin-top:14px">حفظ</button>`);
   if(!owner)tgSetup();
-  let tpm=s.tp_mode==="manual"?"manual":"auto";
+  let tpm=s.tp_mode==="manual"?"manual":"auto",omd=s.opp_mode==="one"?"one":"auto";
+  [["omA","auto"],["omO","one"]].forEach(([id,v])=>$("#"+id).onclick=e=>{e.preventDefault();omd=v;$("#omA").classList.toggle("on",v==="auto");$("#omO").classList.toggle("on",v==="one");
+    $("#omNote").textContent=v==="one"?"لما تقبل فرصة وتدخل، تتوقف تنبيهات الفرص الجديدة لين تقفل الصفقة بربح أو خسارة. تنبيهات صفقتك المفتوحة تكمل عادي.":"توصلك كل الفرص حتى وأنت داخل صفقة."});
   [["tpA","auto"],["tpM","manual"]].forEach(([id,v])=>$("#"+id).onclick=e=>{e.preventDefault();tpm=v;$("#tpA").classList.toggle("on",v==="auto");$("#tpM").classList.toggle("on",v==="manual");$("#manualBox").hidden=v==="auto";$("#autoNote").hidden=v!=="auto"});
   ["nTG","nNEWS","nCHAT","trOn","drOn"].forEach(id=>$("#"+id).onclick=e=>{e.preventDefault();const b=$("#"+id);b.classList.toggle("on");b.setAttribute("aria-checked",b.classList.contains("on"))});
   $("#nAPP").onclick=async e=>{e.preventDefault();const b=$("#nAPP"),on=!b.classList.contains("on");
@@ -1293,7 +1309,7 @@ function settingsSheet(){
   $("#ok").onclick=()=>{const ns={...s};
     document.querySelectorAll("[data-k]").forEach(i=>{const k=i.dataset.k;ns[k]=k==="lots"?i.value.split(",").map(Number).filter(x=>x>0):i.dataset.str?i.value.trim():Number(i.value)});
     ns.time_stop_enabled=$("#ts").classList.contains("on");
-    ns.tp_mode=tpm;ns.notify_tg=$("#nTG").classList.contains("on");ns.news_alerts=$("#nNEWS").classList.contains("on");ns.chat_notify=$("#nCHAT").classList.contains("on");ns.trail_on=$("#trOn").classList.contains("on");ns.daily_report=$("#drOn").classList.contains("on");ns.notify_app=$("#nAPP").classList.contains("on");ns.push_subs=S().push_subs||[];
+    ns.tp_mode=tpm;ns.opp_mode=omd;ns.notify_tg=$("#nTG").classList.contains("on");ns.news_alerts=$("#nNEWS").classList.contains("on");ns.chat_notify=$("#nCHAT").classList.contains("on");ns.trail_on=$("#trOn").classList.contains("on");ns.daily_report=$("#drOn").classList.contains("on");ns.notify_app=$("#nAPP").classList.contains("on");ns.push_subs=S().push_subs||[];
     {const shown=Math.round(cashSar()/(s.currency==="USD"?USD_SAR:1));
      if(Math.round(ns.cash_sar)===shown)ns.cash_sar=cashSar(); // ما تغيّر
      else if(s.currency==="USD")ns.cash_sar=Math.round(ns.cash_sar*USD_SAR*100)/100;} // الخانة كانت بالدولار
@@ -1313,7 +1329,12 @@ function settingsSheet(){
 
 addEventListener("pointerdown",()=>{PRESSING=true},true);
 ["pointerup","pointercancel"].forEach(v=>addEventListener(v,()=>setTimeout(()=>{PRESSING=false},50),true));
+function isMuted(t){return (STATE.settings?.muted||[]).includes(t)}
+function oppPaused(){return STATE.settings?.opp_mode==="one"&&Object.keys(STATE.open||{}).length>0}
+function toggleMute(t){if(LOCKED){toast("اكتب كلمة سر الصفقات أول");return}const m=new Set(STATE.settings.muted||[]);const off=!m.has(t);off?m.add(t):m.delete(t);
+  STATE.settings.muted=[...m];saveState("",true);render();toast(off?`🔕 وقّفت كل تنبيهات ${t}`:`🔔 رجعت تنبيهات ${t}`)}
 document.addEventListener("click",e=>{
+  const mu=e.target.closest("[data-mute]");if(mu){e.stopPropagation();return toggleMute(mu.dataset.mute)}
   const hs=e.target.closest("details.hold>summary");if(hs){const h=hs.parentElement;h.open?HOLD_OPEN.delete(h.dataset.hold):HOLD_OPEN.add(h.dataset.hold);return}
   const q=e.target.closest("[data-q]"),a=e.target.closest("[data-add]"),x=e.target.closest("[data-exit]"),c=e.target.closest("[data-card]");
   if(e.target.closest("[data-recover]")){e.preventDefault();return recoverPass()}

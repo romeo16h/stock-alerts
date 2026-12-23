@@ -303,8 +303,15 @@ def push_send(subs, text):
 ALERT_LOG = []  # كل تنبيه انرسل في هالدورة — ينحفظ في سجل التنبيهات 🔔
 
 
+ALERT_SYM = [None]  # السهم اللي نرسل عنه الحين (عشان زر إيقاف تنبيهات السهم)
+
+
 def deliver(uid, text):
     """يرسل للحساب حسب اختياره: تيليجرام، إشعار التطبيق، أو الاثنين."""
+    S0 = _route(uid)
+    if ALERT_SYM[0] and ALERT_SYM[0] in (S0.get("muted") or []):
+        log(f"{ALERT_SYM[0]}: تنبيهاته موقفة عند {uid} — ما أرسلت")
+        return
     ALERT_LOG.append({"u": uid, "t": datetime.now(timezone.utc).isoformat(timespec="seconds"), "x": text[:900]})
     S = _route(uid)
     if S.get("notify_tg", True):
@@ -890,6 +897,7 @@ def price_alerts(US, states, out, alerts, now):
             k = f"pa|{u['id']}|{aid}"
             if k in alerts or a.get("fired"):
                 continue
+            ALERT_SYM[0] = t
             if (d == "below" and price <= px) or (d == "above" and price >= px):
                 alerts[k] = now.isoformat(timespec="seconds")
                 head = f"🔻 نزل تحت {fmt(px)}$" if d == "below" else f"🔺 وصل {fmt(px)}$"
@@ -899,6 +907,7 @@ def price_alerts(US, states, out, alerts, now):
                 if chat:
                     tg_send(txt, chat=chat)
                 log(f"{t}: تنبيه سعر {d} {px} ({u['id']})")
+    ALERT_SYM[0] = None
 
 
 BASE_Q = {"pullback": 60, "lower_band": 55, "breakout": 55}
@@ -1223,6 +1232,7 @@ def fast_watch(state):
     now = datetime.now(timezone.utc)
     syms = sorted({t for u in US for t in (states[u["id"]].get("open") or {})})
     for t in syms:
+        ALERT_SYM[0] = t
         try:
             c1 = candles(t, "i1")
         except Exception:
@@ -1330,6 +1340,7 @@ def cycle(prev, fund, test=False):
         last[q["sym"]] = q
     out["watch_q"] = sorted(last.values(), key=lambda q: q["t"] or "")[-20:]
     for t in syms:
+        ALERT_SYM[0] = t
         old = prev.get("tickers", {}).get(t, {})
         try:
             c1 = candles(t, "i1")
@@ -1471,6 +1482,10 @@ def cycle(prev, fund, test=False):
                     lots = " · ".join(f"{p}%={int(cap * p / 100 / price)}" for p in S["lots"])
                     lines += ["━━━━━━━━━━", f"الجودة {q} · الكميات: {lots}", when()]
                     for ch in [c for c in chats if t in watch_by.get(c[5:], [])]:  # بس اللي السهم في راداره
+                        su_ = states[ch[5:]]
+                        if su_["settings"].get("opp_mode") == "one" and su_.get("open"):
+                            log(f"{t}: فرصة ما انرسلت لـ {ch[5:]} — نمط فرصة فرصة وعنده صفقة مفتوحة")
+                            continue
                         tg_send("\n".join(lines), chat=ch)
                     log(f"{t}: فرصة {key} ({q})")
 
@@ -1546,6 +1561,7 @@ def cycle(prev, fund, test=False):
         }
         summary.append(f"{t}: {fmt(price)} — {setup['name'] if setup else 'لا إعداد'}")
 
+    ALERT_SYM[0] = None
     price_alerts(US, states, out, alerts, now)
     try:
         news_alerts(watch_by, US, states, prev, out, now)
@@ -1859,11 +1875,13 @@ def news_alerts(watch_by, US, states, prev, out, now):
                                   x["title"], f"{x['source']} · قبل {age:.0f} دقيقة"]
                                  + ([f"🧠 تاريخيًا بعد خبر مثله: طلع {hs['up']}% من {hs['n']} مرة · متوسط {hs['avg']:+.2f}% خلال ساعة"] if hs and hs["n"] >= 5 else [])
                                  + [when()])
+                ALERT_SYM[0] = t
                 for u in US:
                     if t in watch_by[u["id"]] and states[u["id"]]["settings"].get("news_alerts", True):
                         ch = user_chat(u, states[u["id"]])
                         if ch:
                             tg_send(txt, chat=ch)
+                ALERT_SYM[0] = None
                 log(f"{t}: خبر مهم — {x['title'][:60]}")
     out["_news_seen"], out["_news_at"] = sorted(seen)[-800:], time.time()
 
@@ -2540,6 +2558,7 @@ def main():
                 time.sleep(wait)
             try:
                 fast_watch(state)
+                ALERT_SYM[0] = None
             except Exception as e:
                 log(f"خطأ في الفحص السريع: {e}")
         time.sleep(max(3, CFG["loop_seconds"] - (time.time() - start)))
