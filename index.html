@@ -141,7 +141,7 @@ footer{text-align:center;margin-top:20px}
 <button class="sec fold" data-fold="radar" aria-expanded="true"><span>الرادار <span class="fc" id="fc_radar"></span></span><span class="car">▾</span></button>
 <div class="fbody" data-fb="radar"><div class="watch" id="watch"></div>
 <div id="radar"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">80</span> · 24 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">81</span> · 24 ديسمبر 2026</div></footer>
 
 <div class="sheet-bg" id="sbg"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -154,7 +154,7 @@ const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
 const USD_SAR = 3.75;
 const isUSD=()=>S().currency==="USD";
 function M(sar,signed,alt){const u=alt?!isUSD():isUSD(),v=(sar||0)/(u?USD_SAR:1),sg=signed?(v>=0?"+":"-"):(v<0?"-":""),n=Math.round(Math.abs(v)).toLocaleString("en-US");return "\u2066"+(u?`${sg}$${n}`:`${sg}${n}\u00A0\u20C1`)+"\u2069"}
-const DEF = {opp_mode:"auto",muted:[],capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,close_warn_min:15,vol_window_min:1,stat_move_pct:3,stat_days:5,trail_start_pct:0.3,trail_gap_pct:0.3,pos_summary_min:0,report_lot:30};
+const DEF = {opp_mode:"auto",one_lot_pct:25,muted:[],capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,close_warn_min:15,vol_window_min:1,stat_move_pct:3,stat_days:5,trail_start_pct:0.3,trail_gap_pct:0.3,pos_summary_min:0,report_lot:30};
 let DATA=null, STATE={settings:{...DEF},open:{},closed:[]}, SHA=null, OPENED=new Set(), LOCKED=false, BADPASS=false;
 let USERS=[{id:"rami",name:"رامي",file:"state.json"},{id:"badr",name:"بدر",file:"state_badr.json"},{id:"asem",name:"عاصم",file:"state_asem.json"}], USER=null;
 const SK=()=>"state_"+(USER?USER.id:"x");
@@ -348,11 +348,14 @@ function reportSheet(){if(REP.tab==="learn")return learnReport();
   const since=base.length?base.reduce((a,p)=>p.at<a?p.at:a,base[0].at):null;
   const lot=+S().report_lot||30,amt=capitalSar()*lot/100,pl=p=>amt*p.pnl/100,lab={pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"اختراق"};
   const bk={pre:"قبل الافتتاح",open:"أول الجلسة",mid:"منتصف الجلسة",close:"آخر الجلسة",post:"بعد الإغلاق"},ic={win:"✅",loss:"❌",time:"⏱"};
-  const tot=it.reduce((a,p)=>a+pl(p),0),w=it.filter(p=>p.res==="win").length,l=it.filter(p=>p.res==="loss").length;
-  const grp=f=>{const g={};it.forEach(p=>{const k=f(p);(g[k]=g[k]||[]).push(p)});return Object.entries(g).map(([k,a])=>({k,n:a.length,win:Math.round(100*a.filter(p=>p.res==="win").length/a.length),sum:a.reduce((s,p)=>s+pl(p),0)})).sort((a,b)=>b.sum-a.sum)};
+  const dd=(()=>{const last={};return it.slice().sort((a,b)=>a.at<b.at?-1:1).filter(p=>{const k=p.sym+"|"+p.key,t0=+new Date(p.at);if(last[k]&&t0-last[k]<15*6e4)return false;last[k]=t0;return true}).reverse()})();
+  const dup=it.length-dd.length;
+  const tot=dd.reduce((a,p)=>a+pl(p),0),w=dd.filter(p=>p.res==="win").length,l=dd.filter(p=>p.res==="loss").length;
+  const grp=f=>{const g={};(REP.tab==="sum"?dd:it).forEach(p=>{const k=f(p);(g[k]=g[k]||[]).push(p)});return Object.entries(g).map(([k,a])=>({k,n:a.length,win:Math.round(100*a.filter(p=>p.res==="win").length/a.length),sum:a.reduce((s,p)=>s+pl(p),0)})).sort((a,b)=>b.sum-a.sum)};
   const bySym=grp(p=>p.sym),bySet=grp(p=>p.key),byB=grp(p=>p.bucket);
-  const seq=(()=>{let busy=0;const a=[];it.slice().sort((x,y)=>x.at<y.at?-1:1).forEach(p=>{const t0=+new Date(p.at);if(t0>=busy){a.push(p);busy=t0+(p.mins||30)*6e4+6e4}});return a})();
-  const sTot=seq.reduce((a,p)=>a+pl(p),0),sW=seq.filter(p=>p.res==="win").length,sL=seq.filter(p=>p.res==="loss").length;
+  const oneLot=+S().one_lot_pct||25,oneAmt=capitalSar()*oneLot/100,pl1=p=>oneAmt*p.pnl/100;
+  const seq=(()=>{let busy=0;const a=[];dd.slice().sort((x,y)=>x.at<y.at?-1:1).forEach(p=>{const t0=+new Date(p.at);if(t0>=busy){a.push(p);busy=t0+(p.mins||30)*6e4+6e4}});return a})();
+  const sTot=seq.reduce((a,p)=>a+pl1(p),0),sW=seq.filter(p=>p.res==="win").length,sL=seq.filter(p=>p.res==="loss").length;
   const seg=(k,v,l)=>`<button data-rep="${k}:${v}" class="${REP[k]===v?"on":""}">${l}</button>`;
   const gRow=(name,g)=>`<div class="kv"><span>${name} <span class="mut" style="font-size:12px">· ${g.n} · فوز ${g.win}%</span></span><b class="n ${g.sum>=0?"up":"dn"}">${M(g.sum,1)}</b></div>`;
   openSheet(`<div class="row"><span class="sym">📈 تقرير التنبيهات</span><button class="mut" id="x">إغلاق</button></div>
@@ -362,18 +365,18 @@ function reportSheet(){if(REP.tab==="learn")return learnReport();
     <div class="mut" style="font-size:13px">لو دخلت كل تنبيه بـ <b>${lot}%</b> من رأس مالك (${M(amt)} للصفقة) — تتغير من ⚙︎</div>
     ${!it.length?`<div class="card mut" style="margin-top:12px;text-align:center">ما فيه تنبيهات منتهية في هالفترة على أسهم رادارك.</div>`:REP.tab==="sum"?`
     <div class="card" style="margin-top:12px;border-color:${S().opp_mode==="one"?"var(--g)":"var(--line)"}"><div class="row"><b>🎯 لو مشيت فرصة فرصة</b>${S().opp_mode==="one"?`<span class="pill buy" style="font-size:11px">نمطك</span>`:""}</div>
-      <div class="mut" style="font-size:12px">تدخل أول فرصة، وتتجاهل اللي بعدها لين تنتهي صفقتك (هدف أو وقف أو 30 دقيقة)، وبعدها الفرصة اللي بعدها</div>
+      <div class="mut" style="font-size:12px">كل صفقة بـ <b>${N(oneLot+"%")}</b> من رأس مالك (${M(oneAmt)}) — تتغير من ⚙︎ · تدخل أول فرصة، وتتجاهل اللي بعدها لين تنتهي صفقتك (هدف أو وقف أو 30 دقيقة)</div>
       <div class="big n ${sTot>=0?"up":"dn"}" style="font-size:26px;text-align:center;margin-top:6px">${M(sTot,1)}</div>
       <div class="prof" style="margin-top:6px"><div><div class="l">صفقات</div><div class="v n">${seq.length} <span class="mut" style="font-size:12px">من ${it.length}</span></div></div><div><div class="l">وصلت الهدف</div><div class="v n up">${sW}${seq.length?` · ${Math.round(100*sW/seq.length)}%`:""}</div></div>
         <div><div class="l">ضربت الوقف</div><div class="v n dn">${sL}</div></div><div><div class="l">ما حسمت</div><div class="v n">${seq.length-sW-sL}</div></div></div></div>
-    <div class="card" style="text-align:center;margin-top:10px;border-color:${S().opp_mode!=="one"?"var(--g)":"var(--line)"}"><div class="mut" style="font-size:13px">⚡ لو دخلت كل التنبيهات${S().opp_mode!=="one"?" (نمطك)":""}</div><div class="big n ${tot>=0?"up":"dn"}" style="font-size:24px">${M(tot,1)}</div><div class="mut" style="font-size:12px">قبل العمولة · صعب تدخلها كلها مع بعض</div></div>
+    <div class="card" style="text-align:center;margin-top:10px;border-color:${S().opp_mode!=="one"?"var(--g)":"var(--line)"}"><div class="mut" style="font-size:13px">⚡ لو دخلت كل التنبيهات بـ ${N(lot+"%")} لكل صفقة${S().opp_mode!=="one"?" (نمطك)":""}</div><div class="big n ${tot>=0?"up":"dn"}" style="font-size:24px">${M(tot,1)}</div><div class="mut" style="font-size:12px">قبل العمولة · صعب تدخلها كلها مع بعض${dup?` · حذفت ${dup} تنبيه مكرر (نفس السهم ونفس الإعداد خلال 15 د)`:""}</div></div>
     <div class="prof">
-      <div><div class="l">عدد التنبيهات</div><div class="v n">${it.length}</div></div>
-      <div><div class="l">وصلت الهدف</div><div class="v n up">${w} · ${Math.round(100*w/it.length)}%</div></div>
-      <div><div class="l">ضربت الوقف</div><div class="v n dn">${l} · ${Math.round(100*l/it.length)}%</div></div>
-      <div><div class="l">ما حسمت (30د)</div><div class="v n">${it.length-w-l}</div></div>
-      <div><div class="l">متوسط الوقت</div><div class="v n">${Math.round(it.reduce((a,p)=>a+(p.mins||0),0)/it.length)}د</div></div>
-      <div><div class="l">أفضل صفقة</div><div class="v n up">${M(Math.max(...it.map(pl)),1)}</div></div></div>
+      <div><div class="l">عدد التنبيهات</div><div class="v n">${dd.length}</div></div>
+      <div><div class="l">وصلت الهدف</div><div class="v n up">${w} · ${Math.round(100*w/dd.length)}%</div></div>
+      <div><div class="l">ضربت الوقف</div><div class="v n dn">${l} · ${Math.round(100*l/dd.length)}%</div></div>
+      <div><div class="l">ما حسمت (30د)</div><div class="v n">${dd.length-w-l}</div></div>
+      <div><div class="l">متوسط الوقت</div><div class="v n">${Math.round(dd.reduce((a,p)=>a+(p.mins||0),0)/dd.length)}د</div></div>
+      <div><div class="l">أفضل صفقة</div><div class="v n up">${M(Math.max(...dd.map(pl)),1)}</div></div></div>
     <div style="font-weight:700;margin-top:10px">حسب السهم</div>${bySym.map(g=>gRow(esc(g.k),g)).join("")}
     <div style="font-weight:700;margin-top:10px">حسب الإعداد</div>${bySet.map(g=>gRow(lab[g.k]||esc(g.k),g)).join("")}
     <div style="font-weight:700;margin-top:10px">حسب وقت الجلسة</div>${byB.map(g=>gRow(bk[g.k]||esc(g.k),g)).join("")}`
@@ -1107,10 +1110,12 @@ $("#sbg").onclick=closeSheet;
 function entrySheet(t){
   if(STATE.open[t])return addSheet(t);
   const s={...S(),...TP(t)},px=priceOf(t)||0,cap=capitalSar()/USD_SAR,cash=cashSar();
-  let pct=s.lots[0];
+  const one=s.opp_mode==="one"&&+s.one_lot_pct>0,lots=one&&!s.lots.includes(+s.one_lot_pct)?[+s.one_lot_pct,...s.lots].slice(0,4):s.lots;
+  let pct=one?+s.one_lot_pct:s.lots[0];
   const qOf=(p,pr)=>pr?Math.floor(cap*p/100/pr):0;
   openSheet(`<div class="row"><span class="sym">دخول ${esc(t)}</span><button class="mut" id="x">إغلاق</button></div>
-    <div class="lots">${s.lots.map(p=>`<button class="lot ${p===pct?"on":""}" data-p="${p}"><b>${p}%</b><span class="n" data-qp="${p}">${f0(qOf(p,px))} سهم</span></button>`).join("")}</div>
+    ${one?`<div class="mut" style="font-size:13px">🎯 نمط فرصة فرصة · حجم الصفقة ${N(pct+"%")} من رأس مالك</div>`:""}
+    <div class="lots">${lots.map(p=>`<button class="lot ${p===pct?"on":""}" data-p="${p}"><b>${p}%</b><span class="n" data-qp="${p}">${f0(qOf(p,px))} سهم</span></button>`).join("")}</div>
     <label class="f">السعر <input id="px" inputmode="decimal" value="${px?px.toFixed(2):""}"></label>
     <label class="f">الكمية <input id="qty" inputmode="numeric" value="${qOf(pct,px)}"></label>
     <div class="mut" id="info" style="margin:8px 0 12px"></div>
@@ -1288,6 +1293,7 @@ function settingsSheet(){
     ${F("stat_days","التحليل الإحصائي — خلال كم يوم")}
     <div class="sec">نمط الفرص</div>
     <div class="seg2" style="margin-top:0"><button id="omA" class="${(s.opp_mode||"auto")!=="one"?"on":""}">⚡ تلقائي — كل الفرص</button><button id="omO" class="${s.opp_mode==="one"?"on":""}">🎯 فرصة فرصة</button></div>
+    <label class="f" id="omLot" ${s.opp_mode==="one"?"":"hidden"}>حجم كل صفقة (% من رأس المال)<input data-k="one_lot_pct" inputmode="decimal" value="${s.one_lot_pct??25}"></label>
     <div class="mut" id="omNote" style="font-size:13px;margin-bottom:8px">${s.opp_mode==="one"?"لما تقبل فرصة وتدخل، تتوقف تنبيهات الفرص الجديدة لين تقفل الصفقة بربح أو خسارة. تنبيهات صفقتك المفتوحة تكمل عادي.":"توصلك كل الفرص حتى وأنت داخل صفقة."}</div>
     ${F("min_quality","أقل جودة للتنبيه")}${F("close_warn_min","تنبيه قبل الإغلاق (دقيقة)")}
     <div class="sec">كلمة سر الصفقات (التشفير) — نفس اللي في GitHub Secrets باسم STATE_KEY</div>
@@ -1298,7 +1304,7 @@ function settingsSheet(){
     <button class="btn bg" id="ok" style="margin-top:14px">حفظ</button>`);
   if(!owner)tgSetup();
   let tpm=s.tp_mode==="manual"?"manual":"auto",omd=s.opp_mode==="one"?"one":"auto";
-  [["omA","auto"],["omO","one"]].forEach(([id,v])=>$("#"+id).onclick=e=>{e.preventDefault();omd=v;$("#omA").classList.toggle("on",v==="auto");$("#omO").classList.toggle("on",v==="one");
+  [["omA","auto"],["omO","one"]].forEach(([id,v])=>$("#"+id).onclick=e=>{e.preventDefault();omd=v;$("#omA").classList.toggle("on",v==="auto");$("#omO").classList.toggle("on",v==="one");$("#omLot").hidden=v!=="one";
     $("#omNote").textContent=v==="one"?"لما تقبل فرصة وتدخل، تتوقف تنبيهات الفرص الجديدة لين تقفل الصفقة بربح أو خسارة. تنبيهات صفقتك المفتوحة تكمل عادي.":"توصلك كل الفرص حتى وأنت داخل صفقة."});
   [["tpA","auto"],["tpM","manual"]].forEach(([id,v])=>$("#"+id).onclick=e=>{e.preventDefault();tpm=v;$("#tpA").classList.toggle("on",v==="auto");$("#tpM").classList.toggle("on",v==="manual");$("#manualBox").hidden=v==="auto";$("#autoNote").hidden=v!=="auto"});
   ["nTG","nNEWS","nCHAT","trOn","drOn"].forEach(id=>$("#"+id).onclick=e=>{e.preventDefault();const b=$("#"+id);b.classList.toggle("on");b.setAttribute("aria-checked",b.classList.contains("on"))});
@@ -1420,9 +1426,10 @@ function presencePing(){
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){presencePing();heartbeat()}else heartbeat("hidden")});
 setInterval(()=>{if(USER&&!document.hidden){heartbeat();if(isOwner())loadPresence()}},30000);
 /* ===== وش الجديد ===== */
-const APP_VER=80;
+const APP_VER=81;
 const NEWS_LOG={
-  80:{title:"وش الجديد",items:["🆕 نافذة «وش الجديد» تطلع لك مرة وحدة مع كل تحديث"]}
+  80:{title:"وش الجديد",items:["🆕 نافذة «وش الجديد» تطلع لك مرة وحدة مع كل تحديث"]},
+  81:{title:"وش الجديد",items:["🎯 نمط فرصة فرصة صار له حجم صفقة تحدده أنت (افتراضي 25% من رأس المال) من ⚙︎","📋 الملخص يحسب «فرصة فرصة» بنفس الحجم اللي اخترته","🧹 الملخص صار يحذف التنبيهات المكررة (نفس السهم ونفس الإعداد خلال 15 دقيقة) عشان الأرقام تكون واقعية"]}
 };
 const TOUR=[
  ["📡","الرادار","يراقب أسهمك كل دقيقة ويطلع لك الفرص مع 🟢 سعر الدخول و🎯 سعر البيع و🛑 الوقف. زر 🔔/🔕 عند كل سهم يوقف تنبيهاته أو يشغّلها."],
