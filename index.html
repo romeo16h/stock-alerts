@@ -20,6 +20,9 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .mut{color:var(--mut);font-size:12px}
 header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:10px 0 8px}
 .mutebtn{width:34px;height:30px;border-radius:9px;background:var(--card2);font-size:15px;display:flex;align-items:center;justify-content:center}.mutebtn.off{background:var(--rbg)}
+.dur{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.dur .dl{font-size:12px;color:var(--mut)}.dv{display:flex;align-items:flex-end;gap:2px;direction:ltr}
+.du{display:flex;flex-direction:column;align-items:center;line-height:1}.du b{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;min-width:24px;text-align:center}.du i{font-style:normal;font-size:10px;color:var(--mut);margin-top:2px}.dc{font-size:16px;font-weight:700;color:var(--mut);padding-bottom:12px}
 .hicons{display:flex;gap:8px;width:100%;justify-content:space-between;margin-top:10px}
 .hicons .icon{flex:1;height:42px;position:relative}
 .badge{position:absolute;top:-5px;inset-inline-end:-5px;min-width:18px;height:18px;border-radius:9px;background:var(--r);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px}
@@ -141,7 +144,7 @@ footer{text-align:center;margin-top:20px}
 <button class="sec fold" data-fold="radar" aria-expanded="true"><span>الرادار <span class="fc" id="fc_radar"></span></span><span class="car">▾</span></button>
 <div class="fbody" data-fb="radar"><div class="watch" id="watch"></div>
 <div id="radar"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">81</span> · 24 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">82</span> · 24 ديسمبر 2026</div></footer>
 
 <div class="sheet-bg" id="sbg"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -477,6 +480,8 @@ function posCalc(t){
     nextAdd:p.entries.length-1<s.max_adds?last*(1-s.add_spacing_pct/100):null}
 }
 function ago(iso){const m=Math.round((Date.now()-new Date(iso))/60000);return m<1?"الحين":m<60?`قبل ${m} د`:new Date(iso).toLocaleTimeString("ar-SA",{hour:"2-digit",minute:"2-digit"})}
+function durHMS(m){const s=Math.max(0,Math.floor(m*60)),hh=Math.floor(s/3600),mm=Math.floor(s%3600/60),ss=s%60,p=x=>String(x).padStart(2,"0");
+  return `<span class="du"><b>${p(hh)}</b><i>س</i></span><span class="dc">:</span><span class="du"><b>${p(mm)}</b><i>د</i></span><span class="dc">:</span><span class="du"><b>${p(ss)}</b><i>ث</i></span>`}
 function mmss(m){const s=Math.max(0,Math.round(m*60));return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`}
 
 function spark(a,v){
@@ -507,6 +512,7 @@ function render(){
     const pos=Math.min(100,Math.max(0,(p.px-p.stop)/((p.tgt-p.stop)||1)*100)),tsOn=s.time_stop_enabled,over=tsOn&&p.mins>=s.time_stop_min;
     return `<div class="card guard ${p.pnl<0?"loss":""}">
       <div class="row"><span class="sym">${esc(t)} <span class="mut">· ${N(f0(p.q))} سهم</span></span><span class="big n ${p.pnl>=0?"up":"dn"}">${sgn(p.pnl)}</span></div>
+      <div class="dur" title="مدة الصفقة"><span class="dl">⏱ مدة الصفقة</span><span class="n dv">${durHMS(p.mins)}</span><span class="dl">${N(new Date(STATE.open[t].entries[0].t).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit",timeZone:"America/New_York"}))} نيويورك</span></div>
       <div class="row" style="align-items:flex-end"><div style="display:flex;align-items:baseline;gap:8px;margin-top:6px"><span class="mut" style="font-size:13px">الآن</span><span class="n" style="font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1.1">${N(f2(p.px))}</span><span class="n mut" style="font-size:13px">متوسط ${N(f2(p.avg))}</span></div><span class="n ${p.usd>=0?"up":"dn"}" style="font-weight:700">${M(p.usd*USD_SAR)}</span></div>
       <div class="bar"><i style="right:0;width:${pos}%;background:${p.pnl>=0?"var(--g)":"var(--r)"}"></i></div>
       <div class="row mut" style="margin-top:4px"><span>وقف ${N(f2(p.stop))}</span><span>هدف ${N(f2(p.tgt))}</span></div>
@@ -1426,9 +1432,10 @@ function presencePing(){
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){presencePing();heartbeat()}else heartbeat("hidden")});
 setInterval(()=>{if(USER&&!document.hidden){heartbeat();if(isOwner())loadPresence()}},30000);
 /* ===== وش الجديد ===== */
-const APP_VER=81;
+const APP_VER=82;
 const NEWS_LOG={
   80:{title:"وش الجديد",items:["🆕 نافذة «وش الجديد» تطلع لك مرة وحدة مع كل تحديث"]},
+  82:{title:"وش الجديد",items:["⏱ عداد مدة الصفقة المفتوحة (ساعات : دقائق : ثواني) مع وقت الدخول بتوقيت نيويورك"]},
   81:{title:"وش الجديد",items:["🎯 نمط فرصة فرصة صار له حجم صفقة تحدده أنت (افتراضي 25% من رأس المال) من ⚙︎","📋 الملخص يحسب «فرصة فرصة» بنفس الحجم اللي اخترته","🧹 الملخص صار يحذف التنبيهات المكررة (نفس السهم ونفس الإعداد خلال 15 دقيقة) عشان الأرقام تكون واقعية"]}
 };
 const TOUR=[
