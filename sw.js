@@ -1,4 +1,4 @@
-const C = "radar-v88";
+const C = "radar-v89";
 const SHELL = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "logo.svg", "apple-touch-icon.png", "fonts/saudi_riyal.woff2", "fonts/saudi_riyal_bold.woff2"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x))))); self.clients.claim(); });
