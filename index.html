@@ -35,6 +35,13 @@ body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 body.onteam{overflow:hidden}
 #teamChat .chwrap{display:flex;flex-direction:column;height:100%;background:#0b141a;border-radius:14px;overflow:hidden}
 #teamChat .chin{padding-bottom:8px}
+.card.tk{box-shadow:inset -4px 0 0 var(--r)}.card.tk.tkup{box-shadow:inset -4px 0 0 var(--g)}
+.tkg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;text-align:center}
+.tkg div{background:var(--card2);border-radius:10px;padding:7px 2px;display:flex;flex-direction:column;gap:2px}
+.tkg>div>span{font-size:11px;color:var(--mut)}.tkg b{font-size:15px;font-weight:800}
+.tkg b{color:var(--tx)!important}.tkg .tks{background:var(--rbg)}.tkg .tkt{background:var(--gbg)}.tkg .tks b{color:var(--r)!important}.tkg .tkt b{color:var(--g)!important}
+.tkbell{width:40px;height:38px;border-radius:10px;background:var(--card2);border:1px solid var(--line);font-size:16px;flex:none}.tkbell.on{border-color:var(--y);background:var(--ybg)}
+.tkb{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}.tkb .btn{padding:10px 4px;font-size:14px}
 .hicons{display:flex;gap:8px;align-items:center}
 .hicons .icon{width:40px;height:40px;position:relative;flex:none;display:flex;align-items:center;justify-content:center}
 header{flex-wrap:nowrap!important}
@@ -179,7 +186,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="planBtn"><div class="row"><b>🎯 مخطط الهدف</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="learnBtn"><div class="row"><b>👥 تعلّم من صفقاتكم</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">85</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">86</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="team" hidden>
 <div id="teamTop"><div class="seg2" style="margin:2px 0 8px"><button id="tsChat" class="on">💬 الشات <span class="fc" id="tsChatN"></span></button><button id="tsAll">👥 كل صفقاتهم</button></div>
@@ -559,27 +566,29 @@ function render(){
 
   $("#guards").innerHTML=Object.keys(STATE.open).map(t=>{const p=posCalc(t);if(!p)return"";
     const pos=Math.min(100,Math.max(0,(p.px-p.stop)/((p.tgt-p.stop)||1)*100)),tsOn=s.time_stop_enabled,over=tsOn&&p.mins>=s.time_stop_min;
-    return `<div class="card guard ${p.pnl<0?"loss":""}">
-      <div class="row"><span class="sym">${esc(t)} <span class="mut">· ${N(f0(p.q))} سهم</span></span><span class="big n ${p.pnl>=0?"up":"dn"}">${sgn(p.pnl)}</span></div>
-      <div class="dur" title="مدة الصفقة"><span class="dl">⏱ المدة</span><span class="dv">${durHMS(p.mins)}</span><span class="dl">دخول <bdi>${N(new Date(STATE.open[t].entries[0].t).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit",timeZone:"America/New_York"}))}</bdi> نيويورك</span></div>
-      <div class="row" style="align-items:flex-end"><div style="display:flex;align-items:baseline;gap:8px;margin-top:6px"><span class="mut" style="font-size:13px">الآن</span><span class="n" style="font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1.1">${N(f2(p.px))}</span><span class="n mut" style="font-size:13px">متوسط ${N(f2(p.avg))}</span></div><span class="n ${p.usd>=0?"up":"dn"}" style="font-weight:700">${M(p.usd*USD_SAR)}</span></div>
-      <div class="bar"><i style="right:0;width:${pos}%;background:${p.pnl>=0?"var(--g)":"var(--r)"}"></i></div>
-      <div class="row mut" style="margin-top:4px"><span>وقف ${N(f2(p.stop))}</span><span>هدف ${N(f2(p.tgt))}</span></div>
-      <div class="mut" style="margin-top:4px">${p.nextAdd?`التعزيز ${p.adds+1}/${s.max_adds} عند ${N(f2(p.nextAdd))}`:`استخدمت كل دفعات التعزيز (${s.max_adds})`}</div>
-      ${(tr=>tr&&tr.on?`<div style="margin-top:4px;font-size:13px">${tr.stop?`🔒 الوقف المتحرك ${N(f2(tr.stop))} <span class="mut">(${sgn((tr.stop/p.avg-1)*100)} من متوسطك)</span>`:`<span class="mut">🔒 الوقف المتحرك يتفعّل عند ${N("+"+tr.start+"%")}</span>`}</div>`:"")(DATA?.trail?.[USER?.id]?.[t])}
-      <div class="row" style="margin-top:8px"><span class="mut">نبهني لما يرجع فوق متوسطي</span><button class="sw ${STATE.open[t].be_alert?"on":""}" data-be="${esc(t)}" role="switch" aria-checked="${!!STATE.open[t].be_alert}" aria-label="تنبيه الرجوع فوق المتوسط لـ ${esc(t)}"></button></div>
-      <div class="vbox">
-        <div><span class="mut">التكلفة</span><b class="n">${M(p.avg*p.q*USD_SAR)}</b><span class="n mut">${M(p.avg*p.q*USD_SAR,0,1)}</span></div>
-        <div><span class="mut">القيمة السوقية</span><b class="n">${M(p.px*p.q*USD_SAR)}</b><span class="n mut">${M(p.px*p.q*USD_SAR,0,1)}</span></div>
-        <div><span class="mut">الربح / الخسارة</span><b class="n ${p.usd>=0?"up":"dn"}">${M(p.usd*USD_SAR)}</b><span class="n ${p.usd>=0?"up":"dn"}">${sgn(p.pnl)} · ${M(p.usd*USD_SAR,0,1)}</span></div>
+    const up=p.usd>=0,hv=DATA?.hold?.[USER?.id]?.[t],tr=DATA?.trail?.[USER?.id]?.[t],be=!!STATE.open[t].be_alert;
+    const HV={sell_profit:["🟢 بيع بربح","var(--g)","var(--gbg)"],sell_loss:["🔴 بيع بخسارة","var(--r)","var(--rbg)"],close_risk:["⚠️ قرّب الإغلاق وأنت خسران","var(--y)","var(--ybg)"],wait:["🟡 انتظر","var(--y)","var(--ybg)"]};
+    const vh=hv?HV[hv.v]:null;
+    return `<div class="card tk ${up?"tkup":"tkdn"}">
+      <div class="row"><span class="sym" style="font-size:19px">${esc(t)}</span><span class="n ${up?"up":"dn"}" style="font-weight:800;font-size:17px">${sgn(p.pnl)} · ${M(p.usd*USD_SAR)}</span></div>
+      <div class="mut" style="font-size:12px;margin-top:2px">${N(f0(p.q))} سهم · دخول <bdi>${N(new Date(STATE.open[t].entries[0].t).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit",timeZone:"America/New_York"}))}</bdi> نيويورك · ⏱ <b class="dv" style="font-size:13px">${durHMS(p.mins)}</b></div>
+      <div class="tkg">
+        <div><span>الآن</span><b class="n" style="font-size:18px">${N(f2(p.px))}</b></div>
+        <div><span>متوسط</span><b class="n">${N(f2(p.avg))}</b></div>
+        <div class="tks"><span>وقف</span><b class="n dn">${N(f2(p.stop))}</b></div>
+        <div class="tkt"><span>هدف</span><b class="n up">${N(f2(p.tgt))}</b></div>
       </div>
-      <div class="grid2" style="margin-top:10px"><button class="btn bn" data-add="${esc(t)}">عزّز ×2</button><button class="btn br" data-exit="${esc(t)}">خرجت</button></div>
-      <button class="btn bn" data-mon="${esc(t)}" style="margin-top:10px;padding:9px">🛰 غرفة المراقبة</button>
-      ${(hv=>hv?`<details class="hold" data-hold="${esc(t)}" ${HOLD_OPEN.has(t)?"open":""} style="margin-top:10px"><summary style="list-style:none;cursor:pointer;border-radius:10px;padding:9px 12px;display:flex;justify-content:space-between;align-items:center;font-weight:700;background:${{sell_profit:"var(--gbg)",sell_loss:"rgba(240,93,93,.13)",close_risk:"rgba(242,193,78,.13)",wait:"rgba(242,193,78,.13)"}[hv.v]};color:${{sell_profit:"var(--g)",sell_loss:"var(--r)",close_risk:"#f2c14e",wait:"#f2c14e"}[hv.v]}">
-          <span>${{sell_profit:"🟢 بيع بربح",sell_loss:"🔴 بيع بخسارة",close_risk:"⚠️ قرّب الإغلاق وأنت خسران",wait:"🟡 انتظر"}[hv.v]}</span><span class="mut" style="font-weight:400;font-size:13px">ليش؟ ▾</span></summary>
-        <div style="padding:6px 2px 0">${hv.why.map(([k,x])=>`<div style="display:flex;gap:8px;padding:3px 0;font-size:14px"><b style="color:${k==="ok"?"var(--g)":k==="no"?"var(--r)":"#f2c14e"};min-width:12px">${k==="ok"?"✓":k==="no"?"✗":"!"}</b><span>${esc(x).replace(/-?[\d,]+ ريال/g,m=>M(+m.replace(/[^\d-]/g,"")))}</span></div>`).join("")}
+      <div class="row mut" style="margin-top:8px;font-size:12px;gap:8px"><span>التكلفة <b class="n" style="color:var(--tx)">${M(p.avg*p.q*USD_SAR)}</b> · القيمة <b class="n" style="color:var(--tx)">${M(p.px*p.q*USD_SAR)}</b></span><span class="n ${up?"up":"dn"}">${M(p.usd*USD_SAR,0,1)}</span></div>
+      <div class="row mut" style="font-size:12px;margin-top:2px;gap:8px"><span>${p.nextAdd?`تعزيز ${p.adds+1}/${s.max_adds} عند <b class="n" style="color:var(--tx)">${N(f2(p.nextAdd))}</b>`:`استخدمت كل دفعات التعزيز (${s.max_adds})`}</span>${tr&&tr.on?`<span>🔒 ${tr.stop?`وقف متحرك <b class="n" style="color:var(--tx)">${N(f2(tr.stop))}</b>`:`متحرك عند ${N("+"+tr.start+"%")}`}</span>`:""}</div>
+      <div class="row" style="margin-top:10px;gap:8px;align-items:flex-start">
+        ${hv?`<details class="hold" data-hold="${esc(t)}" ${HOLD_OPEN.has(t)?"open":""} style="flex:1;min-width:0"><summary style="list-style:none;cursor:pointer;border-radius:10px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;font-weight:700;background:${vh[2]};color:${vh[1]}">
+          <span>${vh[0]}</span><span class="mut" style="font-weight:400;font-size:13px">ليش؟ ▾</span></summary>
+          <div style="padding:6px 2px 0">${hv.why.map(([k,x])=>`<div style="display:flex;gap:8px;padding:3px 0;font-size:14px"><b style="color:${k==="ok"?"var(--g)":k==="no"?"var(--r)":"#f2c14e"};min-width:12px">${k==="ok"?"✓":k==="no"?"✗":"!"}</b><span>${esc(x).replace(/-?[\d,]+ ريال/g,m=>M(+m.replace(/[^\d-]/g,"")))}</span></div>`).join("")}
           ${hv.flip?`<div class="mut" style="font-size:13px;margin-top:4px">${esc(hv.flip)}</div>`:""}
-          <div class="mut" style="font-size:12px;margin-top:4px">مؤشرات مساعدة وليست توصية · القرار لك</div></div></details>`:"")(DATA?.hold?.[USER?.id]?.[t])}
+          <div class="mut" style="font-size:12px;margin-top:4px">مؤشرات مساعدة وليست توصية · القرار لك</div></div></details>`:`<div class="mut" style="flex:1;font-size:13px;padding:8px 0">الحكم يظهر مع تحديث الماسح</div>`}
+        <button class="tkbell ${be?"on":""}" data-be="${esc(t)}" role="switch" aria-checked="${be}" aria-label="نبهني لما يرجع فوق متوسطي لـ ${esc(t)}" title="نبهني لما يرجع فوق متوسطي">${be?"🔔":"🔕"}</button>
+      </div>
+      <div class="tkb"><button class="btn bn" data-add="${esc(t)}">عزّز ×2</button><button class="btn bn" data-mon="${esc(t)}">🛰 مراقبة</button><button class="btn br" data-exit="${esc(t)}">خرجت</button></div>
     </div>`}).join("");
 
   renderPA();
@@ -1621,8 +1630,9 @@ function presencePing(){
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){presencePing();heartbeat()}else heartbeat("hidden")});
 setInterval(()=>{if(USER&&!document.hidden){heartbeat();if(isOwner())loadPresence()}},30000);
 /* ===== وش الجديد ===== */
-const APP_VER=85;
+const APP_VER=86;
 const NEWS_LOG={
+  86:{title:"وش الجديد",items:["🎫 تصميم جديد لبطاقة الصفقة المفتوحة: 4 خانات واضحة (الآن، المتوسط، الوقف، الهدف)، خط ملوّن على طرف البطاقة (أخضر رابح · أحمر خسران)، والأزرار في صف واحد","🔔 «نبهني لما يرجع فوق متوسطي» صار زر جرس صغير جنب حكم بيع/انتظر"]},
   85:{title:"وش الجديد",items:["🧭 ترتيب جديد للتطبيق: شريط أقسام تحت — 🏠 الرئيسية · 📡 الرادار · 🔎 تحليل · 📈 تقارير · 💬 الفريق","🏠 الرئيسية: ملخص سريع (رأس المال، صافي اليوم، الصفقات المفتوحة) + صفقات الفريق المفتوحة (مطوية) + صفقاتي + سجل اليوم","💬 الفريق: الشات داخل القسم + «كل صفقاتهم» المفتوحة والمقفلة لآخر 7 أيام","⏸ علامة صفراء صغيرة جنب 🔔 لما الفرص موقفة — اضغطها تعرف السبب","🔎 التحليل والباحث وسجل التحاليل صاروا في قسم واحد · 📈 كل التقارير في قسم واحد"]},
   84:{title:"وش الجديد",items:["🎯 مخطط الهدف: اكتب ربحك الشهري وحجم الصفقة وربح السهم والهدف، ويحسب لك كم شهر وكم صفقة يوميًا مع جدول شهري","💰 رأس المال يجي تلقائي من حسابك، وتقدر تجرب رأس مال افتراضي بدون ما يتغير الفعلي","🏆 نسبة نجاحك في السجل: ناجحة وخاسرة، متوسط الربح والخسارة، ونسبة التعادل، لليوم أو 7 أيام أو 30 يوم أو الكل"]},
   80:{title:"وش الجديد",items:["🆕 نافذة «وش الجديد» تطلع لك مرة وحدة مع كل تحديث"]},
