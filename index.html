@@ -1243,9 +1243,6 @@ function planSheet(){
         <div class="st"><span class="mut">ربح الصفقة</span><b class="n">${M(R.win)}</b><span class="mut">${N(f0(R.q))} سهم</span></div>
         <div class="st"><span class="mut">الربح اليومي بالبداية</span><b class="n">${M(R.day)}</b></div>
         <div class="st"><span class="mut">ربح الشهر الأول</span><b class="n">${M(R.rows[0][1])}</b></div></div>
-      <div class="card" style="margin-top:10px;font-size:14px;line-height:1.7;${P.rate!=null&&!R.real?"border-color:var(--r)":""}">${P.rate==null?`<span class="mut">أول ما تسجل صفقات، يطلع لك هنا العدد الواقعي حسب نسبة نجاحك.</span>`:
-        `<div class="row"><b>حسب نسبة نجاحك ${N(P.rate.toFixed(1)+"%")}</b><b class="n ${R.real?"am":"dn"}" style="font-size:20px">${R.real?f0(R.real):"✗"}</b></div>
-        <div class="mut" style="font-size:13px">${R.real?`مجموع الصفقات يوميًا (ناجحة + خاسرة)، على ${src}.`:`بهذي الأرقام الخطة خسرانة مهما زاد العدد: تحتاج نجاح فوق ${N(R.be.toFixed(1)+"%")}، على ${src}.`}${P.n<30?` من ${N(P.n)} صفقة بس، فالرقم تقريبي.`:""}</div>`}</div>
       <table class="ptb"><thead><tr><th>الشهر</th><th>الربح</th><th>يوميًا</th><th>الرصيد</th></tr></thead><tbody>${V.map(r=>`<tr class="${r[0]===R.m?"up":""}"><td class="n">${r[0]}</td><td class="n">${fmt(r[1]/u)}</td><td class="n">${fmt(r[1]/TDAYS/u)}</td><td class="n">${fmt(r[2]/u)}</td></tr>`).join("")}</tbody></table>
       <div class="mut" style="text-align:center;margin-top:10px;line-height:1.6">${st>1?`الجدول يعرض كل ${st===12?"12 شهرًا":"3 أشهر"} · `:""}المبالغ بال${un} · ${TDAYS} يوم تداول بالشهر · بدون عمولة<br>حساب للهدف وليس توقعًا لأرباحك</div>`};
   ["pG","pL","pT","pM"].forEach(i=>$("#"+i).oninput=upd);
@@ -1543,7 +1540,7 @@ const TOUR=[
  ["💬","شات الفريق","مثل الواتساب: رسائل، رد، ✓✓، صور، رسائل صوتية، ومشاركة بطاقة سهم."],
  ["🔔","التنبيهات","على تيليجرام أو إشعار الجوال (تختار من ⚙︎)، وسجل 🔔 لكل تنبيهات اليوم، وتنبيهات سعر على أي سهم."],
  ["📒","السجل","صفقاتك مقسّمة بالأيام مع ربح كل أسبوع، وتشوف صفقات الفريق."],
- ["🎯","مخطط الهدف","يحسب كم شهر وكم صفقة يوميًا تحتاج عشان توصل مبلغك، بربح تراكمي وحسب نسبة نجاحك الفعلية."],
+ ["🎯","مخطط الهدف","يحسب كم شهر وكم صفقة يوميًا تحتاج عشان توصل مبلغك، بربح تراكمي."],
  ["🔒","الأمان","كل بياناتك ورسائلك مشفّرة، وكل واحد له حسابه وقائمة أسهمه."]];
 function whatsNew(){if(!USER)return;const k="seen_ver_"+USER.id;let seen=0;try{seen=+localStorage.getItem(k)||0}catch(e){}
   if(seen>=APP_VER)return;
