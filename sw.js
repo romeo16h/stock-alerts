@@ -16,7 +16,8 @@ self.addEventListener("push", e => {
 self.addEventListener("notificationclick", e => {
   e.notification.close();
   e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(ws => {
-    for (const w of ws) { if ("focus" in w) return w.focus(); }
-    return clients.openWindow("./");
+    const chat = (e.notification.body || "").startsWith("💬") || (e.notification.title || "").includes("💬");
+    for (const w of ws) { if ("focus" in w) { if (chat && "navigate" in w) w.navigate("./?tab=team").catch(() => {}); return w.focus(); } }
+    return clients.openWindow(chat ? "./?tab=team" : "./");
   }));
 });

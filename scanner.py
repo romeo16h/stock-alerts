@@ -1583,6 +1583,16 @@ def cycle(prev, fund, test=False):
                          "entry_t": ent[0]["t"], "adds": len(ent) - 1,
                          "price": (out["tickers"].get(t) or {}).get("price")})
     out["team"] = team
+    # صفقات الفريق المقفلة (آخر 7 أيام) — لتبويب «كل صفقاتهم»
+    cut_ = (now - timedelta(days=7)).isoformat()
+    tc_ = []
+    for u in US:
+        for c in states[u["id"]].get("closed") or []:
+            if (c.get("exit_t") or "") >= cut_:
+                tc_.append({"uid": u["id"], "name": u["name"], "sym": c.get("sym"), "q": c.get("qty"), "avg": c.get("avg"),
+                            "exit_px": c.get("exit_px"), "pnl_pct": c.get("pnl_pct"), "pnl_sar": c.get("pnl_sar"),
+                            "entry_t": c.get("entry_t"), "exit_t": c.get("exit_t"), "minutes": c.get("minutes"), "adds": c.get("adds")})
+    out["team_closed"] = sorted(tc_, key=lambda c: c.get("exit_t") or "", reverse=True)[:150]
     out["bot"] = prev.get("bot") or (bot_username() if TG_TOKEN and not OFFLINE_DIR else None)
     out["vapid"] = vapid()[1]
     auto_link(prev, out)
