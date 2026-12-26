@@ -22,11 +22,11 @@ header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:cen
 .mutebtn{width:34px;height:30px;border-radius:9px;background:var(--card2);font-size:15px;display:flex;align-items:center;justify-content:center}.mutebtn.off{background:var(--rbg)}
 .dur{display:inline-flex;align-items:center;gap:8px;margin-top:6px;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:2px 8px;line-height:1.5}
 .dur .dl{font-size:11px;color:var(--mut)}.dv{direction:ltr;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;font-weight:800;color:var(--tx);font-variant-numeric:tabular-nums;letter-spacing:.5px}
-.tabbar{position:fixed;bottom:0;left:0;right:0;z-index:8;display:grid;grid-template-columns:repeat(5,1fr);background:rgba(16,19,23,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.tabbar{position:fixed;bottom:0;left:0;right:0;z-index:8;display:grid;grid-template-columns:repeat(5,1fr);background:rgba(16,19,23,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:6px 4px max(4px,calc(env(safe-area-inset-bottom) - 12px))}
 .tabbar button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--mut);position:relative;padding:2px 0}
 .tabbar button span{font-size:20px;line-height:1.1;filter:grayscale(1);opacity:.7}.tabbar button.on{color:var(--g);font-weight:700}.tabbar button.on span{filter:none;opacity:1}
 .tabbar em{position:absolute;top:-2px;left:calc(50% - 22px);background:var(--r);color:#fff;border-radius:999px;font-size:10px;font-style:normal;font-weight:700;padding:1px 5px;min-width:16px;text-align:center}
-body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:2px 0 10px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
 .kpi span{font-size:11px;color:var(--mut)}.kpi b{font-size:16px;font-weight:800}.kpi i{font-style:normal;font-size:11px}
 .tcard{display:block;width:100%;text-align:inherit;margin-bottom:10px;padding:12px 14px}
@@ -39,7 +39,7 @@ body.onteam{overflow:hidden}
 .tkg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;text-align:center}
 .tkg div{background:var(--card2);border-radius:10px;padding:7px 2px;display:flex;flex-direction:column;gap:2px}
 .tkg>div>span{font-size:11px;color:var(--mut)}.tkg b{font-size:15px;font-weight:800}
-.tkg b{color:var(--tx)!important}.tkg .tks{background:var(--rbg)}.tkg .tkt{background:var(--gbg)}.tkg .tks b{color:var(--r)!important}.tkg .tkt b{color:var(--g)!important}
+.tkg b{color:var(--tx)!important}.tkg .tks{background:var(--rbg)}.tkg .tkt{background:var(--gbg)}.tkg .tks b{color:var(--r)!important}.tkg .tka{background:var(--ybg)}.tkg .tka b{color:var(--y)!important}.tkg .tkt b{color:var(--g)!important}
 .tkbell{width:40px;height:38px;border-radius:10px;background:var(--card2);border:1px solid var(--line);font-size:16px;flex:none}.tkbell.on{border-color:var(--y);background:var(--ybg)}
 .tkb{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}.tkb .btn{padding:10px 4px;font-size:14px}
 .hicons{display:flex;gap:8px;align-items:center}
@@ -186,7 +186,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="planBtn"><div class="row"><b>🎯 مخطط الهدف</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="learnBtn"><div class="row"><b>👥 تعلّم من صفقاتكم</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">86</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">87</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="team" hidden>
 <div id="teamTop"><div class="seg2" style="margin:2px 0 8px"><button id="tsChat" class="on">💬 الشات <span class="fc" id="tsChatN"></span></button><button id="tsAll">👥 كل صفقاتهم</button></div>
@@ -575,11 +575,11 @@ function render(){
       <div class="tkg">
         <div><span>الآن</span><b class="n" style="font-size:18px">${N(f2(p.px))}</b></div>
         <div><span>متوسط</span><b class="n">${N(f2(p.avg))}</b></div>
-        <div class="tks"><span>وقف</span><b class="n dn">${N(f2(p.stop))}</b></div>
+        ${p.adds===0&&p.nextAdd&&p.px>p.nextAdd?`<div class="tka"><span>تعزيز ${p.adds+1}/${s.max_adds}</span><b class="n">${N(f2(p.nextAdd))}</b></div>`:`<div class="tks"><span>وقف</span><b class="n dn">${N(f2(p.stop))}</b></div>`}
         <div class="tkt"><span>هدف</span><b class="n up">${N(f2(p.tgt))}</b></div>
       </div>
       <div class="row mut" style="margin-top:8px;font-size:12px;gap:8px"><span>التكلفة <b class="n" style="color:var(--tx)">${M(p.avg*p.q*USD_SAR)}</b> · القيمة <b class="n" style="color:var(--tx)">${M(p.px*p.q*USD_SAR)}</b></span><span class="n ${up?"up":"dn"}">${M(p.usd*USD_SAR,0,1)}</span></div>
-      <div class="row mut" style="font-size:12px;margin-top:2px;gap:8px"><span>${p.nextAdd?`تعزيز ${p.adds+1}/${s.max_adds} عند <b class="n" style="color:var(--tx)">${N(f2(p.nextAdd))}</b>`:`استخدمت كل دفعات التعزيز (${s.max_adds})`}</span>${tr&&tr.on?`<span>🔒 ${tr.stop?`وقف متحرك <b class="n" style="color:var(--tx)">${N(f2(tr.stop))}</b>`:`متحرك عند ${N("+"+tr.start+"%")}`}</span>`:""}</div>
+      <div class="row mut" style="font-size:12px;margin-top:2px;gap:8px"><span>${p.adds===0&&p.nextAdd&&p.px>p.nextAdd?`الوقف <b class="n" style="color:var(--tx)">${N(f2(p.stop))}</b>`:p.nextAdd?`التعزيز الجاي ${p.adds+1}/${s.max_adds} عند <b class="n" style="color:var(--tx)">${N(f2(p.nextAdd))}</b>`:`استخدمت كل دفعات التعزيز (${s.max_adds})`}</span>${tr&&tr.on?`<span>🔒 ${tr.stop?`وقف متحرك <b class="n" style="color:var(--tx)">${N(f2(tr.stop))}</b>`:`متحرك عند ${N("+"+tr.start+"%")}`}</span>`:""}</div>
       <div class="row" style="margin-top:10px;gap:8px;align-items:flex-start">
         ${hv?`<details class="hold" data-hold="${esc(t)}" ${HOLD_OPEN.has(t)?"open":""} style="flex:1;min-width:0"><summary style="list-style:none;cursor:pointer;border-radius:10px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;font-weight:700;background:${vh[2]};color:${vh[1]}">
           <span>${vh[0]}</span><span class="mut" style="font-weight:400;font-size:13px">ليش؟ ▾</span></summary>
@@ -1630,8 +1630,9 @@ function presencePing(){
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){presencePing();heartbeat()}else heartbeat("hidden")});
 setInterval(()=>{if(USER&&!document.hidden){heartbeat();if(isOwner())loadPresence()}},30000);
 /* ===== وش الجديد ===== */
-const APP_VER=86;
+const APP_VER=87;
 const NEWS_LOG={
+  87:{title:"وش الجديد",items:["🔄 خانة الوقف في بطاقة الصفقة صارت ذكية: قبل التعزيز تطلع لك «تعزيز» بسعره، ولما تعزّز أو ينزل السعر تحته تتحول «وقف»","📱 الشريط تحت صار ملاصق لأسفل الشاشة"]},
   86:{title:"وش الجديد",items:["🎫 تصميم جديد لبطاقة الصفقة المفتوحة: 4 خانات واضحة (الآن، المتوسط، الوقف، الهدف)، خط ملوّن على طرف البطاقة (أخضر رابح · أحمر خسران)، والأزرار في صف واحد","🔔 «نبهني لما يرجع فوق متوسطي» صار زر جرس صغير جنب حكم بيع/انتظر"]},
   85:{title:"وش الجديد",items:["🧭 ترتيب جديد للتطبيق: شريط أقسام تحت — 🏠 الرئيسية · 📡 الرادار · 🔎 تحليل · 📈 تقارير · 💬 الفريق","🏠 الرئيسية: ملخص سريع (رأس المال، صافي اليوم، الصفقات المفتوحة) + صفقات الفريق المفتوحة (مطوية) + صفقاتي + سجل اليوم","💬 الفريق: الشات داخل القسم + «كل صفقاتهم» المفتوحة والمقفلة لآخر 7 أيام","⏸ علامة صفراء صغيرة جنب 🔔 لما الفرص موقفة — اضغطها تعرف السبب","🔎 التحليل والباحث وسجل التحاليل صاروا في قسم واحد · 📈 كل التقارير في قسم واحد"]},
   84:{title:"وش الجديد",items:["🎯 مخطط الهدف: اكتب ربحك الشهري وحجم الصفقة وربح السهم والهدف، ويحسب لك كم شهر وكم صفقة يوميًا مع جدول شهري","💰 رأس المال يجي تلقائي من حسابك، وتقدر تجرب رأس مال افتراضي بدون ما يتغير الفعلي","🏆 نسبة نجاحك في السجل: ناجحة وخاسرة، متوسط الربح والخسارة، ونسبة التعادل، لليوم أو 7 أيام أو 30 يوم أو الكل"]},
