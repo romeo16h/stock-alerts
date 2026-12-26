@@ -118,6 +118,11 @@ input.wide{width:100%;text-align:left;font-size:12px}
 .toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;transition:.2s;z-index:20;pointer-events:none}
 .toast.show{opacity:1}
 footer{text-align:center;margin-top:20px}
+.pl input,.pl select{font-size:16px}.pl select{background:var(--card2);border:1px solid var(--line);color:var(--tx);border-radius:10px;padding:9px 10px;font-family:inherit}
+.pl .un{display:inline-block;width:34px;color:var(--mut);font-size:12px}.pl .iw{display:flex;align-items:center;gap:6px}
+.ptb{width:100%;border-collapse:collapse;text-align:center;font-size:13px}.ptb th{color:var(--mut);font-weight:400;font-size:12px}.ptb th,.ptb td{padding:8px 2px;border-bottom:1px solid var(--line)}
+.st{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.st b{display:block;font-size:17px;margin-top:2px;text-align:right}
+.pchips{display:flex;gap:6px;margin:10px 0}.pchips .chip{flex:1;padding:8px 0;font-size:13px}
 </style>
 </head>
 <body>
@@ -135,6 +140,7 @@ footer{text-align:center;margin-top:20px}
 <div id="online"></div>
 <div class="sec">سجل اليوم</div>
 <div id="journal"></div>
+<div class="grid2" style="margin-bottom:10px"><button class="btn bn" id="planBtn">🎯 مخطط الهدف</button><button class="btn bn" id="rateBtn">🏆 نسبة نجاحي</button></div>
 <div id="guards"></div>
 <button class="sec fold" data-fold="team" aria-expanded="false"><span>صفقات الفريق <span style="font-size:11px">· مشاهدة فقط</span> <span class="fc" id="fc_team"></span></span><span class="car">▾</span></button>
 <div class="fbody" data-fb="team"><div id="team"></div></div>
@@ -143,7 +149,7 @@ footer{text-align:center;margin-top:20px}
 <button class="sec fold" data-fold="radar" aria-expanded="true"><span>الرادار <span class="fc" id="fc_radar"></span></span><span class="car">▾</span></button>
 <div class="fbody" data-fb="radar"><div class="watch" id="watch"></div>
 <div id="radar"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">83</span> · 24 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">84</span> · 26 ديسمبر 2026</div></footer>
 
 <div class="sheet-bg" id="sbg"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -1165,11 +1171,94 @@ function exitSheet(t){
 }
 const dayKey=iso=>{const d=new Date(iso);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
 const dayLabel=k=>new Date(k+"T12:00:00").toLocaleDateString("ar-SA-u-nu-latn",{weekday:"long",day:"numeric",month:"long"});
+// ---------- نسبة النجاح ومخطط الهدف ----------
+const TDAYS=21; // أيام التداول بالشهر
+function numIn(v){const x=String(v??"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/٫/g,".").replace(/[,\s٬]/g,"");return x===""?NaN:Number(x)}
+function monthsAr(n){const r=n%100;return n===1?"شهر واحد":n===2?"شهرين":r>=3&&r<=10?`${n} أشهر`:r>=11?`${n} شهرًا`:`${n} شهر`}
+function perfStats(cl){
+  const w=cl.filter(c=>(c.pnl_sar||0)>0),l=cl.filter(c=>(c.pnl_sar||0)<0),sum=(a,f)=>a.reduce((x,c)=>x+f(c),0),avg=(a,f)=>a.length?sum(a,f)/a.length:null;
+  const aw=avg(w,c=>c.pnl_sar),al=avg(l,c=>-c.pnl_sar);
+  return{n:cl.length,win:w.length,loss:l.length,flat:cl.length-w.length-l.length,rate:cl.length?w.length/cl.length*100:null,net:sum(cl,c=>c.pnl_sar||0),
+    aw,al,alPct:avg(l,c=>Math.abs(c.pnl_pct??((c.exit_px/c.avg-1)*100))),be:aw&&al?al/(aw+al)*100:null,
+    best:cl.length?Math.max(...cl.map(c=>c.pnl_sar||0)):null,worst:cl.length?Math.min(...cl.map(c=>c.pnl_sar||0)):null}}
+function openLosers(){return Object.keys(STATE.open||{}).map(posCalc).filter(p=>p&&p.usd<0)}
+let RATE_P="all";
+function rateCard(){
+  const now=Date.now(),td=dayKey(new Date().toISOString()),all=STATE.closed||[];
+  const cl=all.filter(c=>RATE_P==="all"||(RATE_P==="1"?dayKey(c.exit_t)===td:now-new Date(c.exit_t)<=+RATE_P*864e5)),P=perfStats(cl),lo=openLosers();
+  const chips=`<div class="pchips">${[["1","اليوم"],["7","7 أيام"],["30","30 يوم"],["all","الكل"]].map(([k,t])=>`<button class="chip ${RATE_P===k?"on":""}" data-rp2="${k}" aria-pressed="${RATE_P===k}">${t}</button>`).join("")}</div>`;
+  if(!P.n)return `<div class="card" style="margin-top:12px"><b>🏆 نسبة نجاحي</b>${chips}<div class="mut" style="text-align:center;padding:8px 0">ما فيه صفقات مقفلة في هالفترة</div></div>`;
+  const syms={};cl.forEach(c=>(syms[c.sym]=syms[c.sym]||[]).push(c));
+  const ok=P.be==null?P.net>=0:P.rate>=P.be;
+  return `<div class="card" style="margin-top:12px"><b>🏆 نسبة نجاحي</b>${chips}
+    <div style="text-align:center"><div class="n ${ok?"up":"dn"}" style="font-size:38px;font-weight:800;line-height:1.2">${P.rate.toFixed(1)}%</div>
+      <div class="mut">${N(P.win)} ناجحة · ${N(P.loss)} خاسرة${P.flat?` · ${N(P.flat)} تعادل`:""} · من ${N(P.n)}</div></div>
+    <div class="grid2" style="margin-top:10px">
+      <div class="st"><span class="mut">صافي الربح</span><b class="n ${P.net>=0?"up":"dn"}">${M(P.net)}</b></div>
+      <div class="st"><span class="mut">نسبة التعادل</span><b class="n am">${P.be==null?"-":P.be.toFixed(1)+"%"}</b></div>
+      <div class="st"><span class="mut">متوسط الناجحة</span><b class="n up">${P.aw==null?"-":M(P.aw)}</b></div>
+      <div class="st"><span class="mut">متوسط الخاسرة</span><b class="n dn">${P.al==null?"-":M(-P.al)}</b></div>
+      <div class="st"><span class="mut">أفضل صفقة</span><b class="n ${P.best>=0?"up":"dn"}">${M(P.best)}</b></div>
+      <div class="st"><span class="mut">أسوأ صفقة</span><b class="n ${P.worst>=0?"up":"dn"}">${M(P.worst)}</b></div></div>
+    <div style="font-size:13px;line-height:1.7;margin-top:10px">${P.be==null?(P.loss?"":"ما عندك خسائر مسجلة في هالفترة."):ok?`✅ نسبتك أعلى من التعادل بـ ${N((P.rate-P.be).toFixed(1))} نقطة.`:`⚠️ نسبتك أقل من التعادل — متوسط خسارتك أكبر من اللي تغطيه صفقاتك الناجحة.`}
+      ${lo.length?`<br>⏳ عندك ${N(lo.length)} مفتوحة خسرانة الآن (${N(M(lo.reduce((a,p)=>a+p.usd,0)*USD_SAR))}). لو انقفلت كذا تصير نسبتك ${N((P.win/(P.n+lo.length)*100).toFixed(1)+"%")}.`:""}
+      ${P.n<30?`<br><span class="mut">العدد قليل — النسبة تصير أدق بعد 30 صفقة أو أكثر.</span>`:""}</div>
+    ${Object.keys(syms).length>1?`<div class="mut" style="margin-top:10px">حسب السهم</div>`+Object.entries(syms).sort((a,b)=>b[1].length-a[1].length).map(([t,a])=>{const x=perfStats(a);return `<div class="kv"><span>${esc(t)} <span class="mut">· ${N(x.n)} صفقة</span></span><span>${N(Math.round(x.rate)+"%")} · <span class="n ${x.net>=0?"up":"dn"}">${M(x.net)}</span></span></div>`}).join(""):""}
+  </div>`}
+// كل المبالغ بالريال، والسعر والسنت بالدولار
+function planCalc({cap,goal,g,lot,cents,px,rate,lossPct}){
+  const q=Math.floor(cap*lot/100/USD_SAR/px);if(q<1)return{err:"حجم الصفقة ما يكفي لشراء سهم واحد"};
+  const win=q*cents/100*USD_SAR,day=cap*g/100/TDAYS,rows=[];let b=cap,m=0;
+  while(b<goal-.5){if(++m>1200)return{err:"المدة أطول من 100 سنة — ارفع نسبة الربح"};const p=b*g/100;b+=p;rows.push([m,p,b])}
+  const r={q,win,day,rows,m,trades:Math.ceil(day/win-1e-9)};
+  if(rate!=null){r.loss=q*px*lossPct/100*USD_SAR;r.net=rate/100*win-(1-rate/100)*r.loss;r.be=r.loss/(win+r.loss)*100;r.real=r.net>0?Math.ceil(day/r.net-1e-9):null}
+  return r}
+function planSheet(){
+  const k="plan_"+USER.id,u=isUSD()?USD_SAR:1,un=isUSD()?"دولار":"ريال",fmt=v=>Math.round(v).toLocaleString("en-US");
+  let sv={};try{sv=JSON.parse(localStorage.getItem(k))||{}}catch(e){}
+  const real=capitalSar(),syms=shownTickers().filter(t=>priceOf(t)>0),goal0=sv.goal_sar?sv.goal_sar/u:1e6;let sym=syms.includes(sv.sym)?sv.sym:syms[0];
+  const F=(id,l,v,un)=>`<div class="f" style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;gap:10px"><label for="${id}">${l}</label><span class="iw"><input id="${id}" inputmode="decimal" value="${v}" aria-describedby="pErr"><span class="un">${un}</span></span></div>`;
+  openSheet(`<div class="pl"><div class="row"><span class="sym">🎯 مخطط الهدف</span><button class="mut" id="x">إغلاق</button></div>
+    ${F("pC","رأس المال",fmt(real/u),un)}
+    <div class="row" style="padding:6px 0;min-height:36px"><span class="mut" id="pCs"></span><button id="pCr" style="color:var(--g);font-size:13px;padding:4px 0" hidden>↺ رجّع رأس مالي الفعلي</button></div>
+    ${F("pG","الربح الشهري المطلوب",sv.g??5,"%")}${F("pL","حجم الصفقة من رأس المال",sv.lot??25,"%")}${F("pT","الربح في كل سهم",sv.cents??15,"سنت")}${F("pM","الهدف المطلوب",fmt(goal0),un)}
+    <div class="f" style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:14px"><label for="pS">السهم</label><span class="iw"><span class="mut" id="pP"></span><select id="pS">${syms.map(t=>`<option ${t===sym?"selected":""}>${esc(t)}</option>`).join("")}</select></span></div>
+    <div id="pErr" class="dn" style="font-size:13px;min-height:18px" aria-live="polite"></div>
+    <div id="pOut"></div></div>`);
+  $("#x").onclick=closeSheet;
+  let custom=false;const P=perfStats(STATE.closed||[]),val=id=>numIn($("#"+id).value);
+  const upd=()=>{
+    const cap=custom?val("pC")*u:real,g=val("pG"),lot=val("pL"),cents=val("pT"),goal=val("pM")*u,px=priceOf(sym);
+    $("#pCs").textContent=custom?"رأس مال افتراضي — ما يغيّر رأس مالك الفعلي":"رأس مالك الفعلي الآن";$("#pCr").hidden=!custom;$("#pP").innerHTML=px?N("$"+f2(px)):"";
+    let e=!(cap>0)?"اكتب رأس المال":!(g>=.1&&g<=100)?"اكتب ربحًا شهريًا بين 0.1% و 100%":!(lot>0&&lot<=100)?"اكتب حجم صفقة أكبر من 0% ولا يتجاوز 100%":!(cents>0)?"اكتب ربح السهم بالسنت":!(goal>cap)?"الهدف لازم يكون أكبر من رأس المال":!(px>0)?"ما فيه سعر للسهم للحين":"";
+    const lossPct=P.alPct??TP(sym).stop_pct,R=e?null:planCalc({cap,goal,g,lot,cents,px,rate:P.rate,lossPct});if(R&&R.err)e=R.err;
+    $("#pErr").textContent=e;if(e){$("#pOut").innerHTML="";return}
+    try{localStorage.setItem(k,JSON.stringify({g,lot,cents,goal_sar:goal,sym}))}catch(_){}
+    const y=Math.floor(R.m/12),mm=R.m%12,yt=y?` · ${y===1?"سنة":y===2?"سنتين":y<=10?y+" سنوات":y+" سنة"}${mm?" و"+monthsAr(mm):""}`:"";
+    const st=R.m<=24?1:R.m<=72?3:12,V=R.rows.filter((r,i)=>!i||r[0]%st===0||r[0]===R.m);
+    const src=P.alPct!=null?`متوسط خسارتك ${N(P.alPct.toFixed(2)+"%")}`:`الوقف ${N(lossPct+"%")} لأن ما عندك خسائر مسجلة`;
+    $("#pOut").innerHTML=`<div class="card" style="text-align:center;background:var(--card2);margin-top:6px"><div class="mut">توصل هدفك خلال</div><div class="up" style="font-size:32px;font-weight:800;line-height:1.35">${monthsAr(R.m)}</div><div class="mut">ربح تراكمي${yt}</div></div>
+      <div class="grid2">
+        <div class="st"><span class="mut">صفقات ناجحة يوميًا</span><b class="n up">${f0(R.trades)}</b><span class="mut">صافية بدون خسائر</span></div>
+        <div class="st"><span class="mut">ربح الصفقة</span><b class="n">${M(R.win)}</b><span class="mut">${N(f0(R.q))} سهم</span></div>
+        <div class="st"><span class="mut">الربح اليومي بالبداية</span><b class="n">${M(R.day)}</b></div>
+        <div class="st"><span class="mut">ربح الشهر الأول</span><b class="n">${M(R.rows[0][1])}</b></div></div>
+      <div class="card" style="margin-top:10px;font-size:14px;line-height:1.7;${P.rate!=null&&!R.real?"border-color:var(--r)":""}">${P.rate==null?`<span class="mut">أول ما تسجل صفقات، يطلع لك هنا العدد الواقعي حسب نسبة نجاحك.</span>`:
+        `<div class="row"><b>حسب نسبة نجاحك ${N(P.rate.toFixed(1)+"%")}</b><b class="n ${R.real?"am":"dn"}" style="font-size:20px">${R.real?f0(R.real):"✗"}</b></div>
+        <div class="mut" style="font-size:13px">${R.real?`مجموع الصفقات يوميًا (ناجحة + خاسرة)، على ${src}.`:`بهذي الأرقام الخطة خسرانة مهما زاد العدد: تحتاج نجاح فوق ${N(R.be.toFixed(1)+"%")}، على ${src}.`}${P.n<30?` من ${N(P.n)} صفقة بس، فالرقم تقريبي.`:""}</div>`}</div>
+      <table class="ptb"><thead><tr><th>الشهر</th><th>الربح</th><th>يوميًا</th><th>الرصيد</th></tr></thead><tbody>${V.map(r=>`<tr class="${r[0]===R.m?"up":""}"><td class="n">${r[0]}</td><td class="n">${fmt(r[1]/u)}</td><td class="n">${fmt(r[1]/TDAYS/u)}</td><td class="n">${fmt(r[2]/u)}</td></tr>`).join("")}</tbody></table>
+      <div class="mut" style="text-align:center;margin-top:10px;line-height:1.6">${st>1?`الجدول يعرض كل ${st===12?"12 شهرًا":"3 أشهر"} · `:""}المبالغ بال${un} · ${TDAYS} يوم تداول بالشهر · بدون عمولة<br>حساب للهدف وليس توقعًا لأرباحك</div>`};
+  ["pG","pL","pT","pM"].forEach(i=>$("#"+i).oninput=upd);
+  $("#pC").oninput=()=>{custom=true;upd()};
+  ["pC","pM"].forEach(i=>$("#"+i).onblur=()=>{const v=val(i);if(v>0)$("#"+i).value=fmt(v)});
+  $("#pCr").onclick=()=>{custom=false;$("#pC").value=fmt(real/u);upd()};
+  $("#pS").onchange=e=>{sym=e.target.value;upd()};upd()}
 function bookSheet(){
   const cl=(STATE.closed||[]).map((c,i)=>({...c,_i:i})),days={};
   cl.forEach(c=>{(days[dayKey(c.exit_t)]=days[dayKey(c.exit_t)]||[]).push(c)});
   const keys=Object.keys(days).sort().reverse();
   openSheet(`<div class="row"><span class="sym">السجل · ${esc(USER.name)}</span><button class="mut" id="x">إغلاق</button></div>
+    <div id="rateBox">${rateCard()}</div>
     <button class="btn bn" id="addT" style="margin:12px 0 4px">＋ إضافة صفقة</button>
     ${keys.length?(()=>{
       const wk=k=>{const d=new Date(k+"T12:00:00"),m=new Date(d);m.setDate(d.getDate()-((d.getDay()+6)%7));return dayKey(m.toISOString())}; // الأسبوع يبدأ الاثنين
@@ -1188,6 +1277,7 @@ function bookSheet(){
                 <span><span class="n ${c.pnl_sar>=0?"up":"dn"}">${M(c.pnl_sar)}</span> <button class="dn" style="margin-inline-start:10px;font-size:15px" data-deltr="${c._i}" aria-label="حذف">✕</button></span></div>`).join("")}</details>`}).join("")}</div>`}).join("")})()
       :`<div class="mut" style="text-align:center;padding:20px 0">ما فيه صفقات مسجلة</div>`}`);
   $("#x").onclick=closeSheet;$("#addT").onclick=addTradeSheet;
+  $("#rateBox").onclick=e=>{const b=e.target.closest("[data-rp2]");if(b){RATE_P=b.dataset.rp2;$("#rateBox").innerHTML=rateCard()}};
   document.querySelectorAll("[data-deltr]").forEach(b=>b.onclick=()=>{const c=STATE.closed[+b.dataset.deltr];
     if(!confirm(`حذف صفقة ${c.sym} (${M(c.pnl_sar)})؟`))return;
     logEvent("del_trade",{sym:c.sym,qty:c.qty,day:dayKey(c.exit_t),pnl_sar:c.pnl_sar||0});moveCash(-(c.pnl_sar||0));STATE.closed.splice(+b.dataset.deltr,1);saveState("حذف صفقة");bookSheet()});
@@ -1370,6 +1460,7 @@ document.addEventListener("click",e=>{
   if(c&&!e.target.closest("button")){const t=c.dataset.card;OPENED.has(t)?OPENED.delete(t):OPENED.add(t);c.classList.toggle("open")}
 });
 $("#gear").onclick=settingsSheet;
+[["planBtn",()=>planSheet()],["rateBtn",()=>bookSheet()]].forEach(([i,f])=>$("#"+i).onclick=()=>{if(!USER)return;if(LOCKED){toast("اكتب كلمة سر الصفقات أول");return}f()});
 $("#book").onclick=()=>{if(!USER)return;if(LOCKED){toast("اكتب كلمة سر الصفقات أول");return}bookSheet()};
 async function refresh(){await Promise.all([loadData(),loadState()]);render();heartbeat();loadPresence()}
 $("#anz").onclick=()=>{if(!USER)return;analyzeSheet()};
@@ -1431,8 +1522,9 @@ function presencePing(){
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){presencePing();heartbeat()}else heartbeat("hidden")});
 setInterval(()=>{if(USER&&!document.hidden){heartbeat();if(isOwner())loadPresence()}},30000);
 /* ===== وش الجديد ===== */
-const APP_VER=83;
+const APP_VER=84;
 const NEWS_LOG={
+  84:{title:"وش الجديد",items:["🎯 مخطط الهدف: اكتب ربحك الشهري وحجم الصفقة وربح السهم والهدف، ويحسب لك كم شهر وكم صفقة يوميًا مع جدول شهري","💰 رأس المال يجي تلقائي من حسابك، وتقدر تجرب رأس مال افتراضي بدون ما يتغير الفعلي","🏆 نسبة نجاحك في السجل: ناجحة وخاسرة، متوسط الربح والخسارة، ونسبة التعادل، لليوم أو 7 أيام أو 30 يوم أو الكل"]},
   80:{title:"وش الجديد",items:["🆕 نافذة «وش الجديد» تطلع لك مرة وحدة مع كل تحديث"]},
   83:{title:"وش الجديد",items:["⏱ عداد مدة الصفقة صار أصغر وأرقامه أوضح"]},
   82:{title:"وش الجديد",items:["⏱ عداد مدة الصفقة المفتوحة (ساعات:دقائق:ثواني) مع وقت الدخول بتوقيت نيويورك"]},
@@ -1451,6 +1543,7 @@ const TOUR=[
  ["💬","شات الفريق","مثل الواتساب: رسائل، رد، ✓✓، صور، رسائل صوتية، ومشاركة بطاقة سهم."],
  ["🔔","التنبيهات","على تيليجرام أو إشعار الجوال (تختار من ⚙︎)، وسجل 🔔 لكل تنبيهات اليوم، وتنبيهات سعر على أي سهم."],
  ["📒","السجل","صفقاتك مقسّمة بالأيام مع ربح كل أسبوع، وتشوف صفقات الفريق."],
+ ["🎯","مخطط الهدف","يحسب كم شهر وكم صفقة يوميًا تحتاج عشان توصل مبلغك، بربح تراكمي وحسب نسبة نجاحك الفعلية."],
  ["🔒","الأمان","كل بياناتك ورسائلك مشفّرة، وكل واحد له حسابه وقائمة أسهمه."]];
 function whatsNew(){if(!USER)return;const k="seen_ver_"+USER.id;let seen=0;try{seen=+localStorage.getItem(k)||0}catch(e){}
   if(seen>=APP_VER)return;
