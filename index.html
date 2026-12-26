@@ -43,6 +43,8 @@ body.onteam{overflow:hidden}
 .tkg>div>span{font-size:11px;color:var(--mut)}.tkg b{font-size:15px;font-weight:800}
 .tkg b{color:var(--tx)!important}.tkg .tkn{background:var(--abg)}.tkg .tkn b{color:var(--acc)!important}.tkg .tkm{font-size:13px!important}
 .swwrap{position:relative;margin-bottom:12px;border-radius:16px;overflow:hidden}.swwrap>.card{margin:0;position:relative;z-index:1;touch-action:pan-y;background:var(--card)}
+.swexit{position:absolute;top:0;bottom:0;left:0;right:0;display:none;flex-direction:column;justify-content:center;align-items:flex-end;padding:0 22px;background:var(--rbg);border-radius:16px;color:var(--r);gap:4px}
+.swexit b{font-size:18px;font-weight:800}.swexit span{font-size:12px;opacity:.8}.swwrap.toexit .swexit{display:flex}.swwrap.toexit .swunder{display:none}.swwrap.go .swexit{background:var(--r);color:#fff}
 .swunder{position:absolute;top:0;bottom:0;right:0;width:150px;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:0 12px;background:var(--abg);border-radius:16px;text-align:center}
 .swunder div{display:flex;flex-direction:column;gap:2px}.swunder span{font-size:12px;color:var(--mut)}.swunder b{font-size:17px;font-weight:800;color:var(--acc)}.swunder i{font-style:normal;font-size:11px;color:var(--mut)}
 .tkx{display:flex;justify-content:space-between;gap:8px;margin-top:8px;background:var(--abg);border-radius:10px;padding:7px 10px;font-size:12px;color:var(--mut)}.tkx b{color:var(--tx)}.tkg .tks{background:var(--rbg)}.tkg .tkt{background:var(--gbg)}.tkg .tks b{color:var(--r)!important}.tkg .tka{background:var(--ybg)}.tkg .tka b{color:var(--y)!important}.tkg .tkt b{color:var(--g)!important}
@@ -205,7 +207,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="planBtn"><div class="row"><b>🎯 مخطط الهدف</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="learnBtn"><div class="row"><b>👥 تعلّم من صفقاتكم</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">91</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">92</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="team" hidden>
 <div id="teamTop"><div class="seg2" style="margin:2px 0 8px"><button id="tsChat" class="on">💬 الشات <span class="fc" id="tsChatN"></span></button><button id="tsAll">👥 كل صفقاتهم</button></div>
@@ -589,10 +591,10 @@ function render(){
     const HV={sell_profit:["🟢 بيع بربح","var(--g)","var(--gbg)"],sell_loss:["🔴 بيع بخسارة","var(--r)","var(--rbg)"],close_risk:["⚠️ قرّب الإغلاق وأنت خسران","var(--y)","var(--ybg)"],wait:["🟡 انتظر","var(--y)","var(--ybg)"]};
     const vh=hv?HV[hv.v]:null;
     const et=new Date(STATE.open[t].entries[0].t).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit",timeZone:"America/New_York"});
-    return `<div class="swwrap"><div class="swunder"><div><span>🕒 الدخول</span><b><bdi>${N(et)}</bdi></b><i>نيويورك</i></div><div><span>⏱ المدة</span><b class="dv">${durHMS(p.mins)}</b></div></div>
+    return `<div class="swwrap"><div class="swexit"><b>خرجت</b><span>كمّل السحب وافلت</span></div><div class="swunder"><div><span>🕒 الدخول</span><b><bdi>${N(et)}</bdi></b><i>نيويورك</i></div><div><span>⏱ المدة</span><b class="dv">${durHMS(p.mins)}</b></div></div>
     <div class="card tk ${up?"tkup":"tkdn"}" data-sw="${esc(t)}" style="transform:translateX(${SWIPED.has(t)?-SWW:0}px)">
       <div class="row"><span class="sym" style="font-size:19px">${esc(t)}</span><span class="n ${up?"up":"dn"}" style="font-weight:800;font-size:17px">${sgn(p.pnl)} · ${M(p.usd*USD_SAR)}</span></div>
-      <div class="mut" style="font-size:12px;margin-top:2px">${N(f0(p.q))} سهم <span style="opacity:.6">· 👈 اسحب للوقت</span></div>
+      <div class="mut" style="font-size:12px;margin-top:2px">${N(f0(p.q))} سهم <span style="opacity:.6">· 👈 الوقت · 👉 خروج · اضغط للمراقبة</span></div>
       <div class="tkg">
         <div class="tkn"><span>الآن</span><b class="n" style="font-size:18px">${N(f2(p.px))}</b></div>
         <div><span>متوسط</span><b class="n">${N(f2(p.avg))}</b></div>
@@ -1568,15 +1570,20 @@ function settingsSheet(){
 
 addEventListener("pointerdown",()=>{PRESSING=true},true);
 ["pointerup","pointercancel"].forEach(v=>addEventListener(v,()=>setTimeout(()=>{PRESSING=false},50),true));
-const SWIPED=new Set(),SWW=150;let SWDRAG=false;
+const SWIPED=new Set(),SWW=150,SWX=120;let SWDRAG=false;
 (()=>{let sx=0,sy=0,el=null,base=0,mode=null,cur=0;
   document.addEventListener("touchstart",e=>{el=e.target.closest("[data-sw]");if(!el)return;sx=e.touches[0].clientX;sy=e.touches[0].clientY;base=SWIPED.has(el.dataset.sw)?-SWW:0;mode=null;cur=base},{passive:true});
   document.addEventListener("touchmove",e=>{if(!el)return;const dx=e.touches[0].clientX-sx,dy=e.touches[0].clientY-sy;
     if(!mode){if(Math.abs(dx)<8&&Math.abs(dy)<8)return;mode=Math.abs(dx)>Math.abs(dy)?"h":"v"}
-    if(mode!=="h")return;SWDRAG=true;cur=Math.max(-SWW-30,Math.min(0,base+dx));el.style.transition="none";el.style.transform=`translateX(${cur}px)`},{passive:true});
-  document.addEventListener("touchend",()=>{if(!el)return;const t=el.dataset.sw,c=el;el=null;if(mode!=="h"){SWDRAG=false;return}
+    if(mode!=="h")return;SWDRAG=true;const maxR=base<0?0:innerWidth*0.7;cur=Math.max(-SWW-30,Math.min(maxR,base+dx));
+    el.style.transition="none";el.style.transform=`translateX(${cur}px)`;const w=el.parentElement;w.classList.toggle("toexit",cur>0);w.classList.toggle("go",cur>SWX)},{passive:true});
+  document.addEventListener("touchend",()=>{if(!el)return;const t=el.dataset.sw,c=el,w=c.parentElement;el=null;if(mode!=="h"){SWDRAG=false;return}
+    if(cur>SWX){c.style.transition="transform .2s ease";c.style.transform="translateX(0px)";setTimeout(()=>{SWDRAG=false;w.classList.remove("toexit","go");c.querySelector("[data-exit]")?.click()},210);return}
     const open=cur<-SWW/2;open?SWIPED.add(t):SWIPED.delete(t);c.style.transition="transform .22s ease";c.style.transform=`translateX(${open?-SWW:0}px)`;
-    setTimeout(()=>{SWDRAG=false},240)},{passive:true})})();
+    setTimeout(()=>{SWDRAG=false;w.classList.remove("toexit","go")},240)},{passive:true});
+  document.addEventListener("click",e=>{const c=e.target.closest("[data-sw]");if(!c||SWDRAG||e.target.closest("button,details,summary,a,input,label"))return;
+    if(SWIPED.has(c.dataset.sw)){SWIPED.delete(c.dataset.sw);c.style.transition="transform .22s ease";c.style.transform="translateX(0px)";return}
+    monitorSheet(c.dataset.sw)})})();
 function isMuted(t){return (STATE.settings?.muted||[]).includes(t)}
 function oppPaused(){return STATE.settings?.opp_mode==="one"&&Object.keys(STATE.open||{}).length>0}
 function toggleMute(t){if(LOCKED){toast("اكتب كلمة سر الصفقات أول");return}const m=new Set(STATE.settings.muted||[]);const off=!m.has(t);off?m.add(t):m.delete(t);
@@ -1678,8 +1685,9 @@ function presencePing(){
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){presencePing();heartbeat()}else heartbeat("hidden")});
 setInterval(()=>{if(USER&&!document.hidden){heartbeat();if(isOwner())loadPresence()}},30000);
 /* ===== وش الجديد ===== */
-const APP_VER=91;
+const APP_VER=92;
 const NEWS_LOG={
+  92:{title:"وش الجديد",items:["👉 اسحب بطاقة صفقتك لليمين للآخر = خرجت","👆 اضغط على البطاقة تفتح غرفة المراقبة"]},
   91:{title:"وش الجديد",items:["👈 اسحب بطاقة صفقتك كلها لليسار تنكشف تحتها: وقت الدخول ومدة الصفقة — اسحبها لليمين ترجع"]},
   90:{title:"وش الجديد",items:["☀️ المظهر صار فاتح للكل — تقدر تغيّره من ⚙︎ ← المظهر","👈 اسحب بطاقة صفقتك لليسار يطلع لك وقت الدخول والمدة","📡 بطاقات الرادار صارت بنفس شكل بطاقات الرئيسية، وشلنا الرسم","⚙︎ الإعدادات صارت مقسّمة بمجموعات أوضح","📱 تعديل مكان الشريط السفلي"]},
   89:{title:"وش الجديد",items:["☀️ المظهر الفاتح صار الأساسي (تقدر ترجع للداكن من ⚙︎ ← المظهر)","🎫 بطاقة الصفقة: الخانات صارت الآن · المتوسط · التكلفة · القيمة، والوقف والهدف تحتها، وسعر الآن بلون أزرق مميز","🎨 اللوقو صار بلون خلفية التطبيق"]},
