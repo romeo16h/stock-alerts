@@ -165,6 +165,12 @@ footer{text-align:center;margin-top:20px}
 .ptb{width:100%;border-collapse:collapse;text-align:center;font-size:13px}.ptb th{color:var(--mut);font-weight:400;font-size:12px}.ptb th,.ptb td{padding:8px 2px;border-bottom:1px solid var(--line)}
 .st{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.st b{display:block;font-size:17px;margin-top:2px;text-align:right}
 .pchips{display:flex;gap:6px;margin:10px 0}.pchips .chip{flex:1;padding:8px 0;font-size:13px}
+.mchart{display:flex;gap:8px;margin-top:10px}.mchart .btn{flex:1;text-align:center;text-decoration:none;color:inherit;display:flex;align-items:center;justify-content:center}
+#tv{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#tv .tvh{display:flex;align-items:center;gap:8px;padding:10px 12px}#tv .tviv{display:flex;gap:4px;flex:1;justify-content:center}
+#tv .tviv button{border:1px solid var(--line);background:none;color:inherit;border-radius:8px;padding:5px 8px;font:inherit;font-size:13px}
+#tv .tviv button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+#tv iframe{flex:1;width:100%;border:0}#tv .tvn{font-size:11px;text-align:center;padding:4px 0 calc(6px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
@@ -207,7 +213,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="planBtn"><div class="row"><b>🎯 مخطط الهدف</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="learnBtn"><div class="row"><b>👥 تعلّم من صفقاتكم</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">92</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">93</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="team" hidden>
 <div id="teamTop"><div class="seg2" style="margin:2px 0 8px"><button id="tsChat" class="on">💬 الشات <span class="fc" id="tsChatN"></span></button><button id="tsAll">👥 كل صفقاتهم</button></div>
@@ -404,6 +410,7 @@ function monitorSheet(t){const p=posCalc(t);if(!p){MON_T=null;closeSheet();retur
   const dS=(p.px/p.stop-1)*100,dT=(p.tgt/p.px-1)*100,x=DATA?.tickers?.[t]||{},iv=x.ind||{};
   const V={sell_profit:["🟢 بيع بربح","var(--g)","var(--gbg)"],sell_loss:["🔴 بيع بخسارة","var(--r)","rgba(240,93,93,.13)"],close_risk:["⚠️ قرّب الإغلاق وأنت خسران","#f2c14e","rgba(242,193,78,.13)"],wait:["🟡 انتظر","#f2c14e","rgba(242,193,78,.13)"]}[hv?.v]||null;
   openSheet(`<div class="row"><span class="sym">🛰 ${esc(t)} <span class="mut" style="font-size:14px">· ${N(f0(p.q))} سهم</span></span><button class="mut" id="x">إغلاق</button></div>
+    <div class="mchart"><button class="btn bn" id="tvBtn">📈 الشارت</button><a class="btn bn" href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(t)}" target="_blank" rel="noopener">📊 افتح في Finviz</a></div>
     <div class="card" style="margin-top:10px;text-align:center"><div class="big n ${p.pnl>=0?"up":"dn"}" style="font-size:30px">${sgn(p.pnl)}</div>
       <div class="n ${p.usd>=0?"up":"dn"}">${M(p.usd*USD_SAR)}</div><div class="mut" style="font-size:13px">متوسط شرائك ${N(f2(p.avg))} ← الآن ${N(f2(p.px))}</div></div>
     <div class="bar" style="margin-top:12px"><i style="right:0;width:${Math.min(100,Math.max(0,(p.px-p.stop)/((p.tgt-p.stop)||1)*100))}%;background:${p.pnl>=0?"var(--g)":"var(--r)"}"></i></div>
@@ -417,7 +424,7 @@ function monitorSheet(t){const p=posCalc(t);if(!p){MON_T=null;closeSheet();retur
     <div style="font-weight:700;margin-top:14px">سجل الصفقة لحظة بلحظة <span class="mut" style="font-weight:400;font-size:12px">· بتوقيت السوق الأمريكي (نيويورك)</span></div>
     ${evs.map(e=>`<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px"><span class="mut n" style="min-width:48px;font-size:12px">${esc(new Date(e.t).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit",timeZone:"America/New_York"}))}</span><span>${esc(e.x)}</span></div>`).join("")}
     <div class="mut" style="font-size:12px;margin-top:10px;text-align:center">يتحدث تلقائيًا · الماسح يفحص صفقتك كل 20 ثانية</div>`);
-  $("#sheet").classList.add("full");$("#x").onclick=()=>{MON_T=null;closeSheet()}}
+  $("#sheet").classList.add("full");$("#x").onclick=()=>{MON_T=null;closeSheet()};$("#tvBtn").onclick=()=>tvOpen(t)}
 setInterval(async()=>{if(MON_T&&$("#sheet").classList.contains("show")&&!document.hidden&&!PRESSING){await loadData();const sh=$("#sheet"),y=sh.scrollTop;if(!MON_T)return;monitorSheet(MON_T);sh.scrollTop=y}else if(!$("#sheet").classList.contains("show"))MON_T=null},20000);
 let REP={tab:"sum",days:7};
 const REP_OPEN=new Set();
@@ -1685,8 +1692,22 @@ function presencePing(){
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){presencePing();heartbeat()}else heartbeat("hidden")});
 setInterval(()=>{if(USER&&!document.hidden){heartbeat();if(isOwner())loadPresence()}},30000);
 /* ===== وش الجديد ===== */
-const APP_VER=92;
+
+let TV_IV=localStorage.getItem("tv_iv")||"5";
+function tvSrc(sym){const light=document.documentElement.classList.contains("light");
+  return "https://s.tradingview.com/widgetembed/?"+new URLSearchParams({symbol:sym,interval:TV_IV,hidesidetoolbar:"0",symboledit:"0",saveimage:"0",withdateranges:"1",theme:light?"light":"dark",style:"1",timezone:"America/New_York",locale:"ar"})}
+function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("div");o.id="tv";
+  const ivs=[["1","1د"],["5","5د"],["15","15د"],["60","ساعة"],["D","يوم"]];
+  o.innerHTML=`<div class="tvh"><b class="sym">📈 ${esc(sym)}</b><div class="tviv">${ivs.map(([v,l])=>`<button data-iv="${v}" class="${v===TV_IV?"on":""}">${l}</button>`).join("")}</div><button class="mut" id="tvX">إغلاق</button></div>
+  <iframe id="tvF" src="${tvSrc(sym)}" allowtransparency="true" frameborder="0"></iframe>
+  <div class="mut tvn">بيانات TradingView · قد تتأخر عن السوق</div>`;
+  document.body.appendChild(o);
+  o.querySelector("#tvX").onclick=()=>o.remove();
+  o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
+    o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
+const APP_VER=93;
 const NEWS_LOG={
+  93:{title:"وش الجديد",items:["📈 في غرفة المراقبة صار فيه زر الشارت: شارت TradingView كامل للسهم مع اختيار الفريم (1د · 5د · 15د · ساعة · يوم)","📊 وزر «افتح في Finviz» يفتح صفحة السهم في Finviz على طول"]},
   92:{title:"وش الجديد",items:["👉 اسحب بطاقة صفقتك لليمين للآخر = خرجت","👆 اضغط على البطاقة تفتح غرفة المراقبة"]},
   91:{title:"وش الجديد",items:["👈 اسحب بطاقة صفقتك كلها لليسار تنكشف تحتها: وقت الدخول ومدة الصفقة — اسحبها لليمين ترجع"]},
   90:{title:"وش الجديد",items:["☀️ المظهر صار فاتح للكل — تقدر تغيّره من ⚙︎ ← المظهر","👈 اسحب بطاقة صفقتك لليسار يطلع لك وقت الدخول والمدة","📡 بطاقات الرادار صارت بنفس شكل بطاقات الرئيسية، وشلنا الرسم","⚙︎ الإعدادات صارت مقسّمة بمجموعات أوضح","📱 تعديل مكان الشريط السفلي"]},
