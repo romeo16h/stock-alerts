@@ -215,7 +215,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="planBtn"><div class="row"><b>🎯 مخطط الهدف</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="learnBtn"><div class="row"><b>👥 تعلّم من صفقاتكم</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">99</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">100</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="team" hidden>
 <div id="teamTop"><div class="seg2" style="margin:2px 0 8px"><button id="tsChat" class="on">💬 الشات <span class="fc" id="tsChatN"></span></button><button id="tsAll">👥 كل صفقاتهم</button></div>
@@ -370,6 +370,10 @@ async function pushEnable(){const h=pushHint();if(h)return{ok:false,msg:h};
     if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(vk)});
     return{ok:true,sub:JSON.parse(JSON.stringify(sub))}}catch(e){return{ok:false,msg:"ما قدرت أفعّل الإشعارات: "+(e.message||e)}}}
 let MON_T=null;
+function mmLine(t,big){const m=DATA?.fc?.[t]?.mm;if(!m)return"";
+  const pc=v=>`<span class="n" dir="ltr" style="unicode-bidi:isolate;color:${v>=0?"var(--g)":"var(--r)"}">${v>=0?"+":"−"}${Math.abs(v).toFixed(2)}%</span>`;
+  const col=m.k==="own"?(m.up?"var(--g)":"var(--r)"):"var(--tx)";
+  return`<div class="mml" style="font-size:${big?14:12.5}px;margin-top:${big?10:5}px"><b style="color:${col}">${esc(m.v)}</b> · السوق ${pc(m.q)}${m.x!=null?` · الرقائق ${pc(m.x)}`:""}</div>`}
 function tgBlock(g){if(!g||!g.rows||!g.rows.length)return"";
   const b=g.rows.find(r=>r.c===g.best);
   const chip=r=>{const ok=r.p>=55,w=r.p<40;return`<span class="tgc" style="background:${ok?"var(--gbg,rgba(29,158,117,.14))":w?"rgba(226,75,74,.12)":"rgba(239,159,39,.16)"};color:${ok?"var(--g)":w?"var(--r)":"#b7791f"}">+${r.c}¢ · ${r.p}%</span>`};
@@ -421,6 +425,7 @@ function monitorSheet(t){const p=posCalc(t);if(!p){MON_T=null;closeSheet();retur
   const dS=(p.px/p.stop-1)*100,dT=(p.tgt/p.px-1)*100,x=DATA?.tickers?.[t]||{},iv=x.ind||{};
   const V={sell_profit:["🟢 بيع بربح","var(--g)","var(--gbg)"],sell_loss:["🔴 بيع بخسارة","var(--r)","rgba(240,93,93,.13)"],close_risk:["⚠️ قرّب الإغلاق وأنت خسران","#f2c14e","rgba(242,193,78,.13)"],wait:["🟡 انتظر","#f2c14e","rgba(242,193,78,.13)"]}[hv?.v]||null;
   openSheet(`<div class="row"><span class="sym">🛰 ${FZ(t)} <span class="mut" style="font-size:14px">· ${N(f0(p.q))} سهم</span></span><button class="mut" id="x">إغلاق</button></div>
+    ${mmLine(t,1)}
     <div class="mchart"><button class="btn bn" id="tvBtn">📈 الشارت</button></div>
     <div class="card" style="margin-top:10px;text-align:center"><div class="big n ${p.pnl>=0?"up":"dn"}" style="font-size:30px">${sgn(p.pnl)}</div>
       <div class="n ${p.usd>=0?"up":"dn"}">${M(p.usd*USD_SAR)}</div><div class="mut" style="font-size:13px">متوسط شرائك ${N(f2(p.avg))} ← الآن ${N(f2(p.px))}</div></div>
@@ -613,6 +618,7 @@ function render(){
     <div class="card tk ${up?"tkup":"tkdn"}" data-sw="${esc(t)}" style="transform:translateX(${SWIPED.has(t)?-SWW:0}px)">
       <div class="row"><a class="sym fvz" data-fvz href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(t)}" target="_blank" rel="noopener" style="font-size:19px">${esc(t)}</a><span class="n ${up?"up":"dn"}" style="font-weight:800;font-size:17px">${sgn(p.pnl)} · ${M(p.usd*USD_SAR)}</span></div>
       <div class="mut" style="font-size:12px;margin-top:2px">${N(f0(p.q))} سهم <span style="opacity:.6">· 👈 الوقت · 👉 خروج · اضغط للمراقبة</span></div>
+      ${mmLine(t)}
       <div class="tkg">
         <div class="tkn"><span>الآن</span><b class="n" style="font-size:18px">${N(f2(p.px))}</b></div>
         <div><span>متوسط</span><b class="n">${N(f2(p.avg))}</b></div>
@@ -659,6 +665,7 @@ function render(){
           :`<div><span>VWAP</span><b class="n">${N(f2(iv.vwap))}</b></div><div><span>RSI</span><b class="n">${N(iv.rsi??"-")}</b></div>`}
       </div>
       ${buy?`<div class="mut" style="font-size:12px;margin-top:6px">🟢 ادخل عند <b class="n" style="color:var(--tx)">${N(f2(x.price))}</b> · هدف <span class="n up">+${tp.target_pct}%</span> · وقف <span class="n dn">−${tp.stop_pct}%</span></div>`:""}
+      ${mmLine(t)}
       ${(()=>{const g=DATA?.fc?.[t]?.model?.tg,b=g&&g.rows.find(r=>r.c===g.best);return b?`<div style="font-size:12px;margin-top:4px">🎯 أفضل هدف <b class="n" style="color:var(--g)">+${b.c}¢</b> · احتمال <b class="n">${b.p}%</b> قبل الوقف</div>`:""})()}
       ${isMuted(t)?`<div class="mut" style="font-size:12px;margin-top:4px">🔕 تنبيهات ${esc(t)} موقفة — اضغط 🔕 تشغّلها</div>`:""}
       ${x.status==="buy"&&oppPaused()&&!STATE.open[t]?`<div class="mut" style="font-size:12px;margin-top:4px">⏸ ما وصلك تنبيه هالفرصة — أنت في صفقة (نمط فرصة فرصة)</div>`:""}
@@ -1719,8 +1726,9 @@ function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("di
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=99;
+const APP_VER=100;
 const NEWS_LOG={
+  100:{title:"وش الجديد",items:["🌐 وضع السوق: سطر يقولك هل حركة السهم خاصة فيه، ولا السوق كله نازل/طالع، ولا قطاع الرقائق — في بطاقتك والرادار وغرفة المراقبة وتيليجرام","🧠 والنموذج صار يتعلّم من قوة السهم مقارنة بالسوق والرقائق"]},
   99:{title:"وش الجديد",items:["🎯 «أفضل هدف الحين» في غرفة المراقبة: احتمال يوصل السهم +20 / +30 / +50 سنت قبل الوقف، ويختار لك الأربح","📚 النموذج صار يتعلّم من سنة كاملة من شموع الدقيقة"]},
   98:{title:"وش الجديد",items:["🧠 النموذج المتعلم صار «أشجار قرار»: يلقط تركيبات المؤشرات مع بعض بدل ما يشوف كل مؤشر لحاله","📊 وصار يتعلم من مؤشرات جديدة: بُعد السعر عن أعلى وأدنى اليوم، تغيّره عن إغلاق أمس، قوة التذبذب، الأخبار القريبة، وحركة قطاع الرقائق (SOXX)"]},
   97:{title:"وش الجديد",items:["📊 اسم أي سهم في التطبيق صار زر أزرق — اضغط عليه يفتح لك صفحته في Finviz"]},

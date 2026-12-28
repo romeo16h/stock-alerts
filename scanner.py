@@ -1398,6 +1398,7 @@ def cycle(prev, fund, test=False):
                 fc_t["label"] = "يميل للصعود" if md_t["p"] >= 58 else "يميل للنزول" if md_t["p"] <= 42 else "متعادل"
             monitor.journal(fc_log, fc_acc, t, c1, fc_t)
             fc_now[t] = {"fc": fc_t, "model": md_t, "acc": monitor.accuracy(fc_acc.get(t)), "days": archive.days(t) or None}
+            fc_now[t]["mm"] = market_mode(t, learn.prep(c1, ind))
         except Exception as e:
             log(f"{t}: تعذر سجل التوقع ({e})")
         sg = suggest.get(t)
@@ -1492,6 +1493,12 @@ def cycle(prev, fund, test=False):
                     lines.append(f"🛑 الوقف {fmt(price * (1 - ds_ / 100))}$ (−{ds_}%)" + (" · مقترحة للسهم" if use_best else ""))
                     if r_disp["min_to_tgt"]:
                         lines.append(f"⏱ يوصل الهدف عادة خلال {r_disp['min_to_tgt']} دقيقة")
+                    try:
+                        mm_ = (fc_now.get(t) or {}).get("mm")
+                        if mm_:
+                            lines.append(f"{mm_['v']} · السوق {mm_['q']:+.2f}%" + (f" · الرقائق {mm_['x']:+.2f}%" if mm_['x'] is not None else ""))
+                    except Exception:
+                        pass
                     try:
                         g_ = (md_t or {}).get("tg") or {}
                         b_ = next((r for r in g_.get("rows") or [] if r["c"] == g_.get("best")), None)
@@ -2285,6 +2292,40 @@ def run_chat_notify():
     log(f"الشات: بلّغت عن رسالة {u['name']}")
 
 
+
+
+SEMIS = {"NVDA", "AMD", "AVGO", "TSM", "MU", "INTC", "QCOM", "ARM", "SMCI", "MRVL", "ASML", "AMAT", "LRCX", "KLAC",
+         "TXN", "ON", "NXPI", "ADI", "MCHP", "SOXL", "SOXX", "SMH"}
+
+
+def _day_chg(P):
+    try:
+        c, pc = float(P["c"][-1]), float(P["pc"][-1])
+        return round((c / pc - 1) * 100, 2) if pc == pc and pc > 0 else None
+    except Exception:
+        return None
+
+
+def market_mode(t, P):
+    """هل حركة السهم اليوم خاصة فيه، ولا السوق كله، ولا قطاع الرقائق؟"""
+    s_, q_ = _day_chg(P), _day_chg(LIVE["QQQ"]) if LIVE.get("QQQ") else None
+    semi = t in SEMIS
+    x_ = _day_chg(LIVE["SOXX"]) if (semi and LIVE.get("SOXX")) else None
+    if s_ is None or q_ is None:
+        return None
+    if abs(s_) < 0.3:
+        v, k = "⚪ حركة عادية", "flat"
+    else:
+        up = s_ > 0
+        w = "طالع" if up else "نازل"
+        same = (lambda o: o is not None and (o >= 0.3 if up else o <= -0.3) and abs(s_ - o) < 0.7)
+        if same(q_):
+            v, k = f"🌐 السوق كله {w}", "mkt"
+        elif semi and same(x_):
+            v, k = f"💾 القطاع {w}", "sec"
+        else:
+            v, k = ("🟢 صعود خاص بالسهم" if up else "🔴 نزول خاص بالسهم"), "own"
+    return {"v": v, "k": k, "up": s_ > 0, "s": s_, "q": q_, "x": x_}
 
 def run_backfill(months=12):
     import alpaca
