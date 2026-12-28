@@ -126,6 +126,7 @@ def feats(P, i, Q=None, qi=None, S=None, si=None, N=None):
 
 
 def dataset(P, Q=None, step=3, S=None, N=None):
+    step = max(step, len(P["t"]) // 25000)  # أرشيف كبير (سنة) → نمشي بخطوات أوسع عشان التدريب يظل سريع
     qi, si = _q_index(Q), _q_index(S)
     X, y, d = [], [], []
     t, c = P["t"], P["c"]
@@ -200,23 +201,30 @@ def _tree(B, E, g, h, rows, feats_ok):
     return nodes
 
 
+def _arr(T):
+    if isinstance(T, dict):
+        return T
+    a = np.array(T, float)
+    return {"f": a[:, 0].astype(int), "th": a[:, 1], "l": a[:, 2].astype(int), "r": a[:, 3].astype(int), "v": a[:, 4]}
+
+
 def _apply(T, X, contrib=None, scale=1.0):
     """قيمة الشجرة لكل صف (ولو انعطى contrib يوزّع الفرق على المؤشرات اللي مرّ فيها)."""
-    out = np.zeros(len(X))
+    A = _arr(T)
     cur = np.zeros(len(X), int)
+    rows = np.arange(len(X))
     for _ in range(DEPTH + 1):
-        f = np.array([T[n][0] for n in cur])
-        leaf = f < 0
-        if leaf.all():
+        f = A["f"][cur]
+        live = f >= 0
+        if not live.any():
             break
-        idx = np.where(~leaf)[0]
-        nx = np.array([T[cur[r]][2] if X[r, f[r]] <= T[cur[r]][1] else T[cur[r]][3] for r in idx])
+        r = rows[live]
+        c, ff = cur[live], f[live]
+        nx = np.where(X[r, ff] <= A["th"][c], A["l"][c], A["r"][c])
         if contrib is not None:
-            dv = np.array([T[nx[q]][4] - T[cur[r]][4] for q, r in enumerate(idx)])
-            np.add.at(contrib, (idx, f[idx]), dv * scale)
-        cur[idx] = nx
-    out[:] = [T[n][4] for n in cur]
-    return out * scale
+            np.add.at(contrib, (r, ff), (A["v"][nx] - A["v"][c]) * scale)
+        cur[live] = nx
+    return A["v"][cur] * scale
 
 
 def _boost(X, y, rounds=ROUNDS, Xv=None, yv=None, seed=7):
@@ -248,9 +256,15 @@ def _boost(X, y, rounds=ROUNDS, Xv=None, yv=None, seed=7):
     return b0, trees, best_r
 
 
+_CACHE = {}
+
+
 def _score(M, X, contrib=None):
     F = np.full(len(X), M["b0"])
-    for T in M["trees"]:
+    k = id(M["trees"])
+    if k not in _CACHE or _CACHE[k][0] is not M["trees"]:
+        _CACHE[k] = (M["trees"], [_arr(T) for T in M["trees"]])
+    for T in _CACHE[k][1]:
         F += _apply(T, X, contrib, LR)
     return 1 / (1 + np.exp(-F))
 

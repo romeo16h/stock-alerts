@@ -2278,6 +2278,49 @@ def run_chat_notify():
     log(f"الشات: بلّغت عن رسالة {u['name']}")
 
 
+
+def run_backfill(months=12):
+    import alpaca
+    if not alpaca.ready():
+        log("Alpaca: المفاتيح مو موجودة في GitHub Secrets (ALPACA_KEY_ID / ALPACA_SECRET_KEY)")
+        return
+    US = users()
+    states = {u["id"]: load_state(u["file"]) for u in US}
+    shared = shared_watch()
+    syms = list(dict.fromkeys([t for u in US for t in user_watch(states[u["id"]], shared)]
+                              + [t for u in US for t in (states[u["id"]].get("open") or {})] + list(CTX_T)))
+    only = (os.environ.get("TICKER") or "").upper()
+    if only:
+        syms = [only]
+    now_m = datetime.now(NY).strftime("%Y-%m")
+    total = 0
+    for t in syms:
+        archive.load(t)
+        have = archive.ARCH.get(t) or {}
+        got = 0
+        for m in archive._months_back(months + 1):
+            if m == now_m:  # الشهر الحالي يعبّيه الماسح من Finviz
+                continue
+            if len(have.get(m) or []) >= 6000:  # الشهر كامل أصلاً
+                continue
+            y, mo = int(m[:4]), int(m[5:])
+            end = f"{y + (mo == 12):04d}-{(mo % 12) + 1:02d}-01"
+            try:
+                b = alpaca.bars(t, f"{m}-01", (datetime.fromisoformat(end) - timedelta(days=1)).strftime("%Y-%m-%d"))
+            except Exception as e:
+                log(f"{t} {m}: تعذر من Alpaca ({type(e).__name__} {getattr(e, 'code', '')})")
+                if getattr(e, "code", None) in (401, 403):
+                    log("Alpaca رفض المفتاح — تأكد إنه مفتاح حساب Paper ومنسوخ كامل")
+                    return
+                continue
+            if b:
+                archive.merge(t, b + [b[-1]])  # merge يتجاهل آخر شمعة
+                got += len(b)
+        n_ = archive.save()
+        total += got
+        log(f"{t}: انضاف {got} شمعة من Alpaca · ملفات انحفظت {n_} · أيام الأرشيف الحين {archive.days(t)}")
+    log(f"✅ خلصت التعبئة: {total} شمعة لـ {len(syms)} سهم")
+
 def run_scout(uid):
     cols = ",".join(str(i) for i in range(0, 130))
     rows = finviz_csv("export.ashx", {"v": "152", "f": SCOUT_FILTERS, "c": cols, "o": "-relativevolume"})
@@ -2460,6 +2503,9 @@ def main():
         return
     if MODE == "analyze":
         run_analyze()
+        return
+    if MODE == "backfill":  # تعبئة الأرشيف بسنة من شموع الدقيقة (Alpaca المجاني)
+        run_backfill()
         return
     if MODE == "newsprobe":  # فحص: هل Finviz يعطي الأخبار؟ (للسجل فقط، بدون المفتاح)
         t = (os.environ.get("TICKER") or "NVDA").upper()

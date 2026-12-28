@@ -11,7 +11,7 @@ import urllib.request
 import crypto_box
 
 BRANCH = "history"
-MONTHS = 12          # كم شهر نحمّل للتحليل
+MONTHS = 13          # كم شهر نحمّل للتحليل
 P = 10000            # دقة الأسعار (4 خانات)
 
 ARCH = {}            # t -> {month: [bars]}

@@ -9,20 +9,20 @@ on:
     - cron: "15 18 * * 1-5"   # الثالثة: لين نهاية ما بعد الإغلاق
     - cron: "*/10 * * * *"    # برا وقت السوق: تنبيهات صفقات الموظفين كل 10 دقائق
   repository_dispatch:
-    types: [notify, recover, presence, analyze, tglink, replay, research, grid, vapid, pushtest, newsprobe, chat]   # يطلبها التطبيق مباشرة (تكفيها صلاحية Contents)
+    types: [notify, recover, presence, analyze, tglink, replay, research, grid, vapid, pushtest, newsprobe, chat, backfill]   # يطلبها التطبيق مباشرة (تكفيها صلاحية Contents)
   workflow_dispatch:
     inputs:
       mode:
         description: "test = اختبار الحين | chatid = يرسل لك Chat ID | recover = يرسل كلمة سر الصفقات | loop = تشغيل عادي"
         default: test
         type: choice
-        options: [test, chatid, recover, notify, loop]
+        options: [test, chatid, recover, notify, loop, backfill]
 
 permissions:
   contents: write
 
 concurrency:
-  group: scanner-${{ inputs.mode || github.event.action || (github.event.schedule == '*/10 * * * *' && 'notify') || 'loop' }}${{ (github.event.action == 'analyze' || github.event.action == 'tglink' || github.event.action == 'chat') && format('-{0}', github.run_id) || '' }}
+  group: scanner-${{ inputs.mode || github.event.action || (github.event.schedule == '*/10 * * * *' && 'notify') || 'loop' }}${{ (github.event.action == 'analyze' || github.event.action == 'tglink' || github.event.action == 'chat' || inputs.mode == 'backfill' || github.event.action == 'backfill') && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -42,6 +42,8 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           STATE_KEY: ${{ secrets.STATE_KEY }}
+          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
           PRESENCE_USER: ${{ github.event.client_payload.user }}
           REQ_USER: ${{ github.event.client_payload.user }}
           TICKER: ${{ github.event.client_payload.ticker }}
