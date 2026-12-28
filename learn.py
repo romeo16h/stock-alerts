@@ -52,7 +52,7 @@ def prep(bars, ind):
         atr[k] = a
     return {"t": t, "c": c, "vw": f(ind["vwap"]), "rsi": f(ind["rsi"]), "e9": f(e9), "e21": f(e21),
             "v": np.array(ind["vol"], float), "va": f(ind["vol_avg"]), "up": f(ind["bb_up"]), "lo": f(ind["bb_lo"]),
-            "dh": dh, "dl": dl, "pc": pc, "atr": atr}
+            "dh": dh, "dl": dl, "pc": pc, "atr": atr, "h": hi, "l": lo}
 
 
 def _q_index(q):
@@ -125,10 +125,10 @@ def feats(P, i, Q=None, qi=None, S=None, si=None, N=None):
     return x
 
 
-def dataset(P, Q=None, step=3, S=None, N=None):
+def dataset(P, Q=None, step=3, S=None, N=None, want_ix=False):
     step = max(step, len(P["t"]) // 25000)  # أرشيف كبير (سنة) → نمشي بخطوات أوسع عشان التدريب يظل سريع
     qi, si = _q_index(Q), _q_index(S)
-    X, y, d = [], [], []
+    X, y, d, ix = [], [], [], []
     t, c = P["t"], P["c"]
     for i in range(21, len(t) - H, step):
         if not _sess(t[i]) or t[i][11:16] > "15:30" or t[i + H][:10] != t[i][:10]:
@@ -139,6 +139,9 @@ def dataset(P, Q=None, step=3, S=None, N=None):
         X.append(x)
         y.append(1.0 if c[i + H] > c[i] else 0.0)
         d.append(t[i][:10])
+        ix.append(i)
+    if want_ix:
+        return np.array(X), np.array(y), d, ix
     return np.array(X), np.array(y), d
 
 
@@ -256,6 +259,74 @@ def _boost(X, y, rounds=ROUNDS, Xv=None, yv=None, seed=7):
     return b0, trees, best_r
 
 
+
+# ---------- أهداف المستخدم: يوصل +20/+30/+50 سنت قبل الوقف؟ ----------
+TARGETS = (20, 30, 50)   # سنت
+STOP_PCT = 0.5           # الوقف −0.5%
+
+
+def _labels(P, ix, cents):
+    """لكل نقطة دخول: 1 لو وصل الهدف قبل الوقف خلال H دقيقة، وكمان هل ضرب الوقف أول."""
+    c, h, l, t = P["c"], P["h"], P["l"], P["t"]
+    hit, stp = np.zeros(len(ix)), np.zeros(len(ix))
+    for q, i in enumerate(ix):
+        tg, sl = c[i] + cents / 100, c[i] * (1 - STOP_PCT / 100)
+        j1 = i + H
+        while j1 > i and t[j1][:10] != t[i][:10]:
+            j1 -= 1
+        hh, ll = h[i + 1:j1 + 1], l[i + 1:j1 + 1]
+        a = np.argmax(hh >= tg) if (hh >= tg).any() else None
+        b = np.argmax(ll <= sl) if (ll <= sl).any() else None
+        if a is not None and (b is None or a < b):
+            hit[q] = 1
+        elif b is not None:
+            stp[q] = 1
+    return hit, stp
+
+
+def _fit_bin(X, y, d):
+    days = sorted(set(d))
+    cut = days[int(len(days) * 0.8)] if len(days) >= 5 else None
+    rounds, acc = 60, None
+    if cut and 0.02 < y.mean() < 0.98:
+        tr = np.array([x < cut for x in d])
+        if tr.sum() > 200 and (~tr).sum() > 50:
+            b0, trees, br = _boost(X[tr], y[tr], ROUNDS, X[~tr], y[~tr])
+            rounds = max(br, 10)
+            p = _score({"b0": b0, "trees": trees[:rounds]}, X[~tr])
+            acc = round(100 * float(((p >= 0.5) == (y[~tr] == 1)).mean()))
+    if not (0.005 < y.mean() < 0.995):
+        return {"b0": float(np.log(max(y.mean(), 1e-3) / max(1 - y.mean(), 1e-3))), "trees": [], "acc": None, "base": round(100 * float(y.mean()))}
+    b0, trees, _ = _boost(X, y, rounds)
+    return {"b0": b0, "trees": trees, "acc": acc, "base": round(100 * float(y.mean()))}
+
+
+def _train_targets(P, X, d, ix):
+    out = {}
+    for ct in TARGETS:
+        hit, stp = _labels(P, ix, ct)
+        out[str(ct)] = {"hit": _fit_bin(X, hit, d), "stop": _fit_bin(X, stp, d)}
+    return out
+
+
+def predict_targets(M, x, price):
+    """يرجع احتمال كل هدف وأفضل هدف حسب الربح المتوقع (بالسنت للسهم)."""
+    tg = (M or {}).get("tg")
+    if not tg or x is None or not price:
+        return None
+    X = np.array([x])
+    rows = []
+    stop_c = price * STOP_PCT  # الوقف بالسنت = السعر × 0.5%
+    for k in sorted(tg, key=int):
+        ph = float(_score(tg[k]["hit"], X)[0])
+        ps = float(_score(tg[k]["stop"], X)[0])
+        ev = ph * int(k) - ps * stop_c
+        rows.append({"c": int(k), "p": round(100 * ph), "s": round(100 * ps), "ev": round(ev, 1), "acc": tg[k]["hit"].get("acc")})
+    best = max(rows, key=lambda r: r["ev"])
+    return {"rows": rows, "best": best["c"] if best["ev"] > 0 else None, "px": round(price, 2),
+            "sell": round(price + (best["c"] / 100), 2), "stop": round(price * (1 - STOP_PCT / 100), 2)}
+
+
 _CACHE = {}
 
 
@@ -271,7 +342,7 @@ def _score(M, X, contrib=None):
 
 def train(P, Q=None, S=None, N=None):
     """يتدرب على الأرشيف: 80% أول للتدريب و20% آخر للاختبار (ومنها يعرف كم شجرة يحتاج)، وبعدها يتدرب على الكل."""
-    X, y, d = dataset(P, Q, S=S, N=N)
+    X, y, d, ix = dataset(P, Q, S=S, N=N, want_ix=True)
     if len(y) < 300:
         return None
     days = sorted(set(d))
@@ -299,6 +370,10 @@ def train(P, Q=None, S=None, N=None):
         sign.append(1.0 if sx == 0 else float(np.sign(np.corrcoef(X[:, k], C[:, k])[0, 1]) or 1.0) if C[:, k].std() > 0 else 1.0)
     order = sorted(range(len(imp)), key=lambda k: -imp[k])
     M["top"] = [[NAMES[k], round(sign[k] * float(imp[k] / tot), 2)] for k in order[:5] if imp[k] > 0]
+    try:
+        M["tg"] = _train_targets(P, X, d, ix)
+    except Exception:
+        M["tg"] = None
     return M
 
 
@@ -314,7 +389,11 @@ def predict(M, P, Q=None, S=None, N=None):
     c = C[0]
     contrib = sorted(range(len(c)), key=lambda k: -abs(c[k]))
     drv = [[NAMES[k], "ok" if c[k] > 0 else "no"] for k in contrib[:4] if abs(c[k]) > 0.02]
-    return {"p": round(100 * p), "drivers": drv, "acc": M.get("acc"), "n": M["n"], "days": M["days"], "top": M["top"]}
+    try:
+        tgo = predict_targets(M, x, float(P["c"][-1]))
+    except Exception:
+        tgo = None
+    return {"p": round(100 * p), "drivers": drv, "acc": M.get("acc"), "n": M["n"], "days": M["days"], "top": M["top"], "tg": tgo}
 
 
 # ---------- التعلم من صفقات الفريق ----------

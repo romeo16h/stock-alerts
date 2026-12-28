@@ -1492,6 +1492,13 @@ def cycle(prev, fund, test=False):
                     lines.append(f"🛑 الوقف {fmt(price * (1 - ds_ / 100))}$ (−{ds_}%)" + (" · مقترحة للسهم" if use_best else ""))
                     if r_disp["min_to_tgt"]:
                         lines.append(f"⏱ يوصل الهدف عادة خلال {r_disp['min_to_tgt']} دقيقة")
+                    try:
+                        g_ = (md_t or {}).get("tg") or {}
+                        b_ = next((r for r in g_.get("rows") or [] if r["c"] == g_.get("best")), None)
+                        if b_:
+                            lines.append(f"🧠 أفضل هدف حسب النموذج: +{b_['c']}¢ ({fmt(g_['sell'])}$) · احتمال {b_['p']}% قبل الوقف")
+                    except Exception:
+                        pass
                     if res_lvl:
                         lines.append(f"🧱 مقاومة قريبة {fmt(res_lvl[0])}$ (لمسها {times_ar(res_lvl[1])})")
                     if us_ and us_["n"] >= 5:

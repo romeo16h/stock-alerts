@@ -166,6 +166,7 @@ footer{text-align:center;margin-top:20px}
 .st{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.st b{display:block;font-size:17px;margin-top:2px;text-align:right}
 .pchips{display:flex;gap:6px;margin:10px 0}.pchips .chip{flex:1;padding:8px 0;font-size:13px}
 .fvz{display:inline-block;font-weight:700;background:var(--abg);color:var(--acc)!important;text-decoration:none;border-radius:10px;padding:3px 12px;line-height:1.3;-webkit-tap-highlight-color:transparent}.fvz:active{opacity:.7}a.fvz[style*="15px"]{padding:2px 9px;border-radius:8px}
+.tgb{margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--card2,rgba(127,127,127,.06))}.tgc{display:inline-block;font-size:13px;border-radius:8px;padding:4px 10px;margin:4px 0 0 6px;font-variant-numeric:tabular-nums}
 .mchart{display:flex;gap:8px;margin-top:10px}.mchart .btn{flex:1;text-align:center;text-decoration:none;color:inherit;display:flex;align-items:center;justify-content:center}
 #tv{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
 #tv .tvh{display:flex;align-items:center;gap:8px;padding:10px 12px}#tv .tviv{display:flex;gap:4px;flex:1;justify-content:center}
@@ -214,7 +215,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="planBtn"><div class="row"><b>🎯 مخطط الهدف</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="learnBtn"><div class="row"><b>👥 تعلّم من صفقاتكم</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">98</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">99</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="team" hidden>
 <div id="teamTop"><div class="seg2" style="margin:2px 0 8px"><button id="tsChat" class="on">💬 الشات <span class="fc" id="tsChatN"></span></button><button id="tsAll">👥 كل صفقاتهم</button></div>
@@ -369,10 +370,19 @@ async function pushEnable(){const h=pushHint();if(h)return{ok:false,msg:h};
     if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(vk)});
     return{ok:true,sub:JSON.parse(JSON.stringify(sub))}}catch(e){return{ok:false,msg:"ما قدرت أفعّل الإشعارات: "+(e.message||e)}}}
 let MON_T=null;
+function tgBlock(g){if(!g||!g.rows||!g.rows.length)return"";
+  const b=g.rows.find(r=>r.c===g.best);
+  const chip=r=>{const ok=r.p>=55,w=r.p<40;return`<span class="tgc" style="background:${ok?"var(--gbg,rgba(29,158,117,.14))":w?"rgba(226,75,74,.12)":"rgba(239,159,39,.16)"};color:${ok?"var(--g)":w?"var(--r)":"#b7791f"}">+${r.c}¢ · ${r.p}%</span>`};
+  return`<div class="tgb"><div class="row"><span style="font-weight:700">🎯 أفضل هدف الحين</span><span class="mut" style="font-size:12px">قبل الوقف −0.5% · 30د</span></div>
+  ${b?`<div style="display:flex;align-items:baseline;gap:10px;margin-top:4px"><b class="n" style="font-size:26px;color:var(--g)">+${b.c}¢</b><span style="font-size:14px">احتمال يوصله قبل الوقف <b class="n">${b.p}%</b></span></div>
+  <div class="mut" style="font-size:12px;margin:2px 0 6px">يعني بيع عند <b class="n" style="color:var(--tx)">${N(f2(g.sell))}$</b> · الوقف <b class="n" style="color:var(--tx)">${N(f2(g.stop))}$</b></div>`
+  :`<div style="font-size:14px;margin:4px 0 6px;color:var(--r)">⚠️ ولا هدف يستاهل الحين — احتمال الوقف أعلى من الربح المتوقع</div>`}
+  <div>${g.rows.map(chip).join("")}</div></div>`}
 function modelBlock(md){if(!md)return`<div class="mut" style="font-size:13px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">🧠 النموذج المتعلم يبدأ لما يتجمع 300 حالة في الأرشيف.</div>`;
   const c=md.p>=58?"var(--g)":md.p<=42?"var(--r)":"#f2c14e";
   return`<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><div class="row"><span style="font-weight:700">🧠 النموذج المتعلم</span><b style="color:${c};font-size:17px">${md.p}% يطلع خلال 30د</b></div>
     ${md.drivers.length?`<div style="font-size:13px;margin-top:4px">أكثر شي مأثر على توقعه الحين (▲ يدفعه لفوق · ▼ يدفعه لتحت): ${md.drivers.map(([n,k])=>`<span style="color:${k==="ok"?"var(--g)":"var(--r)"}">${k==="ok"?"▲":"▼"} ${esc(n)}</span>`).join(" · ")}</div>`:""}
+    ${tgBlock(md.tg)}
     <div class="mut" style="font-size:12px;margin-top:4px">يتدرّب كل يوم على ${md.n} حالة من ${md.days} يوم، ويحسب حركة السوق (QQQ) ووقت الجلسة${md.acc?` · لما اختبرناه على أيام ما تدرّب عليها صدق في <b style="color:${md.acc.hit>=60?"var(--g)":md.acc.hit<50?"var(--r)":"#f2c14e"}">${md.acc.hit}%</b> من ${md.acc.n} توقع واثق`:""}</div></div>`}
 function accLine(a){if(!a||a.conf<10)return`<div style="font-size:13px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">🎯 التطبيق يراجع توقعاته بنفسه بعد 30 دقيقة من كل توقع — الدقة تظهر بعد 10 توقعات واثقة (يعني احتمالها فوق 58% أو تحت 42%)${a?` (عنده ${a.conf})`:""}</div>`;
   const c=a.hit>=60?"var(--g)":a.hit<50?"var(--r)":"#f2c14e";
@@ -649,6 +659,7 @@ function render(){
           :`<div><span>VWAP</span><b class="n">${N(f2(iv.vwap))}</b></div><div><span>RSI</span><b class="n">${N(iv.rsi??"-")}</b></div>`}
       </div>
       ${buy?`<div class="mut" style="font-size:12px;margin-top:6px">🟢 ادخل عند <b class="n" style="color:var(--tx)">${N(f2(x.price))}</b> · هدف <span class="n up">+${tp.target_pct}%</span> · وقف <span class="n dn">−${tp.stop_pct}%</span></div>`:""}
+      ${(()=>{const g=DATA?.fc?.[t]?.model?.tg,b=g&&g.rows.find(r=>r.c===g.best);return b?`<div style="font-size:12px;margin-top:4px">🎯 أفضل هدف <b class="n" style="color:var(--g)">+${b.c}¢</b> · احتمال <b class="n">${b.p}%</b> قبل الوقف</div>`:""})()}
       ${isMuted(t)?`<div class="mut" style="font-size:12px;margin-top:4px">🔕 تنبيهات ${esc(t)} موقفة — اضغط 🔕 تشغّلها</div>`:""}
       ${x.status==="buy"&&oppPaused()&&!STATE.open[t]?`<div class="mut" style="font-size:12px;margin-top:4px">⏸ ما وصلك تنبيه هالفرصة — أنت في صفقة (نمط فرصة فرصة)</div>`:""}
       ${st&&st.reason?`<div class="mut" style="font-size:12px;margin-top:6px">${esc(st.reason)}</div>`:""}
@@ -1708,8 +1719,9 @@ function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("di
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=98;
+const APP_VER=99;
 const NEWS_LOG={
+  99:{title:"وش الجديد",items:["🎯 «أفضل هدف الحين» في غرفة المراقبة: احتمال يوصل السهم +20 / +30 / +50 سنت قبل الوقف، ويختار لك الأربح","📚 النموذج صار يتعلّم من سنة كاملة من شموع الدقيقة"]},
   98:{title:"وش الجديد",items:["🧠 النموذج المتعلم صار «أشجار قرار»: يلقط تركيبات المؤشرات مع بعض بدل ما يشوف كل مؤشر لحاله","📊 وصار يتعلم من مؤشرات جديدة: بُعد السعر عن أعلى وأدنى اليوم، تغيّره عن إغلاق أمس، قوة التذبذب، الأخبار القريبة، وحركة قطاع الرقائق (SOXX)"]},
   97:{title:"وش الجديد",items:["📊 اسم أي سهم في التطبيق صار زر أزرق — اضغط عليه يفتح لك صفحته في Finviz"]},
   93:{title:"وش الجديد",items:["📈 في غرفة المراقبة صار فيه زر الشارت: شارت TradingView كامل للسهم مع اختيار الفريم (1د · 5د · 15د · ساعة · يوم)"]},
