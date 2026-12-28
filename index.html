@@ -167,6 +167,15 @@ footer{text-align:center;margin-top:20px}
 .pchips{display:flex;gap:6px;margin:10px 0}.pchips .chip{flex:1;padding:8px 0;font-size:13px}
 .fvz{display:inline-block;font-weight:700;background:var(--abg);color:var(--acc)!important;text-decoration:none;border-radius:10px;padding:3px 12px;line-height:1.3;-webkit-tap-highlight-color:transparent}.fvz:active{opacity:.7}a.fvz[style*="15px"]{padding:2px 9px;border-radius:8px}
 .tgb{margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--card2,rgba(127,127,127,.06))}.tgc{display:inline-block;font-size:13px;border-radius:8px;padding:4px 10px;margin:4px 0 0 6px;font-variant-numeric:tabular-nums}
+.mg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px}
+.mt{background:var(--card2,rgba(127,127,127,.07));border-radius:12px;padding:8px 10px;border-right:3px solid transparent;cursor:pointer;-webkit-tap-highlight-color:transparent;min-width:0}
+.mt>span{display:block;font-size:11.5px;color:var(--mut)}.mt b{display:block;font-size:14.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mt.g{border-right-color:var(--g)}.mt.r{border-right-color:var(--r)}.mt.y{border-right-color:#f2c14e}.mt.on{outline:2px solid var(--acc)}
+.mt:active,.mvd:active,.mlog:active{opacity:.75}
+.mdet{background:var(--card,rgba(127,127,127,.04));border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:2px 0 4px}
+.mvd{display:flex;justify-content:space-between;align-items:center;border-radius:12px;padding:9px 12px;margin-top:10px;font-weight:700;cursor:pointer}
+.mlog{font-size:12.5px;color:var(--mut);margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--card2,rgba(127,127,127,.07));cursor:pointer}
+.mt b .n{direction:ltr;unicode-bidi:isolate}
 .mchart{display:flex;gap:8px;margin-top:10px}.mchart .btn{flex:1;text-align:center;text-decoration:none;color:inherit;display:flex;align-items:center;justify-content:center}
 #tv{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
 #tv .tvh{display:flex;align-items:center;gap:8px;padding:10px 12px}#tv .tviv{display:flex;gap:4px;flex:1;justify-content:center}
@@ -215,7 +224,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="planBtn"><div class="row"><b>🎯 مخطط الهدف</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="learnBtn"><div class="row"><b>👥 تعلّم من صفقاتكم</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">100</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">101</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="team" hidden>
 <div id="teamTop"><div class="seg2" style="margin:2px 0 8px"><button id="tsChat" class="on">💬 الشات <span class="fc" id="tsChatN"></span></button><button id="tsAll">👥 كل صفقاتهم</button></div>
@@ -382,65 +391,93 @@ function tgBlock(g){if(!g||!g.rows||!g.rows.length)return"";
   <div class="mut" style="font-size:12px;margin:2px 0 6px">يعني بيع عند <b class="n" style="color:var(--tx)">${N(f2(g.sell))}$</b> · الوقف <b class="n" style="color:var(--tx)">${N(f2(g.stop))}$</b></div>`
   :`<div style="font-size:14px;margin:4px 0 6px;color:var(--r)">⚠️ ولا هدف يستاهل الحين — احتمال الوقف أعلى من الربح المتوقع</div>`}
   <div>${g.rows.map(chip).join("")}</div></div>`}
-function modelBlock(md){if(!md)return`<div class="mut" style="font-size:13px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">🧠 النموذج المتعلم يبدأ لما يتجمع 300 حالة في الأرشيف.</div>`;
+function modelBlock(md,noTg){if(!md)return`<div class="mut" style="font-size:13px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">🧠 النموذج المتعلم يبدأ لما يتجمع 300 حالة في الأرشيف.</div>`;
   const c=md.p>=58?"var(--g)":md.p<=42?"var(--r)":"#f2c14e";
   return`<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><div class="row"><span style="font-weight:700">🧠 النموذج المتعلم</span><b style="color:${c};font-size:17px">${md.p}% يطلع خلال 30د</b></div>
     ${md.drivers.length?`<div style="font-size:13px;margin-top:4px">أكثر شي مأثر على توقعه الحين (▲ يدفعه لفوق · ▼ يدفعه لتحت): ${md.drivers.map(([n,k])=>`<span style="color:${k==="ok"?"var(--g)":"var(--r)"}">${k==="ok"?"▲":"▼"} ${esc(n)}</span>`).join(" · ")}</div>`:""}
-    ${tgBlock(md.tg)}
+    ${noTg?"":tgBlock(md.tg)}
     <div class="mut" style="font-size:12px;margin-top:4px">يتدرّب كل يوم على ${md.n} حالة من ${md.days} يوم، ويحسب حركة السوق (QQQ) ووقت الجلسة${md.acc?` · لما اختبرناه على أيام ما تدرّب عليها صدق في <b style="color:${md.acc.hit>=60?"var(--g)":md.acc.hit<50?"var(--r)":"#f2c14e"}">${md.acc.hit}%</b> من ${md.acc.n} توقع واثق`:""}</div></div>`}
 function accLine(a){if(!a||a.conf<10)return`<div style="font-size:13px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">🎯 التطبيق يراجع توقعاته بنفسه بعد 30 دقيقة من كل توقع — الدقة تظهر بعد 10 توقعات واثقة (يعني احتمالها فوق 58% أو تحت 42%)${a?` (عنده ${a.conf})`:""}</div>`;
   const c=a.hit>=60?"var(--g)":a.hit<50?"var(--r)":"#f2c14e";
   return`<div style="font-size:13px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">🎯 دقة توقعاته على هالسهم: <b style="color:${c}">صح ${a.hit}%</b> <span class="mut">من ${a.conf} توقع واثق منذ ${esc(a.since)}</span>${a.hit<50?`<div style="color:var(--r);margin-top:2px">التوقع على هالسهم ضعيف حاليًا — لا تعتمد عليه</div>`:""}</div>`}
-function monStats(m,p,x){if(!m)return`<div class="card mut" style="margin-top:12px;font-size:13px;text-align:center">الإحصائيات تظهر مع تحديث الماسح الجاي.</div>`;
+function monParts(m,p,x){if(!m)return{};
   const C=k=>k==="ok"?"var(--g)":k==="no"?"var(--r)":"#f2c14e",I=k=>k==="ok"?"✓":k==="no"?"✗":"!";
-  const H=(ic,tt)=>`<div style="font-weight:700;margin-top:14px;margin-bottom:6px">${ic} ${tt}</div>`;
   const pill=(txt,col)=>`<span style="background:${col}22;color:${col};border-radius:999px;padding:3px 10px;font-weight:700;font-size:14px">${txt}</span>`;
   const meter=(v)=>`<div style="height:6px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:4px"><i style="display:block;height:100%;width:${v}%;background:${v>=55?"var(--g)":v<=45?"var(--r)":"#f2c14e"}"></i></div>`;
-  const tr=m.trend,tc=tr.score>=2?"var(--g)":tr.score<=-2?"var(--r)":"#f2c14e";
-  let o=H("📈","اتجاه السهم (الترند)")+`<div class="card" style="padding:12px 14px"><div class="row"><span class="mut" style="font-size:13px">اتجاهه الحين</span>${pill((tr.score>=2?"▲ ":tr.score<=-2?"▼ ":"◆ ")+tr.label,tc)}</div>
-    ${tr.why.map(([k,s_])=>`<div style="display:flex;gap:8px;padding:3px 0;font-size:13px"><b style="color:${C(k)}">${I(k)}</b><span>${esc(s_)}</span></div>`).join("")}</div>`;
+  const P={};const tr=m.trend;
+  if(tr){const tc=tr.score>=2?"var(--g)":tr.score<=-2?"var(--r)":"#f2c14e";
+    P.trend=`<div class="row"><span class="mut" style="font-size:13px">اتجاهه الحين</span>${pill((tr.score>=2?"▲ ":tr.score<=-2?"▼ ":"◆ ")+tr.label,tc)}</div>
+    ${tr.why.map(([k,s_])=>`<div style="display:flex;gap:8px;padding:3px 0;font-size:13px"><b style="color:${C(k)}">${I(k)}</b><span>${esc(s_)}</span></div>`).join("")}`}
   const fc=m.fc;
-  o+=H("🔮","توقع حركة السهم")+(fc?`<div class="card" style="padding:12px 14px"><div class="row"><span class="mut" style="font-size:13px">من المرات اللي كان فيها بنفس وضعه الحين</span>${pill(fc.label,fc.label.includes("صعود")?"var(--g)":fc.label.includes("نزول")?"var(--r)":"#f2c14e")}</div>
+  P.model=(fc?`<div class="row"><span class="mut" style="font-size:13px">من المرات اللي كان فيها بنفس وضعه الحين</span>${pill(fc.label,fc.label.includes("صعود")?"var(--g)":fc.label.includes("نزول")?"var(--r)":"#f2c14e")}</div>
     <div class="prof" style="grid-template-columns:repeat(${fc.items.length},1fr);margin-top:8px">${fc.items.map(f=>`<div><div class="l">بعد ${f.h} د</div><div class="v n ${f.up>=55?"up":f.up<=45?"dn":""}">${f.up}%</div><div class="s">احتمال يطلع</div><div class="s">عادةً يتحرك ${N((f.med>0?"+":"")+f.med+"%")}</div>${meter(f.up)}</div>`).join("")}</div>
-    <div class="mut" style="font-size:12px;margin-top:6px">من ${fc.items[0].n} مرة كان السهم بنفس الوضع (نفس موقعه من متوسط سعر اليوم، ونفس قوة الشراء، ونفس اتجاه آخر 5 دقائق) خلال ${m.days||"؟"} يوم محفوظ</div>
-    ${modelBlock(m.model)}
-    ${accLine(m.acc)}</div>`:`<div class="card mut" style="font-size:13px">ما فيه حالات مشابهة كفاية للتوقع الحين.</div>`);
+    <div class="mut" style="font-size:12px;margin-top:6px">من ${fc.items[0].n} مرة كان السهم بنفس الوضع خلال ${m.days||"؟"} يوم محفوظ</div>`:`<div class="mut" style="font-size:13px">ما فيه حالات مشابهة كفاية للتوقع الحين.</div>`)+modelBlock(m.model,1);
+  P.acc=accLine(m.acc);
   const b=m.back;
-  if(p.px<p.avg)o+=H("⏳","متى يرجع لمتوسطك؟")+(b?`<div class="card" style="padding:12px 14px"><div class="mut" style="font-size:13px">عشان يرجع لمتوسط شرائك ${N(f2(p.avg))} لازم يطلع <b class="n" style="color:var(--tx)">${N(b.need+"%")}</b>. كم مرة صارت هالطلعة في التاريخ:</div>
+  P.back=p.px>=p.avg?`<div style="font-size:13px">✓ السعر الحين ${N(f2(p.px))} فوق متوسط شرائك ${N(f2(p.avg))} — صفقتك رابحة.</div>`:(b?`<div class="mut" style="font-size:13px">عشان يرجع لمتوسط شرائك ${N(f2(p.avg))} لازم يطلع <b class="n" style="color:var(--tx)">${N(b.need+"%")}</b>. كم مرة صارت هالطلعة في التاريخ:</div>
     <div class="prof" style="grid-template-columns:repeat(4,1fr);margin-top:8px">${b.by.map(z=>`<div><div class="l">خلال ${z.h} د</div><div class="v n">${z.p}%</div>${meter(z.p)}</div>`).join("")}<div><div class="l">قبل الإغلاق</div><div class="v n">${b.day}%</div>${meter(b.day)}</div></div>
     <div style="font-size:13px;margin-top:8px">${b.med_min!=null?`⏱ في المرات اللي رجع فيها، عادةً أخذ حوالي <b>${b.med_min} دقيقة</b>`:""}</div>
     <div style="font-size:13px;margin-top:4px;color:${b.worse>=50?"var(--r)":"var(--tx)"}">⚠️ في ${b.worse}% من المرات نزل ${N(b.need+"%")} زيادة قبل ما يرجع</div>
-    <div class="mut" style="font-size:12px;margin-top:6px">من ${b.n} حالة في آخر ${Math.min(60,m.days||60)} يوم</div></div>`:`<div class="card mut" style="font-size:13px">ما فيه بيانات كفاية.</div>`);
+    <div class="mut" style="font-size:12px;margin-top:6px">من ${b.n} حالة في آخر ${Math.min(60,m.days||60)} يوم</div>`:`<div class="mut" style="font-size:13px">ما فيه بيانات كفاية.</div>`);
   const mv=m.move;
-  if(mv)o+=H("⚡","الحركة الحين")+`<div class="card" style="padding:12px 14px;${mv.strong?`border-color:${mv.dir==="up"?"var(--g)":"var(--r)"}`:""}"><div class="row"><span class="mut" style="font-size:13px">آخر 5 دقائق</span>${mv.strong?pill(mv.dir==="up"?"🚀 حركة قوية لفوق":"⚠️ حركة قوية لتحت",mv.dir==="up"?"var(--g)":"var(--r)"):pill("حركة عادية","#8b93a7")}</div>
+  if(mv)P.move=`<div class="row"><span class="mut" style="font-size:13px">آخر 5 دقائق</span>${mv.strong?pill(mv.dir==="up"?"🚀 حركة قوية لفوق":"⚠️ حركة قوية لتحت",mv.dir==="up"?"var(--g)":"var(--r)"):pill("حركة عادية","#8b93a7")}</div>
     <div class="prof" style="grid-template-columns:repeat(3,1fr);margin-top:8px"><div><div class="l">تحرّك</div><div class="v n ${mv.ch5>=0?"up":"dn"}">${sgn(mv.ch5)}</div><div class="s">${mv.mult>=1?`أقوى من المعتاد بـ ${mv.mult} مرة`:"أهدى من المعتاد"}</div></div>
       <div><div class="l">حجم التداول</div><div class="v n ${mv.rv>=2?"up":""}">${mv.rv}×</div><div class="s">${mv.rv>=1.5?"أعلى من المعتاد":mv.rv>=0.8?"قريب من المعتاد":"أقل من المعتاد"}</div></div>
-      <div><div class="l">المتوقع خلال 30 د</div><div class="v n" style="font-size:14px">±${N(f2(mv.rng30))}$</div><div class="s">بين ${N(f2(p.px-mv.rng30))} و ${N(f2(p.px+mv.rng30))}</div></div></div></div>`;
-  if(m.sup||m.res)o+=H("🧱","الدعم والمقاومة")+`<div class="card" style="padding:10px 14px">${m.res?`<div class="kv"><span>مقاومة</span><b class="n">${N(f2(m.res))} <span class="mut" style="font-weight:400;font-size:12px">(${sgn((m.res/p.px-1)*100)})</span></b></div>`:""}${m.sup?`<div class="kv"><span>دعم</span><b class="n">${N(f2(m.sup))} <span class="mut" style="font-weight:400;font-size:12px">(${sgn((m.sup/p.px-1)*100)})</span></b></div>`:""}</div>`;
-  if(x?.profile)o+=H("🏢","بيانات السهم")+profileBlock(x.profile,p.px);
-  return o+`<div class="mut" style="font-size:12px;margin-top:8px">إحصائيات من التاريخ وليست ضمان · القرار لك</div>`}
-function monitorSheet(t){const p=posCalc(t);if(!p){MON_T=null;closeSheet();return}MON_T=t;
+      <div><div class="l">المتوقع خلال 30 د</div><div class="v n" style="font-size:14px">±${N(f2(mv.rng30))}$</div><div class="s">بين ${N(f2(p.px-mv.rng30))} و ${N(f2(p.px+mv.rng30))}</div></div></div>`;
+  if(m.sup||m.res)P.sr=`${m.res?`<div class="kv"><span>مقاومة</span><b class="n">${N(f2(m.res))} <span class="mut" style="font-weight:400;font-size:12px">(${sgn((m.res/p.px-1)*100)})</span></b></div>`:""}${m.sup?`<div class="kv"><span>دعم</span><b class="n">${N(f2(m.sup))} <span class="mut" style="font-weight:400;font-size:12px">(${sgn((m.sup/p.px-1)*100)})</span></b></div>`:""}`;
+  if(x?.profile)P.prof=profileBlock(x.profile,p.px);
+  return P}
+let MON_OPEN=null;
+function monitorSheet(t){const p=posCalc(t);if(!p){MON_T=null;closeSheet();return}if(MON_T!==t)MON_OPEN=null;MON_T=t;
   const pos_=STATE.open[t],pid=`${USER.id}|${t}|${pos_.entries[0].t}`,hv=DATA?.hold?.[USER.id]?.[t],tr=DATA?.trail?.[USER.id]?.[t];
   const evs=(DATA?.pos_ev?.[pid]||[]).map(e=>({t:e.t,x:e.x})).concat(pos_.entries.map((e,i)=>({t:e.t,x:i?`➕ عززت ${f0(e.qty)} سهم عند ${f2(e.px)}`:`✅ دخلت ${f0(e.qty)} سهم عند ${f2(e.px)}`}))).sort((a,b)=>a.t<b.t?1:-1);
   const dS=(p.px/p.stop-1)*100,dT=(p.tgt/p.px-1)*100,x=DATA?.tickers?.[t]||{},iv=x.ind||{};
   const V={sell_profit:["🟢 بيع بربح","var(--g)","var(--gbg)"],sell_loss:["🔴 بيع بخسارة","var(--r)","rgba(240,93,93,.13)"],close_risk:["⚠️ قرّب الإغلاق وأنت خسران","#f2c14e","rgba(242,193,78,.13)"],wait:["🟡 انتظر","#f2c14e","rgba(242,193,78,.13)"]}[hv?.v]||null;
+  const m=DATA?.mon?.[USER.id]?.[t]||null,P=monParts(m,p,x),md=m?.model||DATA?.fc?.[t]?.model,mm=DATA?.fc?.[t]?.mm;
+  const nyT=ts=>new Date(ts).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit",timeZone:"America/New_York"});
+  const tiles=[];const T=(k,ic,l,v,c,d)=>{if(d)tiles.push({k,ic,l,v,c,d})};
+  const g=md?.tg,bt=g&&g.rows.find(r=>r.c===g.best);
+  T("tgt","🎯","أفضل هدف",g?(bt?`<span class="up">${N("+"+bt.c+"¢")} · ${N(bt.p+"%")}</span>`:`<span class="dn">ولا هدف يستاهل</span>`):"—",g?(bt?"g":"r"):"",g?tgBlock(g):`<div class="mut" style="font-size:13px">يظهر لما يتدرّب النموذج على السهم.</div>`);
+  T("stop","🛑","الوقف",`${N(f2(p.stop))} <span class="mut" style="font-size:11px">${N((dS>=0?"−":"+")+Math.abs(dS).toFixed(1)+"%")}</span>`,dS<0.3?"r":"",
+    `<div class="bar" style="margin-top:4px"><i style="right:0;width:${Math.min(100,Math.max(0,(p.px-p.stop)/((p.tgt-p.stop)||1)*100))}%;background:${p.pnl>=0?"var(--g)":"var(--r)"}"></i></div>
+    <div class="row mut" style="font-size:13px"><span>الوقف ${N(f2(p.stop))} · باقي له <b class="${dS<0.2?"dn":""}">${N(dS.toFixed(2)+"%")}</b></span><span>الهدف ${N(f2(p.tgt))} · باقي له ${N(dT.toFixed(2)+"%")}</span></div>`);
+  const trd=m?.trend;
+  T("trend","📈","الترند",trd?`<span class="${trd.score>=2?"up":trd.score<=-2?"dn":""}">${trd.score>=2?"▲":trd.score<=-2?"▼":"◆"} ${esc(trd.label)}</span>`:"—",trd?(trd.score>=2?"g":trd.score<=-2?"r":"y"):"",P.trend);
+  T("model","🔮","النموذج 30د",md?`<span class="${md.p>=58?"up":md.p<=42?"dn":""}">${N(md.p+"%")} يطلع</span>`:(m?.fc?esc(m.fc.label):"—"),md?(md.p>=58?"g":md.p<=42?"r":"y"):"",P.model||modelBlock(md,1));
+  T("mkt","🌐","السوق",mm?`<span class="${mm.k==="own"?(mm.up?"up":"dn"):""}">${esc(mm.v.replace(/^\S+\s/,""))}</span>`:"—",mm?(mm.k==="own"?(mm.up?"g":"r"):mm.k==="flat"?"":(mm.up?"g":"r")):"",
+    mm?mmLine(t,1)+`<div class="mut" style="font-size:12px;margin-top:6px">مقارنة حركة السهم من بداية اليوم بحركة السوق (QQQ)${mm.x!=null?" وقطاع الرقائق (SOXX)":""}. «خاص بالسهم» يعني السهم يتحرك لحاله بفرق واضح عن السوق.</div>`:`<div class="mut" style="font-size:13px">يظهر مع تحديث الماسح.</div>`);
+  const mv=m?.move;
+  T("move","⚡","الحركة الحين",mv?(mv.strong?`<span class="${mv.dir==="up"?"up":"dn"}">${mv.dir==="up"?"🚀 قوية لفوق":"⚠️ قوية لتحت"}</span>`:`حجم ${N("×"+mv.rv)} · RSI ${N(iv.rsi??"-")}`):`RSI ${iv.rsi??"-"}`,mv?(mv.strong?(mv.dir==="up"?"g":"r"):"y"):"",P.move||`<div class="mut" style="font-size:13px">ما فيه بيانات كفاية.</div>`);
+  if(m?.sup||m?.res)T("sr","🧱","دعم / مقاومة",`${m.sup?N(f2(m.sup)):"—"} / ${m.res?N(f2(m.res)):"—"}`,"",P.sr);
+  T("back","⏳","يرجع لمتوسطك",p.px>=p.avg?`<span class="up">فوقه ✓</span>`:(m?.back?`يحتاج ${N("+"+m.back.need+"%")} · ${N(m.back.day+"%")}`:`يحتاج ${N("+"+((p.avg/p.px-1)*100).toFixed(2)+"%")}`),p.px>=p.avg?"g":(m?.back?(m.back.day>=50?"y":"r"):"r"),P.back);
+  T("vwap","📍","VWAP",iv.vwap?`${N(f2(iv.vwap))} <span class="${p.px>=iv.vwap?"up":"dn"}">${p.px>=iv.vwap?"فوقه":"تحته"}</span>`:"—",iv.vwap?(p.px>=iv.vwap?"g":"r"):"",
+    `<div style="font-size:13px">متوسط سعر اليوم (VWAP) <b class="n">${f2(iv.vwap)}</b> — ${iv.vwap?(p.px>=iv.vwap?"السعر فوقه ✓ (إيجابي: المشترين مسيطرين اليوم)":"السعر تحته ✗ (سلبي: البايعين مسيطرين اليوم)"):""}</div><div class="mut" style="font-size:13px;margin-top:4px">قوة الشراء RSI ${iv.rsi??"-"} ${iv.rsi>=70?"· تشبّع شراء":iv.rsi<=30?"· تشبّع بيع":""}</div>`);
+  T("trail","🔒","وقف متحرك",tr&&tr.on?(tr.stop?N(f2(tr.stop)):"عند "+N("+"+tr.start+"%")):"مطفي",tr&&tr.on&&tr.stop?"g":"",
+    `<div style="font-size:13px">${tr&&tr.on?(tr.stop?`الوقف المتحرك عند <b class="n">${f2(tr.stop)}</b> ويلحق أعلى سعر وصله ${f2(tr.peak)}`:`يتفعّل لما تربح +${tr.start}%`):"الوقف المتحرك مطفي — فعّله من ⚙︎ الإعدادات"}</div>`);
+  if(x?.profile)T("prof","🏢","السهم",`${x.profile.market_cap?"$"+bigN(x.profile.market_cap):""}${x.profile.high52&&x.profile.low52&&x.profile.high52>x.profile.low52?` · ${Math.round(Math.min(100,Math.max(0,(p.px-x.profile.low52)/(x.profile.high52-x.profile.low52)*100)))}% 52w`:""}`,"",P.prof);
+  const ac=m?.acc;
+  T("acc","🎯","دقة توقعاته",ac&&ac.conf>=10?`<span class="${ac.hit>=60?"up":ac.hit<50?"dn":""}">صح ${N(ac.hit+"%")}</span>`:"يتجمّع…",ac&&ac.conf>=10?(ac.hit>=60?"g":ac.hit<50?"r":"y"):"",P.acc||accLine(ac));
+  const vDet=V&&hv?.why?.length?hv.why.map(([k,s_])=>`<div style="display:flex;gap:8px;padding:3px 0;font-size:13px"><b style="color:${k==="ok"?"var(--g)":k==="no"?"var(--r)":"#f2c14e"}">${k==="ok"?"✓":k==="no"?"✗":"!"}</b><span>${esc(s_).replace(/-?[\d,]+ ريال/g,m_=>M(+m_.replace(/[^\d-]/g,"")))}</span></div>`).join(""):"";
+  const logDet=evs.map(e=>`<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px"><span class="mut n" style="min-width:48px;font-size:12px">${esc(nyT(e.t))}</span><span>${esc(e.x)}</span></div>`).join("")+`<div class="mut" style="font-size:11px;margin-top:4px">بتوقيت السوق الأمريكي (نيويورك)</div>`;
+  const D={v:vDet,log:logDet};tiles.forEach(z=>D[z.k]=z.d);
+  if(MON_OPEN&&!D[MON_OPEN])MON_OPEN=null;
+  const det=k=>MON_OPEN===k?`<div class="mdet" id="mdet">${D[k]}</div>`:"";
+  // grid rows of 2 with the detail panel right under the row of the opened tile
+  let grid="";for(let i=0;i<tiles.length;i+=2){const row=tiles.slice(i,i+2);
+    grid+=row.map(z=>`<div class="mt ${z.c}${MON_OPEN===z.k?" on":""}" data-mt="${z.k}"><span>${z.ic} ${z.l}</span><b>${z.v}</b></div>`).join("");
+    const o=row.find(z=>z.k===MON_OPEN);if(o)grid+=`<div class="mdet" id="mdet" style="grid-column:1/-1">${o.d}</div>`}
+  const last=evs[0];
   openSheet(`<div class="row"><span class="sym">🛰 ${FZ(t)} <span class="mut" style="font-size:14px">· ${N(f0(p.q))} سهم</span></span><button class="mut" id="x">إغلاق</button></div>
-    ${mmLine(t,1)}
-    <div class="mchart"><button class="btn bn" id="tvBtn">📈 الشارت</button></div>
-    <div class="card" style="margin-top:10px;text-align:center"><div class="big n ${p.pnl>=0?"up":"dn"}" style="font-size:30px">${sgn(p.pnl)}</div>
-      <div class="n ${p.usd>=0?"up":"dn"}">${M(p.usd*USD_SAR)}</div><div class="mut" style="font-size:13px">متوسط شرائك ${N(f2(p.avg))} ← الآن ${N(f2(p.px))}</div></div>
-    <div class="bar" style="margin-top:12px"><i style="right:0;width:${Math.min(100,Math.max(0,(p.px-p.stop)/((p.tgt-p.stop)||1)*100))}%;background:${p.pnl>=0?"var(--g)":"var(--r)"}"></i></div>
-    <div class="row mut" style="font-size:13px"><span>الوقف ${N(f2(p.stop))} · باقي له <b class="${dS<0.2?"dn":""}">${N(dS.toFixed(2)+"%")}</b></span><span>الهدف ${N(f2(p.tgt))} · باقي له ${N(dT.toFixed(2)+"%")}</span></div>
-    ${V?`<div style="background:${V[2]};color:${V[1]};border-radius:12px;padding:10px 12px;margin-top:12px;font-weight:700">${V[0]}</div>
-      ${hv.why.slice(0,4).map(([k,s_])=>`<div style="display:flex;gap:8px;padding:3px 0;font-size:13px"><b style="color:${k==="ok"?"var(--g)":k==="no"?"var(--r)":"#f2c14e"}">${k==="ok"?"✓":k==="no"?"✗":"!"}</b><span>${esc(s_).replace(/-?[\d,]+ ريال/g,m=>M(+m.replace(/[^\d-]/g,"")))}</span></div>`).join("")}`:""}
-    <div class="prof" style="margin-top:12px">
-      <div><div class="l">🔒 الوقف المتحرك</div><div class="v n" style="font-size:15px">${tr&&tr.on?(tr.stop?f2(tr.stop):"عند ربح +"+tr.start+"%"):"مطفي"}</div><div class="s">${tr&&tr.on?(tr.stop?`يلحق أعلى سعر ${f2(tr.peak)}`:"يتفعّل لما تربح"):"فعّله من ⚙︎"}</div></div>
-      <div><div class="l">متوسط سعر اليوم (VWAP)</div><div class="v n" style="font-size:15px">${f2(iv.vwap)}</div><div class="s">${iv.vwap?(p.px>=iv.vwap?"السعر فوقه ✓ (إيجابي)":"السعر تحته ✗ (سلبي)"):""} · قوة الشراء RSI ${iv.rsi??"-"}</div></div></div>
-    ${monStats(DATA?.mon?.[USER.id]?.[t],p,x)}
-    <div style="font-weight:700;margin-top:14px">سجل الصفقة لحظة بلحظة <span class="mut" style="font-weight:400;font-size:12px">· بتوقيت السوق الأمريكي (نيويورك)</span></div>
-    ${evs.map(e=>`<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px"><span class="mut n" style="min-width:48px;font-size:12px">${esc(new Date(e.t).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit",timeZone:"America/New_York"}))}</span><span>${esc(e.x)}</span></div>`).join("")}
-    <div class="mut" style="font-size:12px;margin-top:10px;text-align:center">يتحدث تلقائيًا · الماسح يفحص صفقتك كل 20 ثانية</div>`);
-  $("#sheet").classList.add("full");$("#x").onclick=()=>{MON_T=null;closeSheet()};$("#tvBtn").onclick=()=>tvOpen(t)}
+    <div class="row" style="margin-top:6px;align-items:baseline"><b class="n ${p.pnl>=0?"up":"dn"}" style="font-size:26px">${sgn(p.pnl)}</b><b class="n ${p.usd>=0?"up":"dn"}" style="font-size:18px">${M(p.usd*USD_SAR)}</b></div>
+    <div class="row mut" style="font-size:12.5px;margin-top:2px"><span>متوسطك ${N(f2(p.avg))} ← الآن <b class="n" style="color:var(--acc)">${N(f2(p.px))}</b></span><button class="btn bn" id="tvBtn" style="padding:5px 12px;font-size:13px">📈 الشارت</button></div>
+    ${V?`<div class="mvd${MON_OPEN==="v"?" on":""}" data-mt="v" style="background:${V[2]};color:${V[1]}"><span>${V[0]}</span>${vDet?`<span style="font-weight:400;font-size:12px">ليش؟ ${MON_OPEN==="v"?"▴":"▾"}</span>`:""}</div>${det("v")}`:""}
+    ${m?"":`<div class="mut" style="font-size:12px;margin-top:8px">باقي الإحصائيات تظهر مع تحديث الماسح الجاي.</div>`}
+    <div class="mg">${grid}</div>
+    ${last?`<div class="mlog${MON_OPEN==="log"?" on":""}" data-mt="log">📒 آخر حركة: <span class="n">${esc(nyT(last.t))}</span> ${esc(last.x)} <span style="float:left">${MON_OPEN==="log"?"▴":"▾"}</span></div>${det("log")}`:""}
+    <div class="mut" style="font-size:11px;margin-top:10px;text-align:center">اضغط أي مربع لتفاصيله · يتحدث تلقائيًا كل 20 ثانية · إحصائيات وليست ضمان</div>`);
+  $("#sheet").classList.add("full");$("#x").onclick=()=>{MON_T=null;closeSheet()};$("#tvBtn").onclick=()=>tvOpen(t);
+  $("#sheet").querySelectorAll("[data-mt]").forEach(el=>el.onclick=e=>{if(e.target.closest("[data-fvz],button"))return;const k=el.dataset.mt;MON_OPEN=MON_OPEN===k?null:k;const sh=$("#sheet"),y=sh.scrollTop;monitorSheet(t);sh.scrollTop=y;
+    const d=$("#mdet");if(d){const r=d.getBoundingClientRect();if(r.bottom>innerHeight-70)d.scrollIntoView({block:"nearest",behavior:"smooth"})}})}
 setInterval(async()=>{if(MON_T&&$("#sheet").classList.contains("show")&&!document.hidden&&!PRESSING){await loadData();const sh=$("#sheet"),y=sh.scrollTop;if(!MON_T)return;monitorSheet(MON_T);sh.scrollTop=y}else if(!$("#sheet").classList.contains("show"))MON_T=null},20000);
 let REP={tab:"sum",days:7};
 const REP_OPEN=new Set();
@@ -1726,8 +1763,9 @@ function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("di
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=100;
+const APP_VER=101;
 const NEWS_LOG={
+  101:{title:"وش الجديد",items:["🛰 غرفة المراقبة صارت مختصرة: كل قسم في مربع صغير تعرف منه كل شي بنظرة — اضغط أي مربع يفتح لك تفاصيله"]},
   100:{title:"وش الجديد",items:["🌐 وضع السوق: سطر يقولك هل حركة السهم خاصة فيه، ولا السوق كله نازل/طالع، ولا قطاع الرقائق — في بطاقتك والرادار وغرفة المراقبة وتيليجرام","🧠 والنموذج صار يتعلّم من قوة السهم مقارنة بالسوق والرقائق"]},
   99:{title:"وش الجديد",items:["🎯 «أفضل هدف الحين» في غرفة المراقبة: احتمال يوصل السهم +20 / +30 / +50 سنت قبل الوقف، ويختار لك الأربح","📚 النموذج صار يتعلّم من سنة كاملة من شموع الدقيقة"]},
   98:{title:"وش الجديد",items:["🧠 النموذج المتعلم صار «أشجار قرار»: يلقط تركيبات المؤشرات مع بعض بدل ما يشوف كل مؤشر لحاله","📊 وصار يتعلم من مؤشرات جديدة: بُعد السعر عن أعلى وأدنى اليوم، تغيّره عن إغلاق أمس، قوة التذبذب، الأخبار القريبة، وحركة قطاع الرقائق (SOXX)"]},
