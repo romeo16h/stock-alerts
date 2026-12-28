@@ -214,7 +214,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="planBtn"><div class="row"><b>🎯 مخطط الهدف</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="learnBtn"><div class="row"><b>👥 تعلّم من صفقاتكم</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">97</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">98</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="team" hidden>
 <div id="teamTop"><div class="seg2" style="margin:2px 0 8px"><button id="tsChat" class="on">💬 الشات <span class="fc" id="tsChatN"></span></button><button id="tsAll">👥 كل صفقاتهم</button></div>
@@ -1708,8 +1708,9 @@ function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("di
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=97;
+const APP_VER=98;
 const NEWS_LOG={
+  98:{title:"وش الجديد",items:["🧠 النموذج المتعلم صار «أشجار قرار»: يلقط تركيبات المؤشرات مع بعض بدل ما يشوف كل مؤشر لحاله","📊 وصار يتعلم من مؤشرات جديدة: بُعد السعر عن أعلى وأدنى اليوم، تغيّره عن إغلاق أمس، قوة التذبذب، الأخبار القريبة، وحركة قطاع الرقائق (SOXX)"]},
   97:{title:"وش الجديد",items:["📊 اسم أي سهم في التطبيق صار زر أزرق — اضغط عليه يفتح لك صفحته في Finviz"]},
   93:{title:"وش الجديد",items:["📈 في غرفة المراقبة صار فيه زر الشارت: شارت TradingView كامل للسهم مع اختيار الفريم (1د · 5د · 15د · ساعة · يوم)"]},
   92:{title:"وش الجديد",items:["👉 اسحب بطاقة صفقتك لليمين للآخر = خرجت","👆 اضغط على البطاقة تفتح غرفة المراقبة"]},

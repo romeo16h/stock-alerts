@@ -1,5 +1,5 @@
-"""التعلّم: نموذج يتعلم أوزان المؤشرات لكل سهم (مع سياق السوق والوقت)، تعلّم من صفقات الفريق،
-تعديل التنبيهات تلقائيًا، وتفاعل السهم مع الأخبار."""
+"""التعلّم: نموذج أشجار قرار متعزّزة (Gradient Boosting) لكل سهم، يتعلم من أرشيف الشموع مع سياق السوق (QQQ)
+وقطاع الرقائق (SOXX) والأخبار. وفيه كمان: تعلّم من صفقات الفريق، تعديل التنبيهات تلقائيًا، وتفاعل السهم مع الأخبار."""
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -11,7 +11,13 @@ NY = ZoneInfo("America/New_York")
 H = 30  # نتوقع بعد كم دقيقة
 NAMES = ["فوق/تحت متوسط سعر اليوم", "بعده عن متوسط سعر اليوم", "الاتجاه القصير", "قوة الشراء (RSI)", "حركته آخر 5 دقائق", "حركته آخر 15 دقيقة",
          "حجم التداول مقارنة بالمعتاد", "مكانه في نطاق حركته", "أول ساعة من الجلسة", "آخر ساعة من الجلسة",
-         "السوق (QQQ) فوق متوسطه", "حركة السوق آخر 15 دقيقة", "اتجاه السوق"]
+         "السوق (QQQ) فوق متوسطه", "حركة السوق آخر 15 دقيقة", "اتجاه السوق",
+         "بعده عن أعلى اليوم", "بعده عن أدنى اليوم", "تغيّره عن إغلاق أمس", "قوة التذبذب (ATR)",
+         "خبر جديد قريب", "إيجابية الخبر القريب",
+         "قطاع الرقائق (SOXX) فوق متوسطه", "حركة قطاع الرقائق آخر 15 دقيقة", "اتجاه قطاع الرقائق"]
+
+# إعدادات الأشجار
+ROUNDS, DEPTH, LR, LAM, MIN_LEAF, NBINS = 160, 3, 0.08, 5.0, 40, 32
 
 
 def _sess(t):
@@ -19,19 +25,81 @@ def _sess(t):
 
 
 def prep(bars, ind):
-    """أعمدة جاهزة للحساب السريع."""
+    """أعمدة جاهزة للحساب السريع (ومعها أعلى/أدنى اليوم، إغلاق أمس، والتذبذب)."""
     c = np.array(ind["close"], float)
     e9, e21 = ema(ind["close"], 9), ema(ind["close"], 21)
     f = lambda a: np.array([np.nan if x is None else x for x in a], float)
-    return {"t": [b["t"] for b in bars], "c": c, "vw": f(ind["vwap"]), "rsi": f(ind["rsi"]), "e9": f(e9), "e21": f(e21),
-            "v": np.array(ind["vol"], float), "va": f(ind["vol_avg"]), "up": f(ind["bb_up"]), "lo": f(ind["bb_lo"])}
+    t = [b["t"] for b in bars]
+    hi = np.array([b.get("high") or b.get("close") for b in bars], float)
+    lo = np.array([b.get("low") or b.get("close") for b in bars], float)
+    n = len(c)
+    dh, dl, pc, atr = np.full(n, np.nan), np.full(n, np.nan), np.full(n, np.nan), np.full(n, np.nan)
+    day, mh, ml, last_close, prev_day_close, a = None, -np.inf, np.inf, np.nan, np.nan, np.nan
+    for k in range(n):
+        d = t[k][:10]
+        if d != day:
+            if day is not None:
+                prev_day_close = last_close
+            day, mh, ml = d, -np.inf, np.inf
+        if _sess(t[k]):
+            mh, ml = max(mh, hi[k]), min(ml, lo[k])
+            last_close = c[k]
+        dh[k] = mh if np.isfinite(mh) else np.nan
+        dl[k] = ml if np.isfinite(ml) else np.nan
+        pc[k] = prev_day_close
+        tr = hi[k] - lo[k] if k == 0 else max(hi[k] - lo[k], abs(hi[k] - c[k - 1]), abs(lo[k] - c[k - 1]))
+        a = tr if np.isnan(a) else a + (tr - a) / 14
+        atr[k] = a
+    return {"t": t, "c": c, "vw": f(ind["vwap"]), "rsi": f(ind["rsi"]), "e9": f(e9), "e21": f(e21),
+            "v": np.array(ind["vol"], float), "va": f(ind["vol_avg"]), "up": f(ind["bb_up"]), "lo": f(ind["bb_lo"]),
+            "dh": dh, "dl": dl, "pc": pc, "atr": atr}
 
 
 def _q_index(q):
     return {t: i for i, t in enumerate(q["t"])} if q else {}
 
 
-def feats(P, i, Q=None, qi=None):
+def _ctx(Q, qi, t):
+    j = qi.get(t) if (Q is not None and qi) else None
+    if j is not None and j >= 21 and not np.isnan(Q["vw"][j]) and not np.isnan(Q["e9"][j]):
+        qc = Q["c"]
+        return [1.0 if qc[j] >= Q["vw"][j] else -1.0, float(np.clip((qc[j] / qc[j - 15] - 1) * 100, -3, 3)),
+                1.0 if Q["e9"][j] > Q["e21"][j] else -1.0]
+    return [0.0, 0.0, 0.0]
+
+
+def _news_f(N, t):
+    """N: قائمة مرتبة [(وقت نيويورك "YYYY-MM-DD HH:MM", إيجابية -1..1)]."""
+    if not N:
+        return [0.0, 0.0]
+    ts = t[:16]
+    lo_, hi_ = 0, len(N)
+    while lo_ < hi_:
+        m = (lo_ + hi_) // 2
+        if N[m][0] <= ts:
+            lo_ = m + 1
+        else:
+            hi_ = m
+    if lo_ == 0:
+        return [0.0, 0.0]
+    nt, sv = N[lo_ - 1]
+    try:
+        mins = (datetime.fromisoformat(ts) - datetime.fromisoformat(nt)).total_seconds() / 60
+    except ValueError:
+        return [0.0, 0.0]
+    if mins < 0 or mins > 90:
+        return [0.0, 0.0]
+    fresh = 1 - mins / 90
+    return [fresh, float(sv) * fresh]
+
+
+def news_list(items):
+    sv = {"pos": 1.0, "neg": -1.0}
+    out = sorted((x["ny"], sv.get(x.get("sent"), 0.0)) for x in (items or []) if x.get("ny"))
+    return out or None
+
+
+def feats(P, i, Q=None, qi=None, S=None, si=None, N=None):
     c = P["c"]
     if i < 21:
         return None
@@ -46,24 +114,25 @@ def feats(P, i, Q=None, qi=None):
          float(np.log((P["v"][i - 4:i + 1].mean() / va) if va else 1.0) if (va and P["v"][i - 4:i + 1].mean() > 0) else 0.0),
          float(np.clip(((c[i] - P["lo"][i]) / bw - 0.5) if bw and not np.isnan(bw) else 0.0, -1.5, 1.5)),
          1.0 if hm < "10:30" else 0.0, 1.0 if hm >= "15:00" else 0.0]
-    j = qi.get(P["t"][i]) if (Q is not None and qi) else None
-    if j is not None and j >= 21 and not np.isnan(Q["vw"][j]) and not np.isnan(Q["e9"][j]):
-        qc = Q["c"]
-        x += [1.0 if qc[j] >= Q["vw"][j] else -1.0, float(np.clip((qc[j] / qc[j - 15] - 1) * 100, -3, 3)),
-              1.0 if Q["e9"][j] > Q["e21"][j] else -1.0]
-    else:
-        x += [0.0, 0.0, 0.0]
+    x += _ctx(Q, qi, P["t"][i])
+    dh, dl, pc, at = P["dh"][i], P["dl"][i], P["pc"][i], P["atr"][i]
+    x += [float(np.clip((c[i] / dh - 1) * 100, -5, 0)) if dh and not np.isnan(dh) else 0.0,
+          float(np.clip((c[i] / dl - 1) * 100, 0, 5)) if dl and not np.isnan(dl) else 0.0,
+          float(np.clip((c[i] / pc - 1) * 100, -8, 8)) if pc and not np.isnan(pc) else 0.0,
+          float(np.clip(at / c[i] * 100, 0, 1.5)) if at and not np.isnan(at) else 0.0]
+    x += _news_f(N, P["t"][i])
+    x += _ctx(S, si, P["t"][i])
     return x
 
 
-def dataset(P, Q=None, step=3):
-    qi = _q_index(Q)
+def dataset(P, Q=None, step=3, S=None, N=None):
+    qi, si = _q_index(Q), _q_index(S)
     X, y, d = [], [], []
     t, c = P["t"], P["c"]
     for i in range(21, len(t) - H, step):
         if not _sess(t[i]) or t[i][11:16] > "15:30" or t[i + H][:10] != t[i][:10]:
             continue
-        x = feats(P, i, Q, qi)
+        x = feats(P, i, Q, qi, S, si, N)
         if x is None:
             continue
         X.append(x)
@@ -72,55 +141,165 @@ def dataset(P, Q=None, step=3):
     return np.array(X), np.array(y), d
 
 
-def _fit(X, y, l2=None, iters=400, lr=0.3):
-    mu, sd = X.mean(0), X.std(0)
-    sd[sd == 0] = 1
-    Z = (X - mu) / sd
-    w, b = np.zeros(Z.shape[1]), 0.0
-    n = len(y)
-    l2 = l2 if l2 is not None else max(5.0, 0.05 * n)  # تنظيم قوي عشان ما يحفظ الماضي حفظ
-    for _ in range(iters):
-        p = 1 / (1 + np.exp(-(Z @ w + b)))
-        g = p - y
-        w -= lr * (Z.T @ g / n + l2 * w / n)
-        b -= lr * g.mean()
-    return mu, sd, w, b
+# ---------- الأشجار المتعزّزة ----------
+def _edges(X):
+    E = []
+    for k in range(X.shape[1]):
+        q = np.unique(np.quantile(X[:, k], np.linspace(0, 1, NBINS + 1)[1:-1]))
+        E.append(q)
+    return E
 
 
-def train(P, Q=None):
-    """يتدرب على الأرشيف: 80% أول للتدريب و20% آخر للاختبار، وبعدها يتدرب على الكل."""
-    X, y, d = dataset(P, Q)
+def _bin(X, E):
+    return np.stack([np.searchsorted(E[k], X[:, k], side="left") for k in range(X.shape[1])], 1)
+
+
+def _tree(B, E, g, h, rows, feats_ok):
+    """يبني شجرة بعمق DEPTH. العقدة: [feature, threshold, left, right, value] أو ورقة [-1, 0, 0, 0, value]."""
+    nodes = []
+
+    def val(ix):
+        return -g[ix].sum() / (h[ix].sum() + LAM)
+
+    def grow(ix, depth):
+        me = len(nodes)
+        nodes.append([-1, 0.0, 0, 0, float(val(ix)), 0.0])
+        if depth >= DEPTH or len(ix) < 2 * MIN_LEAF:
+            return me
+        G, Hs = g[ix].sum(), h[ix].sum()
+        base = G * G / (Hs + LAM)
+        best = (0.0, None, None)
+        for k in feats_ok:
+            nb = len(E[k]) + 1
+            if nb < 2:
+                continue
+            b = B[ix, k]
+            gs = np.bincount(b, g[ix], nb).cumsum()
+            hs = np.bincount(b, h[ix], nb).cumsum()
+            cnt = np.bincount(b, None, nb).cumsum()
+            ok = (cnt[:-1] >= MIN_LEAF) & (len(ix) - cnt[:-1] >= MIN_LEAF)
+            if not ok.any():
+                continue
+            gl, hl = gs[:-1], hs[:-1]
+            gain = gl * gl / (hl + LAM) + (G - gl) ** 2 / (Hs - hl + LAM) - base
+            gain[~ok] = -1
+            j = int(gain.argmax())
+            if gain[j] > best[0]:
+                best = (float(gain[j]), k, j)
+        if best[1] is None:
+            return me
+        k, j = best[1], best[2]
+        left = ix[B[ix, k] <= j]
+        right = ix[B[ix, k] > j]
+        nodes[me][0], nodes[me][1], nodes[me][5] = k, float(E[k][j]), best[0]
+        nodes[me][2] = grow(left, depth + 1)
+        nodes[me][3] = grow(right, depth + 1)
+        return me
+
+    grow(rows, 0)
+    return nodes
+
+
+def _apply(T, X, contrib=None, scale=1.0):
+    """قيمة الشجرة لكل صف (ولو انعطى contrib يوزّع الفرق على المؤشرات اللي مرّ فيها)."""
+    out = np.zeros(len(X))
+    cur = np.zeros(len(X), int)
+    for _ in range(DEPTH + 1):
+        f = np.array([T[n][0] for n in cur])
+        leaf = f < 0
+        if leaf.all():
+            break
+        idx = np.where(~leaf)[0]
+        nx = np.array([T[cur[r]][2] if X[r, f[r]] <= T[cur[r]][1] else T[cur[r]][3] for r in idx])
+        if contrib is not None:
+            dv = np.array([T[nx[q]][4] - T[cur[r]][4] for q, r in enumerate(idx)])
+            np.add.at(contrib, (idx, f[idx]), dv * scale)
+        cur[idx] = nx
+    out[:] = [T[n][4] for n in cur]
+    return out * scale
+
+
+def _boost(X, y, rounds=ROUNDS, Xv=None, yv=None, seed=7):
+    rng = np.random.default_rng(seed)
+    E = _edges(X)
+    B = _bin(X, E)
+    p0 = float(np.clip(y.mean(), 0.05, 0.95))
+    b0 = float(np.log(p0 / (1 - p0)))
+    F = np.full(len(y), b0)
+    Fv = np.full(len(yv), b0) if yv is not None else None
+    trees, best, best_r, hist = [], np.inf, 0, []
+    nf = X.shape[1]
+    for r in range(rounds):
+        p = 1 / (1 + np.exp(-F))
+        g, h = p - y, np.maximum(p * (1 - p), 1e-6)
+        rows = np.where(rng.random(len(y)) < 0.8)[0]
+        fo = sorted(rng.choice(nf, max(2, int(nf * 0.8)), replace=False).tolist())
+        T = _tree(B, E, g, h, rows, fo)
+        trees.append(T)
+        F += LR * _apply(T, X)
+        if Fv is not None:
+            Fv += LR * _apply(T, Xv)
+            pv = np.clip(1 / (1 + np.exp(-Fv)), 1e-6, 1 - 1e-6)
+            ll = float(-(yv * np.log(pv) + (1 - yv) * np.log(1 - pv)).mean())
+            if ll < best - 1e-5:
+                best, best_r = ll, r + 1
+            elif r + 1 - best_r >= 25:
+                break
+    return b0, trees, best_r
+
+
+def _score(M, X, contrib=None):
+    F = np.full(len(X), M["b0"])
+    for T in M["trees"]:
+        F += _apply(T, X, contrib, LR)
+    return 1 / (1 + np.exp(-F))
+
+
+def train(P, Q=None, S=None, N=None):
+    """يتدرب على الأرشيف: 80% أول للتدريب و20% آخر للاختبار (ومنها يعرف كم شجرة يحتاج)، وبعدها يتدرب على الكل."""
+    X, y, d = dataset(P, Q, S=S, N=N)
     if len(y) < 300:
         return None
     days = sorted(set(d))
     cut = days[int(len(days) * 0.8)] if len(days) >= 5 else None
-    acc = None
+    acc, rounds = None, 60
     if cut:
         tr = np.array([x < cut for x in d])
         if tr.sum() > 200 and (~tr).sum() > 50:
-            mu, sd, w, b = _fit(X[tr], y[tr])
-            p = 1 / (1 + np.exp(-(((X[~tr] - mu) / sd) @ w + b)))
+            b0, trees, br = _boost(X[tr], y[tr], ROUNDS, X[~tr], y[~tr])
+            rounds = max(br, 10)
+            p = _score({"b0": b0, "trees": trees[:rounds]}, X[~tr])
             conf = (p >= 0.58) | (p <= 0.42)
             if conf.sum() >= 20:
                 acc = {"hit": round(100 * float(((p[conf] >= 0.5) == (y[~tr][conf] == 1)).mean())), "n": int(conf.sum()),
                        "base": round(100 * float(y[~tr].mean()))}
-    mu, sd, w, b = _fit(X, y)
-    imp = sorted(range(len(w)), key=lambda k: -abs(w[k]))
-    return {"mu": mu.tolist(), "sd": sd.tolist(), "w": w.tolist(), "b": b, "n": int(len(y)), "days": len(days),
-            "acc": acc, "top": [[NAMES[k], round(float(w[k]), 2)] for k in imp[:5]]}
+    b0, trees, _ = _boost(X, y, rounds)
+    M = {"b0": b0, "trees": trees, "n": int(len(y)), "days": len(days), "acc": acc, "kind": "trees"}
+    C = np.zeros_like(X)
+    _score(M, X, C)
+    imp = np.abs(C).mean(0)
+    tot = imp.sum() or 1.0
+    sign = []
+    for k in range(X.shape[1]):
+        sx = X[:, k].std()
+        sign.append(1.0 if sx == 0 else float(np.sign(np.corrcoef(X[:, k], C[:, k])[0, 1]) or 1.0) if C[:, k].std() > 0 else 1.0)
+    order = sorted(range(len(imp)), key=lambda k: -imp[k])
+    M["top"] = [[NAMES[k], round(sign[k] * float(imp[k] / tot), 2)] for k in order[:5] if imp[k] > 0]
+    return M
 
 
-def predict(M, P, Q=None):
-    if not M:
+def predict(M, P, Q=None, S=None, N=None):
+    if not M or not M.get("trees"):
         return None
-    x = feats(P, len(P["c"]) - 1, Q, _q_index(Q) if Q else None)
+    x = feats(P, len(P["c"]) - 1, Q, _q_index(Q) if Q else None, S, _q_index(S) if S else None, N)
     if x is None:
         return None
-    z = (np.array(x) - np.array(M["mu"])) / np.array(M["sd"])
-    w = np.array(M["w"])
-    p = float(1 / (1 + np.exp(-(z @ w + M["b"]))))
-    contrib = sorted(range(len(w)), key=lambda k: -abs(w[k] * z[k]))
-    drv = [[NAMES[k], "ok" if w[k] * z[k] > 0 else "no"] for k in contrib[:4] if abs(w[k] * z[k]) > 0.05]
+    X = np.array([x])
+    C = np.zeros_like(X)
+    p = float(_score(M, X, C)[0])
+    c = C[0]
+    contrib = sorted(range(len(c)), key=lambda k: -abs(c[k]))
+    drv = [[NAMES[k], "ok" if c[k] > 0 else "no"] for k in contrib[:4] if abs(c[k]) > 0.02]
     return {"p": round(100 * p), "drivers": drv, "acc": M.get("acc"), "n": M["n"], "days": M["days"], "top": M["top"]}
 
 

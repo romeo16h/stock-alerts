@@ -1029,6 +1029,8 @@ ODDS_CACHE = {}
 MON_TAB = {}   # t -> (اليوم, جدول التوقع من الأرشيف)
 MODELS = {}    # t -> (اليوم, النموذج المتعلم)
 LIVE = {}      # t -> أعمدة آخر شموع (لسياق السوق QQQ)
+NEWS_N = {}    # t -> أوقات الأخبار للنموذج
+CTX_T = ("QQQ", "SOXX")  # سياق السوق وقطاع الرقائق
 LEARN_EV = []  # أحداث التعلّم الجديدة (تنضاف لسجل "وش تعلّم التطبيق")
 
 
@@ -1046,10 +1048,12 @@ def long_for(t, c1, S):
             hist = [b for b in long if b["t"][:10] < day] or long
             ind_l = indicators.compute_scalp(hist, int(S["bb_len"]), float(S["bb_mult"]), int(S["rsi_len"]))
             tab = MON_TAB[t] = (day, monitor.build_table(hist, ind_l))
-            if t != "QQQ":
-                qh = [b for b in archive.long_series("QQQ", []) if b["t"][:10] < day]
-                Qh = learn.prep(qh, indicators.compute_scalp(qh)) if len(qh) > 100 else None
-                M = learn.train(learn.prep(hist, ind_l), Qh)
+            if t not in CTX_T:
+                cx = {}
+                for k in CTX_T:
+                    qh = [b for b in archive.long_series(k, []) if b["t"][:10] < day]
+                    cx[k] = learn.prep(qh, indicators.compute_scalp(qh)) if len(qh) > 100 else None
+                M = learn.train(learn.prep(hist, ind_l), cx["QQQ"], cx["SOXX"], NEWS_N.get(t))
                 MODELS[t] = (day, M)
                 if M:
                     log(f"{t}: تدرّب النموذج على {M['n']} حالة من {M['days']} يوم" + (f" · دقة الاختبار {M['acc']['hit']}%" if M.get("acc") else ""))
@@ -1068,7 +1072,7 @@ def model_now(t, c1, ind):
         return None
     try:
         P = learn.prep(c1, ind)
-        return learn.predict(M, P, LIVE.get("QQQ"))
+        return learn.predict(M, P, LIVE.get("QQQ"), LIVE.get("SOXX"), NEWS_N.get(t))
     except Exception as e:
         log(f"{t}: تعذر توقع النموذج ({e})")
         return None
@@ -1339,6 +1343,19 @@ def cycle(prev, fund, test=False):
     for q in wq:  # آخر عملية لكل سهم بس
         last[q["sym"]] = q
     out["watch_q"] = sorted(last.values(), key=lambda q: q["t"] or "")[-20:]
+    for k_, v_ in (prev.get("_news_arch") or {}).items():  # أخبار الأرشيف للنموذج من أول دورة
+        if k_ not in NEWS_N:
+            NEWS_N[k_] = learn.news_list(v_)
+    for k in CTX_T:  # سياق النموذج: السوق وقطاع الرقائق (يتأرشف حتى لو محد يراقبه)
+        if k in syms:
+            continue
+        try:
+            ck = candles(k, "i1")
+            if len(ck) >= 60:
+                archive.merge(k, ck)
+                LIVE[k] = learn.prep(ck, indicators.compute_scalp(ck))
+        except Exception as e:
+            log(f"{k}: تعذر جلب سياق السوق ({e})")
     for t in syms:
         ALERT_SYM[0] = t
         old = prev.get("tickers", {}).get(t, {})
@@ -1365,9 +1382,9 @@ def cycle(prev, fund, test=False):
         except Exception as e:
             log(f"{t}: تعذر تحديث الأرشيف ({e})")
         long_t, tab_t = long_for(t, c1, S)
-        if t == "QQQ":
+        if t in CTX_T:
             try:
-                LIVE["QQQ"] = learn.prep(c1, ind)
+                LIVE[t] = learn.prep(c1, ind)
             except Exception:
                 pass
         md_t = model_now(t, c1, ind)
@@ -1862,6 +1879,7 @@ def news_alerts(watch_by, US, states, prev, out, now):
                     lst.append({"u": x["url"], "ny": learn.news_ny(x["t"]), "cat": x["cat"], "sent": x["sent"], "imp": x["imp"]})
                     have.add(x["url"])
         del lst[:-300]
+        NEWS_N[t] = learn.news_list(lst)
         try:
             learn.news_react(lst, archive.bars(t))
         except Exception as e:
@@ -2294,6 +2312,11 @@ def run_scout(uid):
         Q = learn.prep(qc, indicators.compute_scalp(qc))
     except Exception:
         Q = None
+    try:
+        sc_ = candles("SOXX", "i1")
+        Sx = learn.prep(sc_, indicators.compute_scalp(sc_))
+    except Exception:
+        Sx = None
     out = []
     for pre, t, f in cands[:20]:
         try:
@@ -2322,8 +2345,8 @@ def run_scout(uid):
                 why.append(["ok" if price >= vw else "no", f"السعر {'فوق' if price >= vw else 'تحت'} متوسط سعر اليوم (VWAP {fmt(vw)}$)"])
             md = None
             try:
-                M = learn.train(learn.prep(c1, ind), Q)
-                md = learn.predict(M, learn.prep(c1, ind), Q) if M else None
+                M = learn.train(learn.prep(c1, ind), Q, Sx)
+                md = learn.predict(M, learn.prep(c1, ind), Q, Sx) if M else None
             except Exception:
                 md = None
             if md:
