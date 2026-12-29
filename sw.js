@@ -1,4 +1,4 @@
-const C = "radar-v103";
+const C = "radar-v104";
 const SHELL = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "logo.svg", "apple-touch-icon.png", "fonts/saudi_riyal.woff2", "fonts/saudi_riyal_bold.woff2"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x))))); self.clients.claim(); });
@@ -17,7 +17,7 @@ self.addEventListener("notificationclick", e => {
   e.notification.close();
   e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(ws => {
     const chat = (e.notification.body || "").startsWith("💬") || (e.notification.title || "").includes("💬");
-    for (const w of ws) { if ("focus" in w) { if (chat && "navigate" in w) w.navigate("./?tab=team").catch(() => {}); return w.focus(); } }
-    return clients.openWindow(chat ? "./?tab=team" : "./");
+    for (const w of ws) { if ("focus" in w) { if (chat && "navigate" in w) w.navigate("./?tab=rep").catch(() => {}); return w.focus(); } }
+    return clients.openWindow(chat ? "./?tab=rep" : "./");
   }));
 });

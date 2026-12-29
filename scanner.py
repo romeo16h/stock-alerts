@@ -2618,6 +2618,68 @@ def run_scout(uid):
     return res, "\n".join(lines)
 
 
+
+def _pk(row, *keys):
+    """يلقى العمود حتى لو اسمه مختلف شوي (Finviz يغيّر أسماء الأعمدة أحيانًا)."""
+    norm = {"".join(ch for ch in k.lower() if ch.isalnum()): v for k, v in row.items() if k}
+    for k in keys:
+        kk = "".join(ch for ch in k.lower() if ch.isalnum())
+        if kk in norm and norm[kk] not in (None, "", "-"):
+            return norm[kk]
+    return None
+
+
+CONTRACT_WORDS = ("contract", "deal", "agreement", "award", "partnership", "partner", "order", "signs", "wins", "selected",
+                  "acquire", "acquisition", "billion")
+
+
+def run_compare(tks):
+    rows = finviz_csv("export.ashx", {"v": "152", "t": ",".join(tks), "c": ",".join(str(i) for i in range(0, 160))})
+    out = {}
+    for r in rows:
+        t = (_pk(r, "Ticker") or "").strip().upper()
+        if t not in tks:
+            continue
+        N_ = lambda *k: num(_pk(r, *k))
+        price = N_("Price")
+        tgt = N_("Target Price")
+        out[t] = {
+            "company": _pk(r, "Company"), "sector": _pk(r, "Sector"), "industry": _pk(r, "Industry"),
+            "price": price, "mcap": mcap(N_("Market Cap")),
+            "ps": N_("P/S"), "pe": N_("P/E"), "fpe": N_("Forward P/E", "Fwd P/E"), "peg": N_("PEG"), "pfcf": N_("P/FCF", "P/Free Cash Flow"), "pb": N_("P/B"),
+            "sales_qq": N_("Sales growth quarter over quarter", "Sales Q/Q", "Sales Growth Quarter Over Quarter"),
+            "eps_qq": N_("EPS growth quarter over quarter", "EPS Q/Q", "EPS Growth Quarter Over Quarter"),
+            "eps_ty": N_("EPS growth this year", "EPS This Y", "EPS Growth This Year"),
+            "eps_ny": N_("EPS growth next year", "EPS Next Y", "EPS Growth Next Year"),
+            "sales_5y": N_("Sales growth past 5 years", "Sales Past 5Y", "Sales Growth Past 5 Years"),
+            "sales": N_("Sales", "Revenue"), "income": N_("Income", "Net Income"),
+            "gm": N_("Gross Margin"), "om": N_("Operating Margin"), "pm": N_("Profit Margin", "Net Profit Margin"),
+            "roe": N_("Return on Equity", "ROE"), "roa": N_("Return on Assets", "ROA"),
+            "cur": N_("Current Ratio"), "de": N_("Total Debt/Equity", "Debt/Eq"), "lde": N_("LT Debt/Equity", "LT Debt/Eq"),
+            "eps_sur": N_("EPS Surprise"), "rev_sur": N_("Revenue Surprise"),
+            "earn": _pk(r, "Earnings Date", "Earnings"), "target": tgt, "recom": N_("Analyst Recom", "Recom"),
+            "up": round((tgt / price - 1) * 100, 1) if tgt and price else None,
+            "short": N_("Short Float"), "insider": N_("Insider Ownership", "Insider Own"), "inst": N_("Institutional Ownership", "Inst Own"),
+        }
+    missing = [t for t in tks if t not in out]
+    if not out:
+        raise RuntimeError("ما فيه بيانات")
+    news_ = {}
+    for t in out:
+        try:
+            items = news.parse(finviz_csv("news_export.ashx", {"v": "3", "t": t}), NY)
+            items.sort(key=lambda x: x["dt"], reverse=True)
+            con = [x for x in items if any(w in x["title"].lower() for w in CONTRACT_WORDS)][:6]
+            news_[t] = {"contracts": [{"t": x["dt"].strftime("%Y-%m-%d"), "title": x["title"], "url": x["url"], "src": x["source"]} for x in con],
+                        "latest": [{"t": x["dt"].strftime("%Y-%m-%d"), "title": x["title"], "url": x["url"], "src": x["source"]} for x in items[:5]]}
+        except Exception:
+            news_[t] = {"contracts": [], "latest": []}
+    res = {"kind": "compare", "ticker": ",".join(tks), "tickers": [t for t in tks if t in out], "rows": out, "news": news_, "missing": missing}
+    lines = [f"⚖️ <b>مقارنة {' · '.join(res['tickers'])}</b>"]
+    for t, f in out.items():
+        lines.append(f"• {t}: P/S {f['ps'] or '-'} · نمو المبيعات {f['sales_qq'] if f['sales_qq'] is not None else '-'}% · هامش التشغيل {f['om'] if f['om'] is not None else '-'}% · هدف المحللين {('%+.0f%%' % f['up']) if f['up'] is not None else '-'}")
+    return res, "\n".join(lines)
+
 def run_analyze():
     import re
     t = str(os.environ.get("TICKER", "")).strip().upper()
@@ -2627,6 +2689,21 @@ def run_analyze():
     if uid not in [x["id"] for x in US]:
         uid = US[0]["id"]
     fname = f"analysis_{uid}.json"
+    kind = os.environ.get("REQ_KIND") or "live"
+    if kind == "compare":
+        tks = [x for x in dict.fromkeys(re.split(r"[,\s]+", t)) if re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,7}", x)][:4]
+        try:
+            if len(tks) < 2:
+                raise RuntimeError("اختار سهمين على الأقل")
+            res, text = run_compare(tks)
+        except Exception as e:
+            log(f"مقارنة {t}: تعذرت ({e})")
+            put_state_file(fname, {"id": rid, "ticker": t, "kind": "compare", "error": str(e) if "سهم" in str(e) else "ما لقيت بيانات لهالرموز في Finviz",
+                                   "at": datetime.now(timezone.utc).isoformat()})
+            return
+        put_state_file(fname, {"id": rid, "at": datetime.now(timezone.utc).isoformat(), **res})
+        log(f"مقارنة {t}: تمت")
+        return
     if not re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,7}", t):
         put_state_file(fname, {"id": rid, "ticker": t, "error": "رمز غير صحيح", "at": datetime.now(timezone.utc).isoformat()})
         return
