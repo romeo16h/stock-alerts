@@ -188,6 +188,10 @@ footer{text-align:center;margin-top:20px}
 .ctab{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;margin-top:6px}.ctab td{padding:8px 4px;border-top:1px solid var(--line);text-align:center;vertical-align:middle}
 .ctab td:first-child{text-align:right;color:var(--mut);width:36%}.ctab tr:first-child td{border-top:0}.crow{cursor:pointer}.crow.on td{background:var(--abg)}
 .ctab .cw{background:var(--gbg,rgba(29,158,117,.14));color:var(--g);border-radius:6px;padding:1px 6px;font-weight:700}.ctab.sub{font-size:12px}.ctab.sub td{padding:5px 3px}
+.capc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 14px;margin:2px 0 8px}
+.cpill{font-size:12.5px;font-weight:700;border-radius:8px;padding:2px 8px;background:var(--gbg,rgba(29,158,117,.14))}.cpill.dn{background:rgba(226,75,74,.12)}
+.capbar{height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}.capbar i{display:block;height:100%;border-radius:3px}
+.kpis.two{grid-template-columns:repeat(2,1fr)}.kpi i{font-style:normal;font-size:11.5px;color:var(--mut)}
 .mchart{display:flex;gap:8px;margin-top:10px}.mchart .btn{flex:1;text-align:center;text-decoration:none;color:inherit;display:flex;align-items:center;justify-content:center}
 #tv{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
 #tv .tvh{display:flex;align-items:center;gap:8px;padding:10px 12px}#tv .tviv{display:flex;gap:4px;flex:1;justify-content:center}
@@ -239,7 +243,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
 <button class="sec fold" data-fold="teamall" aria-expanded="false"><span>👥 صفقات الفريق (آخر 7 أيام)</span><span class="car">▾</span></button>
 <div class="fbody" data-fb="teamall"><div id="teamAll"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">105</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">106</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="cmp" hidden>
 <div class="sec">⚖️ قارن بين الأسهم</div>
@@ -871,9 +875,16 @@ function render(){
 
 function renderTop(todayTot){const op=Object.keys(STATE.open||{});
   let unr=0;op.forEach(t=>{const p=posCalc(t);if(p)unr+=p.usd*USD_SAR});
-  const k=$("#kpis");if(k)k.innerHTML=`<div class="kpis"><div class="kpi"><span>رأس المال</span><b class="n">${M(capitalSar())}</b></div>
-    <div class="kpi"><span>صافي اليوم</span><b class="n ${todayTot>=0?"up":"dn"}">${M(todayTot)}</b>${op.length?`<i class="n ${unr>=0?"up":"dn"}">مفتوح ${M(unr)}</i>`:""}</div>
-    <div class="kpi"><span>صفقات مفتوحة</span><b class="n">${op.length}</b></div></div>`;
+  const cap=capitalSar(),base=+(S().base_cap_sar||0),gr=base>0?cap-base:null,gp=base>0?gr/base*100:null,bd=S().base_date;
+  const bdT=bd?new Date(bd+"T12:00:00").toLocaleDateString("ar-SA-u-nu-latn",{day:"numeric",month:"long",year:"numeric"}):"";
+  const k=$("#kpis");if(k)k.innerHTML=`<div class="capc" id="capCard">
+      <div class="row"><span class="mut" style="font-size:12.5px">💼 رأس المال${base>0&&bdT?` · من أول يوم ${esc(bdT)}`:""}</span>${base>0?`<span class="cpill ${gr>=0?"up":"dn"}"><span class="n">${gp>=0?"+":"−"}${Math.abs(gp).toFixed(1)}%</span></span>`:""}</div>
+      <div class="row" style="align-items:baseline;margin-top:4px"><b class="n" style="font-size:24px">${M(cap)}</b>${base>0?`<b class="n ${gr>=0?"up":"dn"}" style="font-size:15px">${gr>=0?"+":"−"}${M(Math.abs(gr))}</b>`:""}</div>
+      ${base>0?`<div class="mut" style="font-size:12.5px">بدأت بـ ${N(M(base))}</div><div class="capbar"><i style="width:${Math.min(100,Math.abs(gp))}%;background:${gr>=0?"var(--g)":"var(--r)"}"></i></div>`
+        :`<div class="mut" style="font-size:12.5px">اضغط هنا وحط رأس مالك الأساسي وتاريخ أول يوم — يحسب لك كم زاد من البداية</div>`}</div>
+    <div class="kpis two"><div class="kpi"><span>📅 صافي اليوم</span><b class="n ${todayTot>=0?"up":"dn"}">${M(todayTot)}</b>${op.length?`<i class="n ${unr>=0?"up":"dn"}">مفتوح ${M(unr)}</i>`:""}</div>
+    <div class="kpi"><span>📂 صفقات مفتوحة</span><b class="n">${op.length}</b>${op.length?`<i>${esc(op.slice(0,3).join(" · "))}${op.length>3?" …":""}</i>`:""}</div></div>`;
+  const cc=$("#capCard");if(cc&&!(base>0))cc.onclick=()=>settingsSheet();
   const d=$("#pauseDot");if(d)d.hidden=!oppPaused();
   const hb=$("#tbHome");if(hb){hb.hidden=!op.length;hb.textContent=op.length}
   const L=(STATE.analyses||[]).find(a=>a.kind==="scout"),ss=$("#scoutSum");
@@ -1639,6 +1650,8 @@ function settingsSheet(){
     <div class="seg2" style="margin-top:0"><button id="cSAR" class="${s.currency!=="USD"?"on":""}">ريال</button><button id="cUSD" class="${s.currency==="USD"?"on":""}">دولار</button></div>
     <label class="f">الكاش المتاح (${s.currency==="USD"?"دولار":"ريال"})<input data-k="cash_sar" inputmode="decimal" value="${Math.round(cashSar()/(s.currency==="USD"?USD_SAR:1))}"></label>
     <div class="mut" style="padding:6px 0 2px">رأس المال = الكاش + قيمة صفقاتك = ${N(M(capitalSar()))} — يتحدث تلقائيًا مع كل دخول وخروج</div>
+    <label class="f">رأس المال الأساسي — أول يوم تداول (${s.currency==="USD"?"دولار":"ريال"})<input data-k="base_cap" inputmode="decimal" placeholder="مثلاً 250000" value="${s.base_cap_sar?Math.round(s.base_cap_sar/(s.currency==="USD"?USD_SAR:1)):""}"></label>
+    <label class="f">تاريخ أول يوم تداول<input data-k="base_date" data-str="1" type="date" value="${esc(s.base_date||"")}"></label>
     <label class="f">الكميات (%)<input data-k="lots" value="${s.lots.join(",")}"></label>
     <details class="tpinfo"><summary class="sec" style="display:flex;justify-content:space-between;cursor:pointer;list-style:none"><span>الهدف والوقف</span><span style="color:var(--g);font-size:13px">ⓘ وش يعني التلقائي؟</span></summary>
       <div class="card" style="padding:12px 14px;font-size:14px;line-height:1.8">
@@ -1746,6 +1759,7 @@ function settingsSheet(){
     {const shown=Math.round(cashSar()/(s.currency==="USD"?USD_SAR:1));
      if(Math.round(ns.cash_sar)===shown)ns.cash_sar=cashSar(); // ما تغيّر
      else if(s.currency==="USD")ns.cash_sar=Math.round(ns.cash_sar*USD_SAR*100)/100;} // الخانة كانت بالدولار
+    {const b=+ns.base_cap||0;delete ns.base_cap;ns.base_cap_sar=b>0?Math.round(b*(s.currency==="USD"?USD_SAR:1)*100)/100:null}
     ns.currency=cur;
     if(ns.gh_token&&!$("#pw").value){toast("حط كلمة سر الصفقات أول — المفتاح ما ينحفظ بدون تشفير");return}
     if($("#tk")){try{const v=$("#tk").value.trim();v?localStorage.setItem("gh_token",v):localStorage.removeItem("gh_token")}catch(e){}}
@@ -1894,8 +1908,9 @@ function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("di
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=105;
+const APP_VER=106;
 const NEWS_LOG={
+  106:{title:"وش الجديد",items:["💼 رأس المال من أول يوم: حط رأس مالك الأساسي وتاريخ أول يوم في ⚙︎ الإعدادات، وتشوف في الرئيسية كم زاد بالمبلغ والنسبة"]},
   105:{title:"وش الجديد",items:["📊 زر اسم السهم يفتح Finviz على شارت الدقيقة مباشرة"]},
   104:{title:"وش الجديد",items:["⚖️ قسم جديد «قارن» في نص الشريط: قارن بين سهمين أو أكثر بالتقييم والنمو والربحية والأرباح وأهداف المحللين والعقود — اضغط أي سطر لتفاصيله","👥 صفقات الفريق وأسئلة المراقبة انتقلت لقسم التقارير","🟢 آخر دخول لكل حساب يظهر في صفحة اختيار الحساب","💬 انشال قسم الشات"]},
   103:{title:"وش الجديد",items:["📡 الرادار صار أصغر: كل سهم في سطر واحد — اضغط عليه تفتح تفاصيله","👉 اسحب السطر يمين = دخلت · 👈 اسحب يسار = إيقاف تنبيهات السهم والشارت"]},
