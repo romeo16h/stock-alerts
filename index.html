@@ -194,6 +194,7 @@ footer{text-align:center;margin-top:20px}
 .kpis.two{grid-template-columns:repeat(2,1fr)}.kpi i{font-style:normal;font-size:11.5px;color:var(--mut)}
 .cverd,.cnotes{border-radius:12px;padding:10px 12px;margin:8px 0 4px;font-size:13px;line-height:1.7}.cverd{background:var(--abg)}.cnotes{background:var(--card2,rgba(127,127,127,.07))}
 .cvl,.cnl{padding:3px 0}.cnl+.cnl{border-top:1px solid var(--line)}
+.ctag{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;margin-top:3px}.ctag span{font-size:10px;font-weight:400;border-radius:6px;padding:1px 5px;background:var(--card2,rgba(127,127,127,.1));color:var(--mut)}.ctag span.up{color:var(--g)}.ctag span.dn{color:var(--r)}
 .mchart{display:flex;gap:8px;margin-top:10px}.mchart .btn{flex:1;text-align:center;text-decoration:none;color:inherit;display:flex;align-items:center;justify-content:center}
 #tv{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
 #tv .tvh{display:flex;align-items:center;gap:8px;padding:10px 12px}#tv .tviv{display:flex;gap:4px;flex:1;justify-content:center}
@@ -245,7 +246,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
 <button class="sec fold" data-fold="teamall" aria-expanded="false"><span>👥 صفقات الفريق (آخر 7 أيام)</span><span class="car">▾</span></button>
 <div class="fbody" data-fb="teamall"><div id="teamAll"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">107</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">108</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="cmp" hidden>
 <div class="sec">⚖️ قارن بين الأسهم</div>
@@ -454,7 +455,19 @@ async function cmpRun(){if(CMP_SEL.length<2){$("#cmpErr").textContent="اختا�
   try{const r=await fetch(`${API}/dispatches`,{method:"POST",headers:hdr(false),body:JSON.stringify({event_type:"analyze",client_payload:{ticker:t,user:USER.id,id,kind:"compare",px:""}})});if(!r.ok)throw 0}
   catch(e){$("#cmpErr").textContent="ما قدرت أرسل الطلب — تأكد من النت والمفتاح";return}
   ANZ={id,t:CMP_SEL.join(" · "),start:Date.now(),kind:"compare"};waitAnalysis()}
-function cmpVerdict(T,R,rows,win,score,wscore){const out=[],b=t=>`<b>${esc(t)}</b>`,G=(t,k)=>(R[t]||{})[k];
+function cmpTier(m){return m==null?null:m>=2e11?"عملاقة":m>=1e10?"كبيرة":m>=2e9?"متوسطة":m>=3e8?"صغيرة":"صغيرة جدًا"}
+function cmpProf(r){return r.om!=null?r.om>0:r.income!=null?r.income>0:null}
+function cmpTag(r){const tr=cmpTier(r.mcap),p=cmpProf(r);
+  return `<div class="ctag">${r.sector?`<span>${esc(r.sector)}</span>`:""}${tr?`<span>${tr}</span>`:""}${p==null?"":`<span class="${p?"up":"dn"}">${p?"رابحة":"خسرانة"}</span>`}</div>`}
+function cmpVerdict(T,R,rows,win,score,wscore){const out=[],head=[],b=t=>`<b>${esc(t)}</b>`,G=(t,k)=>(R[t]||{})[k];
+  const mc=t=>G(t,"mcap")||0,sm=t=>mc(t)<2e9,secs=[...new Set(T.map(t=>G(t,"sector")).filter(Boolean))];
+  // 1) هل المقارنة متكافئة؟ (حجم، ربحية، قطاع)
+  const P=T.filter(t=>cmpProf(R[t]||{})===true),L=T.filter(t=>cmpProf(R[t]||{})===false);
+  const mx=Math.max(...T.map(mc)),gi=T.find(t=>mc(t)===mx);
+  const unequal=T.filter(t=>mc(t)&&mx>=50*mc(t)&&cmpProf(R[t]||{})!==true);
+  if(unequal.length&&cmpProf(R[gi]||{})===true){
+    head.push(`🏆 <b>${esc(gi)} أقوى بوضوح</b> — شركة ${cmpTier(mx)} ورابحة، مقابل ${unequal.map(t=>`${b(t)} (${cmpTier(mc(t))}${cmpProf(R[t]||{})===false?" وخسرانة":""})`).join(" و ")}. المقارنة <b>غير متكافئة</b>: هذا سهم مستقر وذاك سهم مضاربة عالي المخاطر`)}
+  if(secs.length>1)head.push(`🧭 القطاعات مختلفة (${secs.map(esc).join(" · ")}) — مضاعفات التقييم والهوامش تختلف طبيعيًا بين القطاعات، فقارن بحذر`);
   const pair=(k,lowBetter,fmt,yes,same)=>{const vs=T.map(t=>[t,G(t,k)]).filter(([,v])=>v!=null&&!isNaN(v));if(vs.length<2)return;
     vs.sort((a,c)=>lowBetter?a[1]-c[1]:c[1]-a[1]);const [w,wv]=vs[0],[l,lv]=vs[vs.length-1];
     const close=Math.abs(wv-lv)<=Math.max(Math.abs(lv),Math.abs(wv))*0.1;
@@ -462,19 +475,17 @@ function cmpVerdict(T,R,rows,win,score,wscore){const out=[],b=t=>`<b>${esc(t)}</
   const m=v=>(+v).toFixed(1)+"×",pc=v=>`${v>0?"+":""}${(+v).toFixed(Math.abs(v)<10?1:0)}%`;
   if(T.some(t=>G(t,"ps")!=null))pair("ps",1,m,(w,l,a,c)=>`🏷 ${b(w)} أرخص من ${b(l)} مقابل مبيعاته (${a} مقابل ${c})`,ts=>`🏷 ${ts.map(b).join(" و ")} متقاربين في السعر مقابل المبيعات`);
   else pair("fpe",1,m,(w,l,a,c)=>`🏷 ${b(w)} أرخص من ${b(l)} مقابل أرباحه المتوقعة (${a} مقابل ${c})`,ts=>`🏷 ${ts.map(b).join(" و ")} متقاربين في السعر`);
-  pair("sales_qq",0,pc,(w,l,a,c)=>`📈 ${b(w)} ينمو أسرع من ${b(l)} (${a} مقابل ${c})`,ts=>`📈 نموهم متقارب`);
+  pair("sales_qq",0,pc,(w,l,a,c)=>`📈 ${b(w)} ينمو أسرع من ${b(l)} (${a} مقابل ${c})${(G(w,"sales")??1e9)<200||sm(w)?` <span class="mut">— لكن من قاعدة صغيرة جدًا، فالنسبة مضخّمة</span>`:""}`,ts=>`📈 نموهم متقارب`);
   pair("om",0,pc,(w,l,a,c)=>`💰 ${b(w)} أربح من ${b(l)} (هامش تشغيل ${a} مقابل ${c})`,ts=>`💰 ربحيتهم متقاربة`);
-  pair("up",0,pc,(w,l,a,c)=>`🎯 المحللين يشوفون صعود أكبر لـ ${b(w)} (${a} مقابل ${c})`,ts=>`🎯 أهداف المحللين متقاربة`);
-  const prof=t=>{const r=R[t]||{};return (r.om!=null?r.om>0:r.income!=null?r.income>0:null)};
-  const P=T.filter(t=>prof(t)===true),L=T.filter(t=>prof(t)===false);
-  if(P.length&&L.length)out.push(`💰 ${P.map(b).join(" و ")} ${P.length>1?"شركات رابحة":"شركة رابحة"} و${L.map(b).join(" و ")} ${L.length>1?"خسرانة":"خسرانة"} — فرق جوهري في المخاطر`);
-  const big=T.filter(t=>(R[t]||{}).mcap),mx=Math.max(...big.map(t=>R[t].mcap));
-  big.forEach(t=>{if(R[t].mcap<1e9&&mx>=50*R[t].mcap)out.push(`🧪 ${b(t)} شركة صغيرة جدًا (قيمتها $${bigN(R[t].mcap)}) مقارنة بالباقي — سهم مضاربة عالي المخاطر، وأرقام نموه وأهداف المحللين له أقل موثوقية`)});
+  pair("up",0,pc,(w,l,a,c)=>`🎯 المحللين يشوفون صعود أكبر لـ ${b(w)} (${a} مقابل ${c})${sm(w)?` <span class="mut">— أهداف الأسهم الصغيرة أقل موثوقية وعادة قليل محللين يغطونها</span>`:""}`,ts=>`🎯 أهداف المحللين متقاربة`);
+  if(P.length&&L.length&&!head.length)out.push(`💰 ${P.map(b).join(" و ")} ${P.length>1?"شركات رابحة":"شركة رابحة"} و${L.map(b).join(" و ")} ${L.length>1?"خسرانة":"خسرانة"} — فرق جوهري في المخاطر`);
+  const big=T.filter(t=>(R[t]||{}).mcap);
+  big.forEach(t=>{if(R[t].mcap<1e9&&mx>=50*R[t].mcap&&!head.length)out.push(`🧪 ${b(t)} شركة صغيرة جدًا (قيمتها $${bigN(R[t].mcap)}) مقارنة بالباقي — سهم مضاربة عالي المخاطر، وأرقام نموه وأهداف المحللين له أقل موثوقية`)});
   const sc=Object.entries(wscore).sort((a,c)=>c[1]-a[1]);
-  if(sc.length>=2){const [t1,s1]=sc[0],[t2,s2]=sc[1];
+  if(sc.length>=2&&!head.some(h=>h.startsWith("🏆"))){const [t1,s1]=sc[0],[t2,s2]=sc[1];
     out.push(Math.abs(s1-s2)<0.75?`⚖️ <b>متقاربين</b> بالمجمل — يعتمد على وش يهمك أكثر (النمو ولا الربحية ولا السعر)`
       :`⚖️ بالمجمل ${b(t1)} أقوى من ${b(t2)} <span class="mut">(بعد وزن الجوانب: الربحية والحجم أهم من نمو شركة صغيرة أو أهداف محللين لها)</span>`)}
-  return out}
+  return head.concat(out)}
 function cmpNotes(T,R,nw){const out=[],b=t=>`<b>${esc(t)}</b>`,pc=v=>`${v>0?"+":""}${(+v).toFixed(1)}%`;
   T.forEach(t=>{const r=R[t]||{};
     if(r.om!=null&&r.om<0)out.push(`⚠️ ${b(t)} عندها <b>خسارة تشغيلية</b> (هامش ${pc(r.om)}) — يعني مصاريف التشغيل أكبر من الإيرادات. لو الهامش قريب من الصفر وإيراداتها تنمو بسرعة، ممكن تتحول لربح قريب`);
@@ -528,7 +539,7 @@ function cmpShow(x){const out=$("#cmpOut");if(!out)return;if(!x||!x.rows){out.in
   out.innerHTML=`<div class="card" style="padding:12px 10px;margin-top:10px">
     <div class="row" style="padding:0 4px"><span class="mut" style="font-size:12px">آخر مقارنة ${esc(new Date(x.at||Date.now()).toLocaleString("ar-SA-u-nu-latn",{weekday:"short",hour:"numeric",minute:"2-digit"}))}</span><span class="mut" style="font-size:12px">اضغط أي سطر لتفاصيله</span></div>
     ${V.length?`<div class="cverd"><div style="font-weight:700;margin-bottom:4px">🧾 الحكم</div>${V.map(v=>`<div class="cvl">${v}</div>`).join("")}</div>`:""}
-    <table class="ctab"><tr><td></td>${T.map(t=>`<td>${FZ(t,14)}<div class="mut" style="font-size:10.5px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc((R[t]||{}).company||"")}</div></td>`).join("")}</tr>${body}</table>
+    <table class="ctab"><tr><td></td>${T.map(t=>`<td>${FZ(t,14)}<div class="mut" style="font-size:10.5px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc((R[t]||{}).company||"")}</div>${cmpTag(R[t]||{})}</td>`).join("")}</tr>${body}</table>
     <div style="font-size:13px;margin-top:8px;padding:0 4px">🏁 كسب في: ${best.map(([t,n])=>`<b>${esc(t)}</b> ${n} من ${rows.filter(r=>r.b).length} جوانب`).join(" · ")} <span class="mut" style="font-size:11.5px">· الحكم النهائي يوزن الجوانب</span></div>
     ${x.missing&&x.missing.length?`<div class="mut" style="font-size:12px;padding:0 4px">ما لقيت بيانات: ${esc(x.missing.join("، "))}</div>`:""}
     ${NT.length?`<div class="cnotes"><div style="font-weight:700;margin-bottom:4px">📝 ملاحظات</div>${NT.map(n=>`<div class="cnl">${n}</div>`).join("")}</div>`:""}
@@ -1959,8 +1970,9 @@ function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("di
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=107;
+const APP_VER=108;
 const NEWS_LOG={
+  108:{title:"وش الجديد",items:["⚖️ المقارنة صارت تفهم الفرق بين الشركات: تحت كل سهم قطاعه وحجمه (عملاقة/كبيرة/صغيرة) ورابحة ولا خسرانة","🏆 لو المقارنة غير متكافئة (عملاقة رابحة مقابل صغيرة خسرانة) يقولك أول شي مين الأقوى بوضوح، وينبهك لو القطاعات مختلفة"]},
   107:{title:"وش الجديد",items:["⚖️ المقارنة صار فيها «🧾 الحكم» (مين أرخص، مين أسرع نمو، مين أربح، ومين أقوى بالمجمل) و«📝 ملاحظات» توضح الأشياء المهمة مثل الخسارة التشغيلية والبيانات الناقصة","🏢 سطر جديد «حجم الشركة»، والحكم النهائي صار يوزن الجوانب: الربحية والحجم أهم من نمو شركة صغيرة أو أهداف محللين لها"]},
   106:{title:"وش الجديد",items:["💼 رأس المال من أول يوم: حط رأس مالك الأساسي وتاريخ أول يوم في ⚙︎ الإعدادات، وتشوف في الرئيسية كم زاد بالمبلغ والنسبة"]},
   105:{title:"وش الجديد",items:["📊 زر اسم السهم يفتح Finviz على شارت الدقيقة مباشرة"]},
