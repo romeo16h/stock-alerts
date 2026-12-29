@@ -1399,6 +1399,11 @@ def cycle(prev, fund, test=False):
             monitor.journal(fc_log, fc_acc, t, c1, fc_t)
             fc_now[t] = {"fc": fc_t, "model": md_t, "acc": monitor.accuracy(fc_acc.get(t)), "days": archive.days(t) or None}
             fc_now[t]["mm"] = market_mode(t, learn.prep(c1, ind))
+            try:
+                fc_now[t]["trend"] = monitor.trend(long_t or c1, None, c1, ind)
+                fc_now[t]["move"] = monitor.strong_move(c1, ind)
+            except Exception:
+                pass
         except Exception as e:
             log(f"{t}: تعذر سجل التوقع ({e})")
         sg = suggest.get(t)

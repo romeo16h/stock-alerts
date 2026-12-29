@@ -224,7 +224,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="planBtn"><div class="row"><b>🎯 مخطط الهدف</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="learnBtn"><div class="row"><b>👥 تعلّم من صفقاتكم</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">101</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">102</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="team" hidden>
 <div id="teamTop"><div class="seg2" style="margin:2px 0 8px"><button id="tsChat" class="on">💬 الشات <span class="fc" id="tsChatN"></span></button><button id="tsAll">👥 كل صفقاتهم</button></div>
@@ -383,6 +383,49 @@ function mmLine(t,big){const m=DATA?.fc?.[t]?.mm;if(!m)return"";
   const pc=v=>`<span class="n" dir="ltr" style="unicode-bidi:isolate;color:${v>=0?"var(--g)":"var(--r)"}">${v>=0?"+":"−"}${Math.abs(v).toFixed(2)}%</span>`;
   const col=m.k==="own"?(m.up?"var(--g)":"var(--r)"):"var(--tx)";
   return`<div class="mml" style="font-size:${big?14:12.5}px;margin-top:${big?10:5}px"><b style="color:${col}">${esc(m.v)}</b> · السوق ${pc(m.q)}${m.x!=null?` · الرقائق ${pc(m.x)}`:""}</div>`}
+let RDET={};
+function radarTiles(t,x,st,tp,tg,sp,buy){
+  const iv=x.ind||{},fu=x.fundamental||{},F=DATA?.fc?.[t]||{},md=F.model,mm=F.mm,trd=F.trend,mv=F.move,lv=x.levels||{};
+  const C=k=>k==="ok"?"var(--g)":k==="no"?"var(--r)":"#f2c14e",I=k=>k==="ok"?"✓":k==="no"?"✗":"!";
+  const tiles=[];const T=(k,ic,l,v,c,d)=>tiles.push({k,ic,l,v,c,d});
+  const g=md?.tg,bt=g&&g.rows.find(r=>r.c===g.best);
+  T("tgt","🎯","أفضل هدف",g?(bt?`<span class="up">${N("+"+bt.c+"¢")} · ${N(bt.p+"%")}</span>`:`<span class="dn">ولا هدف يستاهل</span>`):"—",g?(bt?"g":"r"):"",g?tgBlock(g):`<div class="mut" style="font-size:13px">يظهر لما يتدرّب النموذج على السهم.</div>`);
+  T("stop","🛑","الوقف · الهدف",`${N(f2(sp))} · ${N(f2(tg))}`,"",
+    `<div class="kv"><span class="mut">🛑 الوقف</span>${N(f2(sp))} <span class="n dn">−${tp.stop_pct}%</span></div><div class="kv"><span class="mut">🎯 الهدف</span>${N(f2(tg))} <span class="n up">+${tp.target_pct}%</span></div><div class="mut" style="font-size:12px">${TP(t).tp_auto?"مقترح للسهم تلقائيًا":"يدوي من الإعدادات"} · لو دخلت بسعر ${N(f2(x.price))}</div>`);
+  if(trd)T("trend","📈","الترند",`<span class="${trd.score>=2?"up":trd.score<=-2?"dn":""}">${trd.score>=2?"▲":trd.score<=-2?"▼":"◆"} ${esc(trd.label)}</span>`,trd.score>=2?"g":trd.score<=-2?"r":"y",
+    (trd.why||[]).map(([k,s_])=>`<div style="display:flex;gap:8px;padding:3px 0;font-size:13px"><b style="color:${C(k)}">${I(k)}</b><span>${esc(s_)}</span></div>`).join(""));
+  T("model","🔮","النموذج 30د",md?`<span class="${md.p>=58?"up":md.p<=42?"dn":""}">${N(md.p+"%")} يطلع</span>`:(F.fc?esc(F.fc.label):"—"),md?(md.p>=58?"g":md.p<=42?"r":"y"):"",
+    (F.fc?`<div class="prof" style="grid-template-columns:repeat(${F.fc.items.length},1fr)">${F.fc.items.map(f=>`<div><div class="l">بعد ${f.h} د</div><div class="v n ${f.up>=55?"up":f.up<=45?"dn":""}">${f.up}%</div><div class="s">احتمال يطلع</div></div>`).join("")}</div>`:"")+(md?modelBlock(md,1):`<div class="mut" style="font-size:13px">النموذج يتدرّب…</div>`)+accLine(F.acc));
+  T("mkt","🌐","السوق",mm?`<span class="${mm.k==="own"?(mm.up?"up":"dn"):""}">${esc(mm.v.replace(/^\S+\s/,""))}</span>`:"—",mm?(mm.k==="flat"?"":(mm.up?"g":"r")):"",
+    mm?mmLine(t,1)+`<div class="mut" style="font-size:12px;margin-top:6px">مقارنة حركة السهم من بداية اليوم بحركة السوق (QQQ)${mm.x!=null?" وقطاع الرقائق (SOXX)":""}.</div>`:`<div class="mut" style="font-size:13px">يظهر مع تحديث الماسح.</div>`);
+  T("move","⚡","الحركة الحين",mv&&mv.strong?`<span class="${mv.dir==="up"?"up":"dn"}">${mv.dir==="up"?"🚀 قوية لفوق":"⚠️ قوية لتحت"}</span>`:`حجم ${N((iv.vol_ratio??"-")+"×")}`,mv&&mv.strong?(mv.dir==="up"?"g":"r"):(iv.vol_ratio>=1.5?"g":""),
+    (mv?`<div class="kv"><span class="mut">تحرّك آخر 5 دقائق</span><span class="n ${mv.ch5>=0?"up":"dn"}">${sgn(mv.ch5)}</span></div><div class="kv"><span class="mut">المتوقع خلال 30 د</span>${N("±"+f2(mv.rng30)+"$")}</div>`:"")+volRows(x));
+  T("sr","🧱","دعم / مقاومة",`${lv.sup?N(f2(lv.sup[0]??lv.sup)):"—"} / ${lv.res?N(f2(lv.res[0]??lv.res)):"—"}`,"",
+    `<div class="kv"><span class="mut">مقاومة قريبة</span>${lv.res?N(f2(lv.res[0]??lv.res)):"-"}</div><div class="kv"><span class="mut">دعم قريب</span>${lv.sup?N(f2(lv.sup[0]??lv.sup)):"-"}</div><div class="kv"><span class="mut">مدى اليوم المتوقع</span>${x.range?N(f2(x.range.low)+" – "+f2(x.range.high)):"-"}</div>`);
+  T("vwap","📍","VWAP · RSI",iv.vwap?`${x.price>=iv.vwap?`<span class="up">فوقه</span>`:`<span class="dn">تحته</span>`} · ${N(iv.rsi??"-")}`:"—",iv.vwap?(x.price>=iv.vwap?"g":"r"):"",
+    `<div class="kv"><span class="mut">VWAP</span>${N(f2(iv.vwap))}</div><div class="kv"><span class="mut">RSI</span>${N(iv.rsi??"-")}${iv.rsi>=70?` <span class="mut">تشبّع شراء</span>`:iv.rsi<=30?` <span class="mut">تشبّع بيع</span>`:""}</div><div class="kv"><span class="mut">بولينجر (علوي · منتصف · سفلي)</span>${N(`${f2(iv.bb_up)} · ${f2(iv.bb_mid)} · ${f2(iv.bb_lo)}`)}</div>`);
+  const k=(st&&st.key&&st.key!=="avoid")?st.key:"pullback",bk=(x.backtest||{})[k]||{},bn={pre:"قبل الافتتاح",open:"أول الجلسة",mid:"منتصف الجلسة",close:"آخر الجلسة",post:"بعد الإغلاق"},you=(x.you||{})[k];
+  const nm={pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"الاختراق"};
+  T("setup","📊","نجاح الإعداد",st&&st.rate!=null?`${N(st.rate+"%")} من ${N(st.n)}`:"—",st&&st.rate!=null?(st.rate>=55?"g":st.rate<45?"r":"y"):"",
+    `<div style="font-size:13px;margin-bottom:4px">${st?esc(st.name):"لا يوجد إعداد الحين"}${st&&st.reason?` — ${esc(st.reason)}`:""}</div><div class="kv"><span class="mut">نسب نجاح الإعدادات (آخر أسبوعين)</span><span style="font-size:13px">${Object.entries(x.backtest||{}).map(([kk,v])=>`${nm[kk]||kk} ${N(v.rate+"%")}`).join(" · ")||"-"}</span></div>${you&&you.n>=5?`<div class="kv"><span class="mut">فوزك أنت على هالإعداد</span>${N(you.rate+"% ("+you.n+")")}</div>`:""}`);
+  const bb=Object.entries(bk.buckets||{}).filter(([,v])=>v.n>=5).sort((a,c)=>c[1].rate-a[1].rate)[0];
+  T("time","⏰","أفضل وقت",bb?`${bn[bb[0]]} ${N(bb[1].rate+"%")}`:"—",bb?(bb[1].rate>=55?"g":""):"",
+    `<div style="font-size:13px">${Object.entries(bk.buckets||{}).filter(([,v])=>v.n>=3).map(([kk,v])=>`<div class="kv"><span class="mut">${bn[kk]||kk}</span>${N(v.rate+"% ("+v.n+")")}</div>`).join("")||"ما فيه بيانات كفاية"}</div>`);
+  T("mfe","↕️","بعد الإشارة عادةً",bk.mfe!=null?`<span class="up">${N("+"+bk.mfe+"%")}</span> / <span class="dn">${N("−"+bk.mae+"%")}</span>`:"—","",
+    `<div style="font-size:13px">بعد إشارة «${nm[k]||k}» عادةً يمشي السهم لصالحك <b class="n up">+${bk.mfe??"-"}%</b> وضدك <b class="n dn">−${bk.mae??"-"}%</b> قبل ما تنتهي الحركة.</div>`);
+  const e=x.earnings_next;
+  if(e)T("earn","📅","الأرباح",e.days>0?`بعد ${N(e.days)} يوم`:"اليوم",e.days<=3?"r":e.days<=10?"y":"",earnRow(e));
+  if(fu.target)T("anl","🏦","هدف المحللين",x.upside_pct!=null?`<span class="${x.upside_pct>=0?"up":"dn"}">${N(sgn(x.upside_pct))}</span>`:N(f2(fu.target)),x.upside_pct>=5?"g":x.upside_pct<0?"r":"",
+    `<div class="kv"><span class="mut">هدف المحللين</span>${N(f2(fu.target))}${x.upside_pct!=null?` <span class="n ${x.upside_pct>=0?"up":"dn"}">(${sgn(x.upside_pct)})</span>`:""}</div>`);
+  if(x.score!=null)T("score","⭐","التقييم",`${N(x.score)} <span class="mut" style="font-size:11px">(${N(x.tech)} · ${N(x.fund)})</span>`,x.score>=65?"g":x.score<45?"r":"",
+    `<div class="kv"><span class="mut">التقييم العام</span>${N(x.score)}</div><div class="kv"><span class="mut">فني · مالي</span>${N(`${x.tech} · ${x.fund}`)}</div>`);
+  const pb=profileBlock(x.fundamental,x.price);
+  if(pb)T("prof","🏢","السهم",`${fu.market_cap?"$"+bigN(fu.market_cap):""}${fu.high52&&fu.low52&&fu.high52>fu.low52?` · ${N(Math.round(Math.min(100,Math.max(0,(x.price-fu.low52)/(fu.high52-fu.low52)*100)))+"%")} 52w`:""}`,"",pb);
+  const op=RDET[t];let html="";
+  for(let i=0;i<tiles.length;i+=2){const row=tiles.slice(i,i+2);
+    html+=row.map(z=>`<div class="mt ${z.c}${op===z.k?" on":""}" data-rt="${esc(t)}|${z.k}"><span>${z.ic} ${z.l}</span><b>${z.v}</b></div>`).join("");
+    const o=row.find(z=>z.k===op);if(o)html+=`<div class="mdet rdet" style="grid-column:1/-1">${o.d}</div>`}
+  return `<div class="mg" style="margin-top:10px">${html}</div><div class="mut" style="font-size:11px;margin-top:6px;text-align:center">اضغط أي مربع لتفاصيله</div>`}
 function tgBlock(g){if(!g||!g.rows||!g.rows.length)return"";
   const b=g.rows.find(r=>r.c===g.best);
   const chip=r=>{const ok=r.p>=55,w=r.p<40;return`<span class="tgc" style="background:${ok?"var(--gbg,rgba(29,158,117,.14))":w?"rgba(226,75,74,.12)":"rgba(239,159,39,.16)"};color:${ok?"var(--g)":w?"var(--r)":"#b7791f"}">+${r.c}¢ · ${r.p}%</span>`};
@@ -708,24 +751,7 @@ function render(){
       ${x.status==="buy"&&oppPaused()&&!STATE.open[t]?`<div class="mut" style="font-size:12px;margin-top:4px">⏸ ما وصلك تنبيه هالفرصة — أنت في صفقة (نمط فرصة فرصة)</div>`:""}
       ${st&&st.reason?`<div class="mut" style="font-size:12px;margin-top:6px">${esc(st.reason)}</div>`:""}
       <div class="mut" style="font-size:11px;margin-top:4px;text-align:center">${OPENED.has(t)?"▴ أخفِ التفاصيل":"▾ اضغط للتفاصيل"}</div>
-      <div class="det">
-        <div class="kv"><span class="mut">VWAP</span>${N(f2(iv.vwap))}</div>
-        <div class="kv"><span class="mut">بولينجر (علوي · منتصف · سفلي)</span>${N(`${f2(iv.bb_up)} · ${f2(iv.bb_mid)} · ${f2(iv.bb_lo)}`)}</div>
-        <div class="kv"><span class="mut">RSI</span>${N(iv.rsi??"-")}</div>
-        ${volRows(x)}
-        ${earnRow(x.earnings_next)}
-        ${(()=>{const k=(st&&st.key&&st.key!=="avoid")?st.key:"pullback",b=(x.backtest||{})[k]||{},bn={pre:"قبل الافتتاح",open:"أول الجلسة",mid:"منتصف الجلسة",close:"آخر الجلسة",post:"بعد الإغلاق"};
-          const bb=Object.entries(b.buckets||{}).filter(([,v])=>v.n>=5).sort((a,c)=>c[1].rate-a[1].rate)[0],you=(x.you||{})[k],lv=x.levels||{};
-          return `${profileBlock(x.fundamental,x.price)}<div class="kv"><span class="mut">وقف · هدف ${TP(t).tp_auto?"(مقترح للسهم)":"(يدوي)"}</span>${N(`${TP(t).stop_pct}% · ${TP(t).target_pct}%`)}</div>
-          <div class="kv"><span class="mut">أفضل وقت (${{pullback:"ارتداد",lower_band:"سفلي",breakout:"اختراق"}[k]})</span>${bb?`<span>${bn[bb[0]]} ${N(bb[1].rate+"%")}</span>`:"-"}</div>
-          <div class="kv"><span class="mut">حركة معتادة بعد الإشارة (لك · ضدك)</span>${b.mfe!=null?N(`+${b.mfe}% · −${b.mae}%`):"-"}</div>
-          <div class="kv"><span class="mut">مقاومة · دعم قريب</span>${N(`${lv.res?f2(lv.res[0]):"-"} · ${lv.sup?f2(lv.sup[0]):"-"}`)}</div>
-          ${you&&you.n>=5?`<div class="kv"><span class="mut">فوزك أنت على هالإعداد</span>${N(you.rate+"% ("+you.n+")")}</div>`:""}`})()}
-        <div class="kv"><span class="mut">نسب نجاح الإعدادات (آخر أسبوعين)</span><span style="font-size:13px">${Object.entries(x.backtest||{}).map(([k,v])=>`${{pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"اختراق"}[k]} ${N((v.rate??"-")+"%")}`).join(" · ")}</span></div>
-        <div class="kv"><span class="mut">مدى اليوم المتوقع</span>${x.range?N(f2(x.range.low)+" – "+f2(x.range.high)):"-"}</div>
-        <div class="kv"><span class="mut">هدف المحللين</span>${N(f2(fu.target))}${x.upside_pct!=null?` <span class="n ${x.upside_pct>=0?"up":"dn"}">(${sgn(x.upside_pct)})</span>`:""}</div>
-        <div class="kv"><span class="mut">التقييم (فني · مالي)</span>${N(`${x.score} (${x.tech} · ${x.fund})`)}</div>
-      </div>
+      ${OPENED.has(t)?radarTiles(t,x,st,tp,tg,sp,buy):""}
       ${STATE.open[t]?"":x.status==="buy"&&!oppPaused()?`<button class="btn bg" style="margin-top:10px" data-q="${esc(t)}">✅ قبول الفرصة ودخلت</button>`:`<button class="btn bg" style="margin-top:10px" data-q="${esc(t)}">دخلت</button>`}
     </div>`}).join("");
 
@@ -1669,6 +1695,8 @@ document.addEventListener("click",e=>{
   if(e.target.closest("[data-wadd]")){e.stopPropagation();return addTickerSheet()}
   if(a)return addSheet(a.dataset.add);
   if(x)return exitSheet(x.dataset.exit);
+  const rt=e.target.closest("[data-rt]");if(rt){e.stopPropagation();const [tt,kk]=rt.dataset.rt.split("|");RDET[tt]=RDET[tt]===kk?null:kk;render();return}
+  if(e.target.closest(".rdet"))return;
   if(c&&!e.target.closest("button")){const t=c.dataset.card;OPENED.has(t)?OPENED.delete(t):OPENED.add(t);c.classList.toggle("open")}
 });
 $("#gear").onclick=settingsSheet;
@@ -1763,8 +1791,9 @@ function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("di
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=101;
+const APP_VER=102;
 const NEWS_LOG={
+  102:{title:"وش الجديد",items:["📡 تفاصيل السهم في الرادار صارت مربعات مختصرة بنفس ترتيب غرفة المراقبة — اضغط أي مربع لتفاصيله"]},
   101:{title:"وش الجديد",items:["🛰 غرفة المراقبة صارت مختصرة: كل قسم في مربع صغير تعرف منه كل شي بنظرة — اضغط أي مربع يفتح لك تفاصيله"]},
   100:{title:"وش الجديد",items:["🌐 وضع السوق: سطر يقولك هل حركة السهم خاصة فيه، ولا السوق كله نازل/طالع، ولا قطاع الرقائق — في بطاقتك والرادار وغرفة المراقبة وتيليجرام","🧠 والنموذج صار يتعلّم من قوة السهم مقارنة بالسوق والرقائق"]},
   99:{title:"وش الجديد",items:["🎯 «أفضل هدف الحين» في غرفة المراقبة: احتمال يوصل السهم +20 / +30 / +50 سنت قبل الوقف، ويختار لك الأربح","📚 النموذج صار يتعلّم من سنة كاملة من شموع الدقيقة"]},
