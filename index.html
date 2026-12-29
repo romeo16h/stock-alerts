@@ -176,6 +176,12 @@ footer{text-align:center;margin-top:20px}
 .mvd{display:flex;justify-content:space-between;align-items:center;border-radius:12px;padding:9px 12px;margin-top:10px;font-weight:700;cursor:pointer}
 .mlog{font-size:12.5px;color:var(--mut);margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--card2,rgba(127,127,127,.07));cursor:pointer}
 .mt b .n{direction:ltr;unicode-bidi:isolate}
+.rswrap{position:relative;margin-bottom:8px;border-radius:16px;overflow:hidden}.rswrap>.card{margin:0;position:relative;z-index:1;touch-action:pan-y;background:var(--card)}
+.rsr{position:absolute;inset:0;display:none;flex-direction:column;justify-content:center;align-items:flex-end;padding:0 20px;background:var(--gbg,rgba(29,158,117,.15));color:var(--g);border-radius:16px;gap:2px}
+.rsr b{font-size:16px;font-weight:800}.rsr span{font-size:11px;opacity:.8}.rswrap.toin .rsr{display:flex}.rswrap.toin .rsl{display:none}.rswrap.go .rsr{background:var(--g);color:#fff}
+.rsl{position:absolute;top:0;bottom:0;right:0;width:170px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 10px;background:var(--abg);border-radius:16px}
+.rsl button{border:0;background:var(--card);color:var(--tx);border-radius:10px;padding:6px 9px;font:inherit;font-size:12.5px;font-weight:700;white-space:nowrap}
+.card.rmini{padding:10px 12px}.rrow{display:flex;align-items:center;justify-content:space-between;gap:8px}.rrow .fvz{padding:2px 9px;border-radius:8px}
 .mchart{display:flex;gap:8px;margin-top:10px}.mchart .btn{flex:1;text-align:center;text-decoration:none;color:inherit;display:flex;align-items:center;justify-content:center}
 #tv{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
 #tv .tvh{display:flex;align-items:center;gap:8px;padding:10px 12px}#tv .tviv{display:flex;gap:4px;flex:1;justify-content:center}
@@ -224,7 +230,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="planBtn"><div class="row"><b>🎯 مخطط الهدف</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="learnBtn"><div class="row"><b>👥 تعلّم من صفقاتكم</b><span class="mut">‹</span></div></button>
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">102</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">103</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="team" hidden>
 <div id="teamTop"><div class="seg2" style="margin:2px 0 8px"><button id="tsChat" class="on">💬 الشات <span class="fc" id="tsChatN"></span></button><button id="tsAll">👥 كل صفقاتهم</button></div>
@@ -383,6 +389,31 @@ function mmLine(t,big){const m=DATA?.fc?.[t]?.mm;if(!m)return"";
   const pc=v=>`<span class="n" dir="ltr" style="unicode-bidi:isolate;color:${v>=0?"var(--g)":"var(--r)"}">${v>=0?"+":"−"}${Math.abs(v).toFixed(2)}%</span>`;
   const col=m.k==="own"?(m.up?"var(--g)":"var(--r)"):"var(--tx)";
   return`<div class="mml" style="font-size:${big?14:12.5}px;margin-top:${big?10:5}px"><b style="color:${col}">${esc(m.v)}</b> · السوق ${pc(m.q)}${m.x!=null?` · الرقائق ${pc(m.x)}`:""}</div>`}
+const RSWIPED=new Set(),RSWW=170,RSWX=110;let RSDRAG=false;
+function radarWrap(t,x,st,lab,full){
+  const g=DATA?.fc?.[t]?.model?.tg,b=g&&g.rows.find(r=>r.c===g.best);
+  const mini=`<div class="card tk rk-${x.status||"wait"} rmini" data-card="${esc(t)}" data-rsw="${esc(t)}" style="transform:translateX(${RSWIPED.has(t)?-RSWW:0}px)"><div class="rrow">
+    <a class="sym fvz" data-fvz href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(t)}" target="_blank" rel="noopener" style="font-size:15px">${esc(t)}</a>
+    <b class="n" style="color:var(--acc);font-size:16px">${N(f2(x.price))}</b>
+    <span class="n" style="color:${x.change_pct>=0?"var(--g)":"var(--r)"};font-size:13px">${x.change_pct==null?"-":sgn(x.change_pct)}</span>
+    <span class="n" style="font-size:12px;color:${b?"var(--g)":"var(--mut)"}">${b?`+${b.c}¢ ${b.p}%`:"—"}</span>
+    <span class="pill ${x.status}" style="font-size:12px;white-space:nowrap">${isMuted(t)?"🔕 ":""}${lab}${st&&st.quality!=null?` · ${st.quality}`:""}</span></div></div>`;
+  return `<div class="rswrap"><div class="rsr"><b>${STATE.open[t]?"🛰 المراقبة":"✅ دخلت"}</b><span>كمّل السحب وافلت</span></div>
+    <div class="rsl"><button data-mute="${esc(t)}">${isMuted(t)?"🔔 تشغيل":"🔕 إيقاف"}</button><button data-tv="${esc(t)}">📈 شارت</button></div>
+    ${OPENED.has(t)?full:mini}</div>`}
+(()=>{let sx=0,sy=0,el=null,base=0,mode=null,cur=0;
+  document.addEventListener("touchstart",e=>{el=e.target.closest("[data-rsw]");if(!el)return;sx=e.touches[0].clientX;sy=e.touches[0].clientY;base=RSWIPED.has(el.dataset.rsw)?-RSWW:0;mode=null;cur=base},{passive:true});
+  document.addEventListener("touchmove",e=>{if(!el)return;const dx=e.touches[0].clientX-sx,dy=e.touches[0].clientY-sy;
+    if(!mode){if(Math.abs(dx)<8&&Math.abs(dy)<8)return;mode=Math.abs(dx)>Math.abs(dy)?"h":"v"}
+    if(mode!=="h")return;RSDRAG=true;const maxR=base<0?0:innerWidth*0.7;cur=Math.max(-RSWW-30,Math.min(maxR,base+dx));
+    el.style.transition="none";el.style.transform=`translateX(${cur}px)`;const w=el.parentElement;w.classList.toggle("toin",cur>0);w.classList.toggle("go",cur>RSWX)},{passive:true});
+  document.addEventListener("touchend",()=>{if(!el)return;const t=el.dataset.rsw,c=el,w=c.parentElement;el=null;if(mode!=="h"){RSDRAG=false;return}
+    if(cur>RSWX){c.style.transition="transform .2s ease";c.style.transform="translateX(0px)";setTimeout(()=>{RSDRAG=false;w.classList.remove("toin","go");STATE.open[t]?monitorSheet(t):entrySheet(t)},210);return}
+    const open=cur<-RSWW/2;open?RSWIPED.add(t):RSWIPED.delete(t);c.style.transition="transform .22s ease";c.style.transform=`translateX(${open?-RSWW:0}px)`;
+    setTimeout(()=>{RSDRAG=false;w.classList.remove("toin","go")},240)},{passive:true});
+  document.addEventListener("click",e=>{const tv=e.target.closest("[data-tv]");if(tv){e.stopPropagation();const t=tv.dataset.tv;RSWIPED.delete(t);render();return tvOpen(t)}
+    const c=e.target.closest("[data-rsw]");if(!c)return;if(RSDRAG){e.stopPropagation();return}
+    if(RSWIPED.has(c.dataset.rsw)&&!e.target.closest("a")){e.stopPropagation();RSWIPED.delete(c.dataset.rsw);c.style.transition="transform .22s ease";c.style.transform="translateX(0px)"}},true)})();
 let RDET={};
 function radarTiles(t,x,st,tp,tg,sp,buy){
   const iv=x.ind||{},fu=x.fundamental||{},F=DATA?.fc?.[t]||{},md=F.model,mm=F.mm,trd=F.trend,mv=F.move,lv=x.levels||{};
@@ -730,10 +761,10 @@ function render(){
         ${lock?`<span class="wx" role="img" aria-label="${esc(t)} عليه صفقة مفتوحة">🔒</span>`:`<button class="wx" data-wdel="${esc(t)}" aria-label="حذف ${esc(t)}">✕</button>`}</span>`}).join("")
       +(wl.length<MAX_TICKERS?`<button class="wchip add" data-wadd="1">＋ سهم</button>`:""):"";
   if(!d){$("#radar").innerHTML=`<div class="card mut">أول ما يشتغل الماسح بتظهر الفرص هنا.</div>`;}
-  else $("#radar").innerHTML=""+Object.entries(d.tickers).filter(([t,x])=>!x.invalid&&(wl.includes(t)||STATE.open[t])).map(([t,x])=>{
+  else if(!RSDRAG)$("#radar").innerHTML=""+Object.entries(d.tickers).filter(([t,x])=>!x.invalid&&(wl.includes(t)||STATE.open[t])).map(([t,x])=>{
     const st=x.setup,lab={buy:"فرصة",wait:"انتظر",avoid:"تجنب"}[x.status]||"انتظر",iv=x.ind||{},fu=x.fundamental||{};
     const buy=x.status==="buy"&&!STATE.open[t]&&x.price,tp=TP(t),tg=x.price*(1+tp.target_pct/100),sp=x.price*(1-tp.stop_pct/100);
-    return `<div class="card tk rk-${x.status||"wait"} ${OPENED.has(t)?"open":""}" data-card="${esc(t)}">
+    const full_=`<div class="card tk rk-${x.status||"wait"} open" data-card="${esc(t)}" data-rsw="${esc(t)}" style="transform:translateX(${RSWIPED.has(t)?-RSWW:0}px)">
       <div class="row"><a class="sym fvz" data-fvz href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(t)}" target="_blank" rel="noopener" style="font-size:19px">${esc(t)}</a>
         <div style="display:flex;gap:6px;align-items:center"><button class="mutebtn ${isMuted(t)?"off":""}" data-mute="${esc(t)}" aria-label="${isMuted(t)?"شغّل تنبيهات":"أوقف تنبيهات"} ${esc(t)}">${isMuted(t)?"🔕":"🔔"}</button>
         <span class="pill ${x.status}">${lab}${st&&st.quality!=null?` · ${st.quality}`:""}</span></div></div>
@@ -753,7 +784,8 @@ function render(){
       <div class="mut" style="font-size:11px;margin-top:4px;text-align:center">${OPENED.has(t)?"▴ أخفِ التفاصيل":"▾ اضغط للتفاصيل"}</div>
       ${OPENED.has(t)?radarTiles(t,x,st,tp,tg,sp,buy):""}
       ${STATE.open[t]?"":x.status==="buy"&&!oppPaused()?`<button class="btn bg" style="margin-top:10px" data-q="${esc(t)}">✅ قبول الفرصة ودخلت</button>`:`<button class="btn bg" style="margin-top:10px" data-q="${esc(t)}">دخلت</button>`}
-    </div>`}).join("");
+    </div>`;
+    return radarWrap(t,x,st,lab,full_)}).join("");
 
   const today=new Date().toDateString(),cl=(STATE.closed||[]).filter(c=>new Date(c.exit_t).toDateString()===today);
   const tot=cl.reduce((a,c)=>a+c.pnl_sar,0),wins=cl.filter(c=>c.pnl_sar>0).length;
@@ -1697,7 +1729,7 @@ document.addEventListener("click",e=>{
   if(x)return exitSheet(x.dataset.exit);
   const rt=e.target.closest("[data-rt]");if(rt){e.stopPropagation();const [tt,kk]=rt.dataset.rt.split("|");RDET[tt]=RDET[tt]===kk?null:kk;render();return}
   if(e.target.closest(".rdet"))return;
-  if(c&&!e.target.closest("button")){const t=c.dataset.card;OPENED.has(t)?OPENED.delete(t):OPENED.add(t);c.classList.toggle("open")}
+  if(c&&!e.target.closest("button")){const t=c.dataset.card;OPENED.has(t)?OPENED.delete(t):OPENED.add(t);c.dataset.rsw?render():c.classList.toggle("open")}
 });
 $("#gear").onclick=settingsSheet;
 [["planBtn",()=>planSheet()],["rateBtn",()=>bookSheet()]].forEach(([i,f])=>$("#"+i).onclick=()=>{if(!USER)return;if(LOCKED){toast("اكتب كلمة سر الصفقات أول");return}f()});
@@ -1791,8 +1823,9 @@ function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("di
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=102;
+const APP_VER=103;
 const NEWS_LOG={
+  103:{title:"وش الجديد",items:["📡 الرادار صار أصغر: كل سهم في سطر واحد — اضغط عليه تفتح تفاصيله","👉 اسحب السطر يمين = دخلت · 👈 اسحب يسار = إيقاف تنبيهات السهم والشارت"]},
   102:{title:"وش الجديد",items:["📡 تفاصيل السهم في الرادار صارت مربعات مختصرة بنفس ترتيب غرفة المراقبة — اضغط أي مربع لتفاصيله"]},
   101:{title:"وش الجديد",items:["🛰 غرفة المراقبة صارت مختصرة: كل قسم في مربع صغير تعرف منه كل شي بنظرة — اضغط أي مربع يفتح لك تفاصيله"]},
   100:{title:"وش الجديد",items:["🌐 وضع السوق: سطر يقولك هل حركة السهم خاصة فيه، ولا السوق كله نازل/طالع، ولا قطاع الرقائق — في بطاقتك والرادار وغرفة المراقبة وتيليجرام","🧠 والنموذج صار يتعلّم من قوة السهم مقارنة بالسوق والرقائق"]},
