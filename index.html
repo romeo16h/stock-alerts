@@ -195,6 +195,7 @@ footer{text-align:center;margin-top:20px}
 .cverd,.cnotes{border-radius:12px;padding:10px 12px;margin:8px 0 4px;font-size:13px;line-height:1.7}.cverd{background:var(--abg)}.cnotes{background:var(--card2,rgba(127,127,127,.07))}
 .cvl,.cnl{padding:3px 0}.cnl+.cnl{border-top:1px solid var(--line)}
 .ctag{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;margin-top:3px}.ctag span{font-size:10px;font-weight:400;border-radius:6px;padding:1px 5px;background:var(--card2,rgba(127,127,127,.1));color:var(--mut)}.ctag span.up{color:var(--g)}.ctag span.dn{color:var(--r)}
+.ctab td.cgrp{text-align:right;color:var(--tx);font-weight:700;font-size:13px;background:var(--card2,rgba(127,127,127,.07));padding:6px 8px}
 .mchart{display:flex;gap:8px;margin-top:10px}.mchart .btn{flex:1;text-align:center;text-decoration:none;color:inherit;display:flex;align-items:center;justify-content:center}
 #tv{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
 #tv .tvh{display:flex;align-items:center;gap:8px;padding:10px 12px}#tv .tviv{display:flex;gap:4px;flex:1;justify-content:center}
@@ -246,7 +247,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
 <button class="sec fold" data-fold="teamall" aria-expanded="false"><span>👥 صفقات الفريق (آخر 7 أيام)</span><span class="car">▾</span></button>
 <div class="fbody" data-fb="teamall"><div id="teamAll"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">108</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">109</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="cmp" hidden>
 <div class="sec">⚖️ قارن بين الأسهم</div>
@@ -507,8 +508,7 @@ function cmpNotes(T,R,nw){const out=[],b=t=>`<b>${esc(t)}</b>`,pc=v=>`${v>0?"+":
     const hit=(((nw[a]||{}).contracts)||[]).find(z=>z.title.toLowerCase().includes(nm)||z.title.includes(c));
     if(hit&&!out.some(o=>o.includes("مربوطين")))out.push(`🔗 ${b(a)} و${b(c)} مربوطين بعقد أو صفقة بينهم — أداء وحدة ممكن يأثر على الثانية`)}));
   return out.filter(Boolean)}
-function cmpShow(x){const out=$("#cmpOut");if(!out)return;if(!x||!x.rows){out.innerHTML="";return}
-  const T=x.tickers||Object.keys(x.rows),R=x.rows;
+function cmpRows(){
   const pct=v=>v==null?"—":`${v>0?"+":""}${(+v).toFixed(Math.abs(v)<10?1:0)}%`,mult=v=>v==null?"—":(+v).toFixed(1)+"×",money=v=>v==null?"—":"$"+bigN(Math.abs(v)<1e5?v*1e6:v);
   const sur=v=>v==null?"—":(v>=0?`تفوّق ${pct(v)}`:`خيبة ${pct(v)}`);
   const rows=[
@@ -520,6 +520,10 @@ function cmpShow(x){const out=$("#cmpOut");if(!out)return;if(!x||!x.rows){out.in
     {k:"debt",l:"🏦 الديون / الملكية",v:r=>r.de,f:v=>v==null?"—":(+v).toFixed(2),b:"low",why:"كل ما قل الرقم، كانت ديون الشركة أقل مقابل أموال المساهمين.",d:[["إجمالي الديون / الملكية","de",v=>v==null?"—":(+v).toFixed(2)],["الديون الطويلة / الملكية","lde",v=>v==null?"—":(+v).toFixed(2)],["السيولة (Current Ratio)","cur",v=>v==null?"—":(+v).toFixed(2)],["البيع على المكشوف","short",pct],["ملكية المطلعين","insider",pct],["ملكية المؤسسات","inst",pct]]},
     {k:"size",l:"🏢 حجم الشركة",v:r=>r.mcap,f:v=>v==null?"—":"$"+bigN(v),b:"high",why:"القيمة السوقية — الشركات الكبيرة أثبت وأقل مخاطرة من الصغيرة.",d:[["القيمة السوقية","mcap",v=>v==null?"—":"$"+bigN(v)],["المبيعات (آخر 12 شهر)","sales",money],["صافي الدخل (آخر 12 شهر)","income",money],["ملكية المؤسسات","inst",pct]]},
     {k:"next",l:"📅 الأرباح الجاية",v:r=>r.earn,f:v=>v||"—",b:null,why:"موعد إعلان الأرباح الجاي — الحركة غالبًا تكون أقوى حوله.",d:[["الموعد","earn",v=>v||"—"]]}];
+  return {rows,pct,mult,money,sur}}
+function cmpShow(x){const out=$("#cmpOut");if(!out)return;if(!x||!x.rows){out.innerHTML="";return}
+  const T=x.tickers||Object.keys(x.rows),R=x.rows;
+  const {rows,pct,mult,money,sur}=cmpRows();
   const win=rw=>{if(!rw.b)return null;const vs=T.map(t=>[t,rw.v(R[t]||{})]).filter(([,v])=>v!=null&&!isNaN(v)&&!(rw.k==="val"&&v<=0));if(vs.length<2)return null;
     return vs.reduce((a,c)=>(rw.b==="low"?c[1]<a[1]:c[1]>a[1])?c:a)[0]};
   // وزن كل جانب: الربحية والحجم أهم، والنمو وأهداف المحللين في الشركات الصغيرة أقل موثوقية
@@ -1468,12 +1472,61 @@ function teamFit(){const box=$("#teamChat");if(!box||box.hidden)return;window.sc
 function chClose(){CH.open=false;clearInterval(CH_T);if(CH.rec){CH.recCancel=true;CH.rec.stop()}$("#sheet").classList.remove("chat");closeSheet()}
 
 
+let AN_OPEN=null,AN_NEWS=false;
+function rateOf(k,r){const v={val:r.ps,grow:r.sales_qq,prof:r.om,earn:r.eps_sur,anl:r.up,debt:r.de,size:r.mcap}[k];if(v==null)return null;
+  const T={val:[3,15,1],grow:[20,0,0],prof:[15,0,0],earn:[0,-0.0001,0],anl:[15,0,0],debt:[0.5,1.5,1],size:[1e10,3e8,0]}[k];if(!T)return null;
+  const [g,b,low]=T;return low?(v<=g?"ok":v>=b?"no":"mid"):(v>=g?"ok":v<b?"no":"mid")}
+function anRows(x){const iv=x.ind||{},st=x.setup,lab={buy:"فرصة",wait:"انتظر",avoid:"تجنب"}[x.status]||"انتظر",rr=st&&x.rates?.[st.key];
+  const short={pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"اختراق"};
+  return [
+    {k:"st",l:"⚡ الحالة الفنية",v:`${lab}${st&&st.quality!=null?" · "+st.quality:""}`,r:x.status==="buy"?"ok":x.status==="avoid"?"no":"mid",
+      d:`<div style="font-size:13px">${st?`${esc(st.name)} — ${esc(st.reason)}`:"ما فيه إعداد واضح الحين"}</div>${x.spark?spark(x.spark,[]):""}<div class="kv"><span class="mut">التقييم (فني · مالي)</span>${N(`${x.score} (${x.tech} · ${x.fund})`)}</div>`},
+    {k:"setup",l:"📊 نجاح الإعداد",v:rr&&rr.n?`${rr.rate??"-"}% من ${rr.n}`:"—",r:rr&&rr.n?(rr.rate>=55?"ok":rr.rate<45?"no":"mid"):null,
+      d:`<div class="kv"><span class="mut">نسب نجاح الإعدادات عليه</span><span style="font-size:13px">${Object.entries(x.rates||{}).filter(([,v])=>v.n>=5).map(([k,v])=>`${short[k]||k} ${N(v.rate+"%")}`).join(" · ")||"-"}</span></div>`},
+    ...(st&&st.key!=="avoid"?[{k:"plan",l:"🎯 الهدف · الوقف",v:`${f2(x.target)} · ${f2(x.stop)}`,r:null,d:`<div class="kv"><span class="mut">هدف · وقف${x.suggested?" (مقترح للسهم)":""}</span>${N(`${f2(x.target)} · ${f2(x.stop)}`)}</div>`}]:[]),
+    {k:"vwap",l:"📍 VWAP · RSI",v:`${x.price>=iv.vwap?"فوقه":"تحته"} · ${iv.rsi??"-"}`,r:iv.vwap?(x.price>=iv.vwap?"ok":"no"):null,d:`<div class="kv"><span class="mut">VWAP</span>${N(f2(iv.vwap))}</div><div class="kv"><span class="mut">RSI</span>${N(iv.rsi??"-")}</div>${volRows(x)}`},
+    {k:"sr",l:"🧱 دعم / مقاومة",v:`${x.levels?.sup!=null?f2(x.levels.sup):"—"} / ${x.levels?.res!=null?f2(x.levels.res):"—"}`,r:null,d:`<div class="kv"><span class="mut">مقاومة</span>${N(x.levels?.res!=null?f2(x.levels.res):"-")}</div><div class="kv"><span class="mut">دعم</span>${N(x.levels?.sup!=null?f2(x.levels.sup):"-")}</div>`}]}
+function showAnalysisCmp(x){const t=x.ticker,F=x.fin||null,inW=watchList().includes(t);
+  const {rows}=cmpRows(),RC={ok:["✓","up"],no:["✗","dn"],mid:["◆",""]};
+  const tech=anRows(x);let body="";
+  const line=(k,l,v,r,d)=>{const op=AN_OPEN===k;let h=`<tr class="crow${op?" on":""}" data-ar="${k}"><td>${l} <span class="mut" style="font-size:10px">${op?"▴":"▾"}</span></td><td><span class="${/[\u0600-\u06FF]/.test(String(v))?"":"n"}" style="white-space:nowrap">${v}</span></td><td style="width:38px">${r?`<b class="${RC[r][1]}">${RC[r][0]}</b>`:""}</td></tr>`;
+    if(op)h+=`<tr><td colspan="3" style="padding:0"><div class="mdet" style="margin:4px 0 8px;text-align:right">${d}</div></td></tr>`;return h};
+  body+=`<tr><td colspan="3" class="cgrp">⚡ الفني</td></tr>`+tech.map(z=>line(z.k,z.l,z.v,z.r,z.d)).join("");
+  let good=0,bad=0;
+  if(F){body+=`<tr><td colspan="3" class="cgrp">💼 المالي</td></tr>`;
+    rows.forEach(rw=>{const v=rw.v(F),r=rw.b?rateOf(rw.k,F):null;if(r==="ok")good++;if(r==="no")bad++;
+      body+=line("f_"+rw.k,rw.l,rw.f(v),r,`<div class="mut" style="font-size:12px;margin-bottom:6px">${rw.why}</div>${rw.d.map(([lb,key,fm])=>`<div class="kv"><span class="mut">${lb}</span><span class="n">${fm(F[key])}</span></div>`).join("")}`)})}
+  const V=[];if(F){const tr=cmpTier(F.mcap),p=cmpProf(F);
+    V.push(`🏢 ${esc(F.company||t)} — ${F.sector?esc(F.sector)+" · ":""}شركة ${tr||"؟"}${p==null?"":p?" ورابحة":" وخسرانة"}`);
+    V.push(`📊 مالياً: <b class="up">${good} نقاط قوة</b> · <b class="dn">${bad} نقاط ضعف</b>`);
+    if(F.mcap&&F.mcap<3e8)V.push(`🧪 سهم صغير جدًا — مضاربة عالية المخاطر، وأرقام نموه وأهداف المحللين له أقل موثوقية`)}
+  V.push(`⚡ فنياً الحين: <b>${({buy:"فرصة",wait:"انتظر",avoid:"تجنب"})[x.status]||"انتظر"}</b>`);
+  const NT=F?cmpNotes([t],{[t]:F},{[t]:x.fin_news||{}}):[];const nw=x.fin_news||{},L=(nw.contracts||[]).length?nw.contracts:nw.latest||[];
+  openSheet(`<div class="row"><span class="sym">${FZ(t)} <span class="n" style="font-size:16px">${f2(x.price)}</span>
+      ${x.change_pct!=null?`<span class="n ${x.change_pct>=0?"up":"dn"}" style="font-size:13px">${sgn(x.change_pct)}</span>`:""}</span><button class="mut" id="x">إغلاق</button></div>
+    ${x.company?`<div class="mut" style="font-size:13px">${esc(x.company)}</div>`:""}${F?cmpTag(F):""}
+    <div class="cverd"><div style="font-weight:700;margin-bottom:4px">🧾 الحكم</div>${V.map(v=>`<div class="cvl">${v}</div>`).join("")}</div>
+    <div class="mut" style="font-size:12px;text-align:left">اضغط أي سطر لتفاصيله</div>
+    <table class="ctab">${body}</table>
+    ${NT.length?`<div class="cnotes"><div style="font-weight:700;margin-bottom:4px">📝 ملاحظات</div>${NT.map(n=>`<div class="cnl">${n}</div>`).join("")}</div>`:""}
+    ${F?`<div class="mlog" data-an="1" style="margin-top:10px">📰 عقود وأخبار <span style="float:left">${AN_NEWS?"▴":"▾"}</span></div>
+    ${AN_NEWS?`<div class="mdet">${L.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener" style="display:block;color:var(--tx);text-decoration:none;padding:5px 0;border-top:1px solid var(--line);font-size:13px">${esc(a.title)}<div class="mut" style="font-size:11px">${esc(a.t)} · ${esc(a.src||"")}</div></a>`).join("")||`<div class="mut" style="font-size:13px">ما فيه</div>`}</div>`:""}`:""}
+    ${earnRow(x.earnings_next)}
+    <div class="grid2" style="margin-top:12px">
+      ${!inW&&watchList().length<MAX_TICKERS?`<button class="btn bg" id="addW">＋ أضفه للرادار</button>`:`<div class="mut" style="display:flex;align-items:center;justify-content:center;font-size:13px">${inW?"✓ في رادارك":""}</div>`}
+      <button class="btn bn" id="again">حلل سهم ثاني</button></div>
+    <div class="mut" style="font-size:12px;margin-top:8px;text-align:center">مؤشرات مساعدة وليست توصية · القرار لك</div>`);
+  const sh=$("#sheet");$("#x").onclick=closeSheet;$("#again").onclick=()=>analyzeSheet();
+  sh.querySelectorAll("[data-ar]").forEach(tr=>tr.onclick=e=>{if(e.target.closest("[data-fvz]"))return;AN_OPEN=AN_OPEN===tr.dataset.ar?null:tr.dataset.ar;const y=sh.scrollTop;showAnalysisCmp(x);$("#sheet").scrollTop=y});
+  const an=sh.querySelector("[data-an]");if(an)an.onclick=()=>{AN_NEWS=!AN_NEWS;const y=sh.scrollTop;showAnalysisCmp(x);$("#sheet").scrollTop=y};
+  const b=$("#addW");if(b&&!inW)b.onclick=()=>{setWatch(watchList().concat([t]),"إضافة سهم",{type:"watch_add",sym:t});closeSheet();toast(`انضاف ${t} للرادار`)}}
 function showAnalysis(x){
   if(x.kind==="compare"){if(x.error){closeSheet();toast(x.error);return}cmpSave(x);closeSheet();goTab("cmp");return}
   if(x.kind==="scout"&&!x.error)return showScout(x);
   if(x.kind==="news"&&x.news&&!x.error)return showNews(x);
   if(x.kind==="entry"&&!x.error)return showEntry(x);
   if(x.kind==="stats"&&x.stats&&!x.error)return showStats(x);
+  if(!x.error&&x.status){AN_OPEN=null;AN_NEWS=false;return showAnalysisCmp(x)}
   const lab={buy:"فرصة",wait:"انتظر",avoid:"تجنب"}[x.status]||"انتظر",st=x.setup,iv=x.ind||{},inW=watchList().includes(x.ticker);
   const short={pullback:"ارتداد المنتصف",lower_band:"الحد السفلي",breakout:"اختراق"};
   if(x.error){openSheet(`<div class="row"><span class="sym">تحليل ${FZ(x.ticker)}</span><button class="mut" id="x">إغلاق</button></div>
@@ -1970,8 +2023,9 @@ function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("di
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=108;
+const APP_VER=109;
 const NEWS_LOG={
+  109:{title:"وش الجديد",items:["🔎 تحليل السهم صار بنفس تصميم المقارنة: الحكم فوق، وجدول فني ومالي (✓ قوة · ✗ ضعف)، واضغط أي سطر لتفاصيله، وملاحظات وعقود وأخبار"]},
   108:{title:"وش الجديد",items:["⚖️ المقارنة صارت تفهم الفرق بين الشركات: تحت كل سهم قطاعه وحجمه (عملاقة/كبيرة/صغيرة) ورابحة ولا خسرانة","🏆 لو المقارنة غير متكافئة (عملاقة رابحة مقابل صغيرة خسرانة) يقولك أول شي مين الأقوى بوضوح، وينبهك لو القطاعات مختلفة"]},
   107:{title:"وش الجديد",items:["⚖️ المقارنة صار فيها «🧾 الحكم» (مين أرخص، مين أسرع نمو، مين أربح، ومين أقوى بالمجمل) و«📝 ملاحظات» توضح الأشياء المهمة مثل الخسارة التشغيلية والبيانات الناقصة","🏢 سطر جديد «حجم الشركة»، والحكم النهائي صار يوزن الجوانب: الربحية والحجم أهم من نمو شركة صغيرة أو أهداف محللين لها"]},
   106:{title:"وش الجديد",items:["💼 رأس المال من أول يوم: حط رأس مالك الأساسي وتاريخ أول يوم في ⚙︎ الإعدادات، وتشوف في الرئيسية كم زاد بالمبلغ والنسبة"]},

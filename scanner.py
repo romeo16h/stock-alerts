@@ -2731,6 +2731,11 @@ def run_analyze():
             res, text = analyze_entry(t, uid, px if 0 < px < 100000 else None)
         else:
             res, text = analyze(t, uid)
+            try:  # نفس بيانات المقارنة (القوائم المالية والأرباح والعقود) لعرض التحليل بنفس التصميم
+                cr, _ = run_compare([t])
+                res["fin"], res["fin_news"] = cr["rows"].get(t), cr["news"].get(t)
+            except Exception as e_:
+                log(f"{t}: تعذر جلب البيانات المالية للتحليل ({e_})")
     except Exception as e:
         log(f"{t}: تعذر التحليل ({e})")
         put_state_file(fname, {"id": rid, "ticker": t, "error": "تعذر البحث — جرّب بعد شوي" if kind == "scout" else "ما لقيت بيانات لهالرمز في Finviz",
