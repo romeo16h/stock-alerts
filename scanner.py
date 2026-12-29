@@ -2702,7 +2702,7 @@ def run_analyze():
                                    "at": datetime.now(timezone.utc).isoformat()})
             return
         put_state_file(fname, {"id": rid, "at": datetime.now(timezone.utc).isoformat(), **res})
-        log(f"مقارنة {t}: تمت")
+        log(f"مقارنة {t}: تمت · " + " · ".join(f"{k}: {sum(v is not None for v in r.values())}/{len(r)} حقل" + (f" (ناقص: {','.join(x for x, v in r.items() if v is None)})" if any(v is None for v in r.values()) else "") for k, r in res["rows"].items()))
         return
     if not re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,7}", t):
         put_state_file(fname, {"id": rid, "ticker": t, "error": "رمز غير صحيح", "at": datetime.now(timezone.utc).isoformat()})

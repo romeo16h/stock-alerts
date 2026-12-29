@@ -239,7 +239,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
 <button class="sec fold" data-fold="teamall" aria-expanded="false"><span>👥 صفقات الفريق (آخر 7 أيام)</span><span class="car">▾</span></button>
 <div class="fbody" data-fb="teamall"><div id="teamAll"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">104</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">105</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="cmp" hidden>
 <div class="sec">⚖️ قارن بين الأسهم</div>
@@ -401,7 +401,7 @@ const RSWIPED=new Set(),RSWW=170,RSWX=110;let RSDRAG=false;
 function radarWrap(t,x,st,lab,full){
   const g=DATA?.fc?.[t]?.model?.tg,b=g&&g.rows.find(r=>r.c===g.best);
   const mini=`<div class="card tk rk-${x.status||"wait"} rmini" data-card="${esc(t)}" data-rsw="${esc(t)}" style="transform:translateX(${RSWIPED.has(t)?-RSWW:0}px)"><div class="rrow">
-    <a class="sym fvz" data-fvz href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(t)}" target="_blank" rel="noopener" style="font-size:15px">${esc(t)}</a>
+    <a class="sym fvz" data-fvz href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(t)}&p=i1" target="_blank" rel="noopener" style="font-size:15px">${esc(t)}</a>
     <b class="n" style="color:var(--acc);font-size:16px">${N(f2(x.price))}</b>
     <span class="n" style="color:${x.change_pct>=0?"var(--g)":"var(--r)"};font-size:13px">${x.change_pct==null?"-":sgn(x.change_pct)}</span>
     <span class="n" style="font-size:12px;color:${b?"var(--g)":"var(--mut)"}">${b?`+${b.c}¢ ${b.p}%`:"—"}</span>
@@ -797,7 +797,7 @@ function render(){
     const et=new Date(STATE.open[t].entries[0].t).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"numeric",minute:"2-digit",timeZone:"America/New_York"});
     return `<div class="swwrap"><div class="swexit"><b>خرجت</b><span>كمّل السحب وافلت</span></div><div class="swunder"><div><span>🕒 الدخول</span><b><bdi>${N(et)}</bdi></b><i>نيويورك</i></div><div><span>⏱ المدة</span><b class="dv">${durHMS(p.mins)}</b></div></div>
     <div class="card tk ${up?"tkup":"tkdn"}" data-sw="${esc(t)}" style="transform:translateX(${SWIPED.has(t)?-SWW:0}px)">
-      <div class="row"><a class="sym fvz" data-fvz href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(t)}" target="_blank" rel="noopener" style="font-size:19px">${esc(t)}</a><span class="n ${up?"up":"dn"}" style="font-weight:800;font-size:17px">${sgn(p.pnl)} · ${M(p.usd*USD_SAR)}</span></div>
+      <div class="row"><a class="sym fvz" data-fvz href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(t)}&p=i1" target="_blank" rel="noopener" style="font-size:19px">${esc(t)}</a><span class="n ${up?"up":"dn"}" style="font-weight:800;font-size:17px">${sgn(p.pnl)} · ${M(p.usd*USD_SAR)}</span></div>
       <div class="mut" style="font-size:12px;margin-top:2px">${N(f0(p.q))} سهم <span style="opacity:.6">· 👈 الوقت · 👉 خروج · اضغط للمراقبة</span></div>
       ${mmLine(t)}
       <div class="tkg">
@@ -835,7 +835,7 @@ function render(){
     const st=x.setup,lab={buy:"فرصة",wait:"انتظر",avoid:"تجنب"}[x.status]||"انتظر",iv=x.ind||{},fu=x.fundamental||{};
     const buy=x.status==="buy"&&!STATE.open[t]&&x.price,tp=TP(t),tg=x.price*(1+tp.target_pct/100),sp=x.price*(1-tp.stop_pct/100);
     const full_=`<div class="card tk rk-${x.status||"wait"} open" data-card="${esc(t)}" data-rsw="${esc(t)}" style="transform:translateX(${RSWIPED.has(t)?-RSWW:0}px)">
-      <div class="row"><a class="sym fvz" data-fvz href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(t)}" target="_blank" rel="noopener" style="font-size:19px">${esc(t)}</a>
+      <div class="row"><a class="sym fvz" data-fvz href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(t)}&p=i1" target="_blank" rel="noopener" style="font-size:19px">${esc(t)}</a>
         <div style="display:flex;gap:6px;align-items:center"><button class="mutebtn ${isMuted(t)?"off":""}" data-mute="${esc(t)}" aria-label="${isMuted(t)?"شغّل تنبيهات":"أوقف تنبيهات"} ${esc(t)}">${isMuted(t)?"🔕":"🔔"}</button>
         <span class="pill ${x.status}">${lab}${st&&st.quality!=null?` · ${st.quality}`:""}</span></div></div>
       <div class="mut" style="font-size:12px;margin-top:2px">${st?esc(st.name):"لا يوجد إعداد الحين"}${st&&st.rate!=null?` · نجح ${st.rate}% من ${st.n}`:""}</div>
@@ -900,7 +900,7 @@ function renderTeam(){const T=(DATA?.team||null)&&DATA.team.filter(p=>p.uid!==US
   $("#team").innerHTML=T.slice().sort((a,b)=>(a.uid===USER?.id)-(b.uid===USER?.id)||a.name.localeCompare(b.name)).map(p=>{
     const px=DATA.tickers?.[p.sym]?.price??p.price,pct=px!=null&&p.avg?(px/p.avg-1)*100:null,sar=px!=null?(px-p.avg)*p.q*USD_SAR:null,cl=pct==null?"":pct>=0?"up":"dn";
     return `<div class="card" style="padding:12px 14px">
-      <div class="row"><span><b>${p.uid===USER?.id?"أنت":esc(p.name)}</b> · <a class="sym fvz" data-fvz href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(p.sym)}" target="_blank" rel="noopener" style="font-size:15px">${esc(p.sym)}</a> · ${N(f0(p.q))} سهم</span><b class="n ${cl}">${pct==null?"-":sgn(pct)}</b></div>
+      <div class="row"><span><b>${p.uid===USER?.id?"أنت":esc(p.name)}</b> · <a class="sym fvz" data-fvz href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(p.sym)}&p=i1" target="_blank" rel="noopener" style="font-size:15px">${esc(p.sym)}</a> · ${N(f0(p.q))} سهم</span><b class="n ${cl}">${pct==null?"-":sgn(pct)}</b></div>
       <div class="row" style="align-items:flex-end"><div style="display:flex;align-items:baseline;gap:8px;margin-top:6px"><span class="mut" style="font-size:13px">الآن</span><span class="n" style="font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1.1">${N(f2(px))}</span><span class="n mut" style="font-size:13px">متوسط ${N(f2(p.avg))}</span></div><span class="n ${cl}" style="font-weight:700">${sar==null?"-":M(sar)}</span></div>
       <div class="mut" style="font-size:12px;margin-top:2px">دخل ${hm(p.entry_t)}${p.adds?` · تعزيز ${p.adds}/${s.max_adds}`:""}</div></div>`}).join("")}
 const FOLD_DEF={team:false,palerts:false,radar:true,journal:false,teamall:false};
@@ -1211,7 +1211,7 @@ function showScout(x){const it=x.items||[],C=k=>k==="ok"?"var(--g)":k==="no"?"va
   openSheet(`<div class="row"><span class="sym">🧭 الباحث</span><button class="mut" id="x">إغلاق</button></div>
     <div class="mut" style="font-size:13px">آخر بحث ${esc(new Date(x.at||Date.now()).toLocaleString("ar-SA-u-nu-latn",{weekday:"short",hour:"numeric",minute:"2-digit"}))} · فحص ${x.n} شركة قوية ماليًا</div>
     ${!it.length?`<div class="card mut" style="margin-top:12px;text-align:center">ما لقى فرص الحين.</div>`:it.map((s,k)=>`<details data-sc="${esc(s.sym)}" ${SCOUT_OPEN===s.sym?"open":""} class="card" style="margin-top:10px;padding:12px 14px"><summary style="list-style:none;cursor:pointer">
-      <div class="row"><b style="font-size:16px">${k+1} · <a class="sym fvz" data-fvz href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(s.sym)}" target="_blank" rel="noopener" style="font-size:16px">${esc(s.sym)}</a></b><b style="color:${sc(s.score)}">فرصة ${s.score}</b></div>
+      <div class="row"><b style="font-size:16px">${k+1} · <a class="sym fvz" data-fvz href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(s.sym)}&p=i1" target="_blank" rel="noopener" style="font-size:16px">${esc(s.sym)}</a></b><b style="color:${sc(s.score)}">فرصة ${s.score}</b></div>
       <div class="mut" style="font-size:12px">${esc(s.company||"")}${s.sector?" · "+esc(s.sector):""}</div>
       <div class="row" style="margin-top:4px"><span class="n" style="font-size:26px;font-weight:800">${N(f2(s.price))}</span><span class="n ${(s.chg||0)>=0?"up":"dn"}">${s.chg==null?"":sgn(s.chg)}</span></div>
       <div>${s.tags.map(pill).join("")}</div>
@@ -1881,7 +1881,7 @@ setInterval(()=>{if(USER&&!document.hidden){heartbeat();if(isOwner())loadPresenc
 /* ===== وش الجديد ===== */
 
 window.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest("[data-fvz]");if(!a)return;e.stopPropagation();if(a.closest("summary")){e.preventDefault();window.open(a.href,"_blank","noopener")}},true);
-const FZ=(t,fs)=>`<a class="sym fvz" data-fvz href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(t)}" target="_blank" rel="noopener"${fs?` style="font-size:${fs}px"`:""}>${esc(t)}</a>`;
+const FZ=(t,fs)=>`<a class="sym fvz" data-fvz href="https://elite.finviz.com/quote.ashx?t=${encodeURIComponent(t)}&p=i1" target="_blank" rel="noopener"${fs?` style="font-size:${fs}px"`:""}>${esc(t)}</a>`;
 let TV_IV=localStorage.getItem("tv_iv")||"5";
 function tvSrc(sym){const light=document.documentElement.classList.contains("light");
   return "https://s.tradingview.com/widgetembed/?"+new URLSearchParams({symbol:sym,interval:TV_IV,hidesidetoolbar:"0",symboledit:"0",saveimage:"0",withdateranges:"1",theme:light?"light":"dark",style:"1",timezone:"America/New_York",locale:"ar"})}
@@ -1894,8 +1894,9 @@ function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("di
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=104;
+const APP_VER=105;
 const NEWS_LOG={
+  105:{title:"وش الجديد",items:["📊 زر اسم السهم يفتح Finviz على شارت الدقيقة مباشرة"]},
   104:{title:"وش الجديد",items:["⚖️ قسم جديد «قارن» في نص الشريط: قارن بين سهمين أو أكثر بالتقييم والنمو والربحية والأرباح وأهداف المحللين والعقود — اضغط أي سطر لتفاصيله","👥 صفقات الفريق وأسئلة المراقبة انتقلت لقسم التقارير","🟢 آخر دخول لكل حساب يظهر في صفحة اختيار الحساب","💬 انشال قسم الشات"]},
   103:{title:"وش الجديد",items:["📡 الرادار صار أصغر: كل سهم في سطر واحد — اضغط عليه تفتح تفاصيله","👉 اسحب السطر يمين = دخلت · 👈 اسحب يسار = إيقاف تنبيهات السهم والشارت"]},
   102:{title:"وش الجديد",items:["📡 تفاصيل السهم في الرادار صارت مربعات مختصرة بنفس ترتيب غرفة المراقبة — اضغط أي مربع لتفاصيله"]},
