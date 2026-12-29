@@ -140,8 +140,8 @@ def _rel(P, i, Q, qi):
     return [float(np.clip(r15, -3, 3)), float(np.clip(rd, -6, 6))]
 
 
-def dataset(P, Q=None, step=3, S=None, N=None, want_ix=False):
-    step = max(step, len(P["t"]) // 25000)  # أرشيف كبير (سنة) → نمشي بخطوات أوسع عشان التدريب يظل سريع
+def dataset(P, Q=None, step=3, S=None, N=None, want_ix=False, cap=25000):
+    step = max(step, len(P["t"]) // cap)  # أرشيف كبير (سنة) → نمشي بخطوات أوسع عشان التدريب يظل سريع
     qi, si = _q_index(Q), _q_index(S)
     X, y, d, ix = [], [], [], []
     t, c = P["t"], P["c"]

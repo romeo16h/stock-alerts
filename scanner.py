@@ -25,12 +25,14 @@ import news
 import monitor
 import archive
 import learn
+import ml
 import indicators
 import strategies
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(ROOT, "config.json"), encoding="utf-8"))
 NY = ZoneInfo("America/New_York")
+import numpy as np
 
 FINVIZ_TOKEN = os.environ.get("FINVIZ_TOKEN", "")
 TG_TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
@@ -1067,6 +1069,15 @@ def long_for(t, c1, S):
 
 
 def model_now(t, c1, ind):
+    if ml.ready():  # النموذج المتقدم (يتدرّب كل يوم في تشغيلة مستقلة)
+        try:
+            lb = archive.long_series(t, c1)[-3000:]
+            P = learn.prep(lb, indicators.compute_scalp(lb))
+            r = ml.predict(t, P, LIVE.get("QQQ"), LIVE.get("SOXX"), NEWS_N.get(t))
+            if r:
+                return r
+        except Exception as e:
+            log(f"{t}: تعذر توقع النموذج المتقدم ({e})")
     M = (MODELS.get(t) or (None, None))[1]
     if not M:
         return None
@@ -2332,7 +2343,120 @@ def market_mode(t, P):
             v, k = ("🟢 صعود خاص بالسهم" if up else "🔴 نزول خاص بالسهم"), "own"
     return {"v": v, "k": k, "up": s_ > 0, "s": s_, "q": q_, "x": x_}
 
-def run_backfill(months=12):
+
+def _read_box(fname):
+    try:
+        if OFFLINE_DIR:
+            p = os.path.join(OFFLINE_DIR, fname)
+            obj = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
+        else:
+            obj = json.loads(http_get(f"https://api.github.com/repos/{REPO}/contents/{fname}?ref=state",
+                                      headers={"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github.raw"}))
+        return open_box(obj, fname) if obj else None
+    except Exception:
+        return None
+
+
+def run_stmt():
+    raw = os.environ.get("STMT") or ""
+    try:
+        tr = json.loads(raw)
+        if isinstance(tr, str):
+            tr = json.loads(tr)
+    except Exception:
+        log("الكشف: بيانات غير صالحة")
+        return
+    put_state_file("stmt_trades.json", {"trades": tr, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    log(f"✅ انحفظت {len(tr)} صفقة من الكشف (مشفّرة)")
+
+
+def _team_points():
+    """أوقات دخول صفقات الفريق (من التطبيق) والكشف — بتوقيت نيويورك."""
+    pts = {}
+    for u in users():
+        st = load_state(u["file"])
+        for c in st.get("closed") or []:
+            try:
+                ts = datetime.fromisoformat(str(c["entry_t"]).replace("Z", "+00:00")).astimezone(NY).strftime("%Y-%m-%d %H:%M")
+                pts.setdefault(c["sym"], []).append(ts)
+            except Exception:
+                pass
+    sm = _read_box("stmt_trades.json") or {}
+    for x in sm.get("trades") or []:
+        pts.setdefault(x["s"], []).append(x["t"])
+    return pts
+
+
+def run_train():
+    months = int(os.environ.get("TRAIN_MONTHS") or 36)
+    US = users()
+    states = {u["id"]: load_state(u["file"]) for u in US}
+    shared = shared_watch()
+    watched = list(dict.fromkeys([t for u in US for t in user_watch(states[u["id"]], shared)]
+                                 + [t for u in US for t in (states[u["id"]].get("open") or {})]))
+    pts = _team_points()
+    log(f"🧠 نقاط دخول من صفقاتكم: {sum(len(v) for v in pts.values())}")
+    def prep_t(t):
+        archive.load(t, months)
+        b = archive.bars(t)
+        archive.forget(t)
+        if len(b) < 2000:
+            return None
+        return learn.prep(b, indicators.compute_scalp(b))
+    ctx = {k: prep_t(k) for k in CTX_T}
+    news = {}
+    try:
+        prev = json.load(open("data.json")) if os.path.exists("data.json") else {}
+        news = {k: learn.news_list(v) for k, v in (prev.get("_news_arch") or {}).items()}
+    except Exception:
+        pass
+    series = {}
+    for t in list(dict.fromkeys(watched + list(CTX_T) + list(ml.POOL_EXTRA))):
+        P = ctx.get(t) or prep_t(t)
+        if P is not None:
+            series[t] = (P, news.get(t))
+    def old_cmp(cut):
+        out = {}
+        for t in watched:
+            if t not in series:
+                continue
+            P = series[t][0]
+            X, y, d = learn.dataset(P, ctx.get("QQQ"), 3, ctx.get("SOXX"), None)
+            if len(y) < 500:
+                continue
+            d = np.array(d)
+            tr, va = d < cut, d >= cut
+            if tr.sum() < 300 or va.sum() < 100:
+                continue
+            b0, trees, br = learn._boost(X[tr], y[tr], learn.ROUNDS, X[va], y[va])
+            p = learn._score({"b0": b0, "trees": trees[:max(br, 10)]}, X[va])
+            out[t] = ml._acc(y[va], p)
+        return out
+    obj = ml.train(series, ctx, pts, log, watched=watched, old_cmp=old_cmp)
+    if obj:
+        mt = obj["metrics"]
+        lines = ["🧠 <b>تدرّب النموذج المتقدم</b>",
+                 f"📚 {obj['meta']['n']:,} حالة من {len(obj['meta']['tids'])} سهم · {obj['meta']['days']} يوم",
+                 f"🌳 {obj['meta']['params']['max_leaf_nodes']} ورقة لكل شجرة"]
+        up = (mt["labels"].get("up") or {}).get("acc") or {}
+        if up:
+            lines.append(f"🎯 دقته على آخر {ml.VAL_DAYS} يوم ما شافها: {up.get('hit')}% ({up.get('n')} توقع واثق)")
+        for t, a in (mt.get("old") or {}).items():
+            new = (mt["tickers"].get(t) or {}).get("acc") or {}
+            if a and new:
+                lines.append(f"• {t}: القديم {a['hit']}% ← الجديد {new['hit']}%")
+        try:
+            put_state_file("ml_metrics.json", {"meta": {k: v for k, v in obj["meta"].items() if k != "med"}, "metrics": mt})
+        except Exception as e:
+            log(f"تعذر حفظ نتائج التدريب ({e})")
+        owner = next((u for u in US if u["id"] == US[0]["id"]), None)
+        if owner:
+            try:
+                deliver(owner["id"], "\n".join(lines))
+            except Exception:
+                pass
+
+def run_backfill(months=36):
     import alpaca
     if not alpaca.ready():
         log("Alpaca: المفاتيح مو موجودة في GitHub Secrets (ALPACA_KEY_ID / ALPACA_SECRET_KEY)")
@@ -2341,7 +2465,7 @@ def run_backfill(months=12):
     states = {u["id"]: load_state(u["file"]) for u in US}
     shared = shared_watch()
     syms = list(dict.fromkeys([t for u in US for t in user_watch(states[u["id"]], shared)]
-                              + [t for u in US for t in (states[u["id"]].get("open") or {})] + list(CTX_T)))
+                              + [t for u in US for t in (states[u["id"]].get("open") or {})] + list(CTX_T) + list(ml.POOL_EXTRA)))
     only = (os.environ.get("TICKER") or "").upper()
     if only:
         syms = [only]
@@ -2547,7 +2671,7 @@ def run_analyze():
 
 
 def main():
-    archive.setup(REPO, GH_TOKEN, STATE_KEY, OFFLINE_DIR, log)
+    archive.setup(REPO, GH_TOKEN, STATE_KEY, OFFLINE_DIR, log, os.environ.get("HIST_DIR"))
     if MODE == "chatid":
         send_chat_id()
         return
@@ -2557,8 +2681,14 @@ def main():
     if MODE == "analyze":
         run_analyze()
         return
-    if MODE == "backfill":  # تعبئة الأرشيف بسنة من شموع الدقيقة (Alpaca المجاني)
-        run_backfill()
+    if MODE == "backfill":  # تعبئة الأرشيف بـ 3 سنوات من شموع الدقيقة (Alpaca المجاني)
+        run_backfill(int(os.environ.get("BACKFILL_MONTHS") or 36))
+        return
+    if MODE == "train":  # تدريب النموذج المتقدم (مرة باليوم قبل السوق)
+        run_train()
+        return
+    if MODE == "stmt":  # يحفظ صفقات الكشف مشفّرة عشان النموذج يتعلم منها
+        run_stmt()
         return
     if MODE == "newsprobe":  # فحص: هل Finviz يعطي الأخبار؟ (للسجل فقط، بدون المفتاح)
         t = (os.environ.get("TICKER") or "NVDA").upper()

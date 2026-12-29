@@ -17,11 +17,12 @@ P = 10000            # دقة الأسعار (4 خانات)
 ARCH = {}            # t -> {month: [bars]}
 DIRTY = set()        # (t, month)
 LOADED = set()
-_ctx = {"repo": None, "token": None, "key": None, "offline": None, "log": print, "branch_ok": False}
+_ctx = {"repo": None, "token": None, "key": None, "offline": None, "log": print, "branch_ok": False, "git": None}
 
 
-def setup(repo, token, key, offline_dir, log):
-    _ctx.update(repo=repo, token=token, key=key, offline=offline_dir, log=log)
+def setup(repo, token, key, offline_dir, log, gitdir=None):
+    """gitdir: نسخة محلية من فرع history (للتدريب والتعبئة) بدل ما نقرأ ملف ملف من GitHub."""
+    _ctx.update(repo=repo, token=token, key=key, offline=offline_dir, log=log, git=gitdir if gitdir and os.path.isdir(gitdir) else None)
 
 
 def _h():
@@ -83,6 +84,9 @@ def _months_back(n):
 
 
 def _read(t, m):
+    if _ctx["git"]:
+        p = os.path.join(_ctx["git"], _path(t, m))
+        return _dec(json.load(open(p))) if os.path.exists(p) else []
     if _ctx["offline"] or not (_ctx["repo"] and _ctx["token"]):
         p = _local(t, m)
         return _dec(json.load(open(p))) if os.path.exists(p) else []
@@ -95,13 +99,13 @@ def _read(t, m):
         raise
 
 
-def load(t):
+def load(t, months=None):
     """يحمّل أرشيف السهم (مرة وحدة لكل تشغيلة)."""
     if t in LOADED:
         return
     LOADED.add(t)
     d = ARCH.setdefault(t, {})
-    for m in _months_back(MONTHS):
+    for m in _months_back(months or MONTHS):
         try:
             bars = _read(t, m)
         except Exception as e:
@@ -167,6 +171,12 @@ def save():
     n = 0
     for t, m in sorted(DIRTY):
         body = _enc(ARCH[t][m])
+        if _ctx["git"]:
+            fp = os.path.join(_ctx["git"], _path(t, m))
+            os.makedirs(os.path.dirname(fp), exist_ok=True)
+            json.dump(body, open(fp, "w"), separators=(",", ":"))
+            n += 1
+            continue
         if _ctx["offline"] or not (_ctx["repo"] and _ctx["token"]):
             json.dump(body, open(_local(t, m), "w"))
             n += 1
@@ -197,3 +207,9 @@ def save():
             continue
     DIRTY.clear()
     return n
+
+
+def forget(t):
+    """يفضّي ذاكرة سهم بعد ما نخلص منه (للتدريب على سنوات)."""
+    ARCH.pop(t, None)
+    LOADED.discard(t)

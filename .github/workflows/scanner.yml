@@ -8,34 +8,50 @@ on:
     - cron: "30 12 * * 1-5"   # الثانية
     - cron: "15 18 * * 1-5"   # الثالثة: لين نهاية ما بعد الإغلاق
     - cron: "*/10 * * * *"    # برا وقت السوق: تنبيهات صفقات الموظفين كل 10 دقائق
+    - cron: "15 10 * * 1-5"   # تدريب النموذج المتقدم كل يوم قبل السوق
   repository_dispatch:
-    types: [notify, recover, presence, analyze, tglink, replay, research, grid, vapid, pushtest, newsprobe, chat, backfill]   # يطلبها التطبيق مباشرة (تكفيها صلاحية Contents)
+    types: [notify, recover, presence, analyze, tglink, replay, research, grid, vapid, pushtest, newsprobe, chat, backfill, train, stmt]   # يطلبها التطبيق مباشرة (تكفيها صلاحية Contents)
   workflow_dispatch:
     inputs:
       mode:
         description: "test = اختبار الحين | chatid = يرسل لك Chat ID | recover = يرسل كلمة سر الصفقات | loop = تشغيل عادي"
         default: test
         type: choice
-        options: [test, chatid, recover, notify, loop, backfill]
+        options: [test, chatid, recover, notify, loop, backfill, train]
 
 permissions:
   contents: write
 
 concurrency:
-  group: scanner-${{ inputs.mode || github.event.action || (github.event.schedule == '*/10 * * * *' && 'notify') || 'loop' }}${{ (github.event.action == 'analyze' || github.event.action == 'tglink' || github.event.action == 'chat' || inputs.mode == 'backfill' || github.event.action == 'backfill') && format('-{0}', github.run_id) || '' }}
+  group: scanner-${{ inputs.mode || github.event.action || (github.event.schedule == '*/10 * * * *' && 'notify') || (github.event.schedule == '15 10 * * 1-5' && 'train') || 'loop' }}${{ (github.event.action == 'analyze' || github.event.action == 'tglink' || github.event.action == 'chat' || inputs.mode == 'backfill' || github.event.action == 'backfill') && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
   scan:
     runs-on: ubuntu-latest
     timeout-minutes: 355
+    env:
+      MODE: ${{ inputs.mode || github.event.action || (github.event.schedule == '*/10 * * * *' && 'notify') || (github.event.schedule == '15 10 * * 1-5' && 'train') || 'loop' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Archive (history branch)
+        if: env.MODE == 'train' || env.MODE == 'backfill'
+        uses: actions/checkout@v4
+        with:
+          ref: history
+          path: hist
+      - name: Models cache
+        if: env.MODE != 'notify'
+        uses: actions/cache/restore@v4
+        with:
+          path: models
+          key: ml-${{ github.run_id }}
+          restore-keys: ml-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install
-        run: pip install --quiet cryptography pywebpush numpy
+        run: pip install --quiet cryptography pywebpush numpy scikit-learn==1.6.1 joblib
       - name: Run scanner
         env:
           FINVIZ_TOKEN: ${{ secrets.FINVIZ_TOKEN }}
@@ -53,6 +69,21 @@ jobs:
           WHATSAPP_PHONE: ${{ secrets.WHATSAPP_PHONE }}
           WHATSAPP_APIKEY: ${{ secrets.WHATSAPP_APIKEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MODE: ${{ inputs.mode || github.event.action || (github.event.schedule == '*/10 * * * *' && 'notify') || 'loop' }}
+          STMT: ${{ toJSON(github.event.client_payload.trades) }}
+          HIST_DIR: hist
           DEADLINE_MINUTES: "345"
         run: python scanner.py
+      - name: Save models
+        if: env.MODE == 'train' && success()
+        uses: actions/cache/save@v4
+        with:
+          path: models
+          key: ml-${{ github.run_id }}
+      - name: Push archive
+        if: env.MODE == 'backfill'
+        run: |
+          cd hist
+          git config user.name "Romeo16h"
+          git config user.email "Romeo16h@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || (git commit -qm "backfill bars" && git push -q origin HEAD:history)
