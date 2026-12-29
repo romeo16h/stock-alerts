@@ -247,7 +247,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
 <button class="sec fold" data-fold="teamall" aria-expanded="false"><span>👥 صفقات الفريق (آخر 7 أيام)</span><span class="car">▾</span></button>
 <div class="fbody" data-fb="teamall"><div id="teamAll"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">109</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">110</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="cmp" hidden>
 <div class="sec">⚖️ قارن بين الأسهم</div>
@@ -2023,8 +2023,9 @@ function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("di
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=109;
+const APP_VER=110;
 const NEWS_LOG={
+  110:{title:"وش الجديد",items:["🔴 «بيع بخسارة» وتنبيه الوقف ما يجونك إلا لو رجوع السعر لمتوسطك غير متوقع قبل نهاية الشهر — وإلا يقولك انتظر مع نسبة رجوعه تاريخيًا"]},
   109:{title:"وش الجديد",items:["🔎 تحليل السهم صار بنفس تصميم المقارنة: الحكم فوق، وجدول فني ومالي (✓ قوة · ✗ ضعف)، واضغط أي سطر لتفاصيله، وملاحظات وعقود وأخبار"]},
   108:{title:"وش الجديد",items:["⚖️ المقارنة صارت تفهم الفرق بين الشركات: تحت كل سهم قطاعه وحجمه (عملاقة/كبيرة/صغيرة) ورابحة ولا خسرانة","🏆 لو المقارنة غير متكافئة (عملاقة رابحة مقابل صغيرة خسرانة) يقولك أول شي مين الأقوى بوضوح، وينبهك لو القطاعات مختلفة"]},
   107:{title:"وش الجديد",items:["⚖️ المقارنة صار فيها «🧾 الحكم» (مين أرخص، مين أسرع نمو، مين أربح، ومين أقوى بالمجمل) و«📝 ملاحظات» توضح الأشياء المهمة مثل الخسارة التشغيلية والبيانات الناقصة","🏢 سطر جديد «حجم الشركة»، والحكم النهائي صار يوزن الجوانب: الربحية والحجم أهم من نمو شركة صغيرة أو أهداف محللين لها"]},

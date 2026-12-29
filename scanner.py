@@ -667,10 +667,17 @@ def guard(sym, pos, price, ind, S, now, alerts, out_alerts, uid="rami", uname=""
             del alerts[kb]
             n = sum(1 for k in alerts if k.startswith(f"{pid}|be_up"))
             fire(f"be_up{n + 1}", msg("✅ رجع فوق متوسطك✅", pl_line))
-    if price <= stop_px:
-        fire("stop", msg(f"🛑 وصل الوقف {usd(stop_px)}🛑", pl_line))
-    elif pnl <= -0.8 * S["stop_pct"]:
-        fire("near_stop", msg(f"⚠️ قرب الوقف {usd(stop_px)}⚠️", pl_line))
+    if price <= stop_px or pnl <= -0.8 * S["stop_pct"]:
+        mo = month_back_odds(sym, price, avg, now)
+        if mo and mo["rate"] < 40:  # الرجوع لمتوسطك غير متوقع هالشهر → تنبيه البيع
+            mline = f"📉 رجوعه لمتوسطك هالشهر غير متوقع: {mo['rate']}% فقط (يحتاج +{mo['need']:.2f}% خلال {mo['days']} أيام)"
+            if price <= stop_px:
+                fire("stop", msg(f"🛑 وصل الوقف {usd(stop_px)}🛑", pl_line, mline))
+            else:
+                fire("near_stop", msg(f"⚠️ قرب الوقف {usd(stop_px)}⚠️", pl_line, mline))
+        elif price <= stop_px:  # تحت الوقف لكن متوقع يرجع: تنبيه واحد للعلم بدون «بيع»
+            fire("stop_hold", msg(f"📉 نزل تحت الوقف {usd(stop_px)}", pl_line,
+                                  f"🟡 انتظر — {'متوقع يرجع لمتوسطك قبل نهاية الشهر (' + str(mo['rate']) + '%)' if mo else 'ما فيه دليل إنه ما راح يرجع لمتوسطك هالشهر'}"))
     if price >= tgt_px:
         fire("target", msg(f"🎯 وصل الهدف {usd(tgt_px)}🎯", pl_line))
     hint = strategies.exit_hint(ind, len(ind["close"]) - 1)
@@ -1089,6 +1096,58 @@ def model_now(t, c1, ind):
         return None
 
 
+
+MONTH_CACHE = {}
+
+
+def _trading_days_left(now):
+    """أيام التداول الباقية في الشهر الحالي (مع اليوم)."""
+    ny = now.astimezone(NY).date()
+    d, n = ny, 0
+    while d.month == ny.month:
+        if d.weekday() < 5:
+            n += 1
+        d += timedelta(days=1)
+    return max(1, n)
+
+
+def month_back_odds(t, price, avg, now):
+    """تاريخيًا: لو السهم نازل عن متوسطك بهالنسبة، كم مرة رجع لها قبل نهاية الشهر؟ (من الشموع اليومية بالأرشيف)"""
+    if not price or not avg or price >= avg:
+        return None
+    need = (avg / price - 1) * 100
+    N = _trading_days_left(now)
+    key = (t, round(need, 1), N, now.astimezone(NY).date().isoformat())
+    if key in MONTH_CACHE:
+        return MONTH_CACHE[key]
+    try:
+        bars = archive.bars(t)
+    except Exception:
+        bars = []
+    days, order = {}, []
+    for b in bars:
+        hm = b["t"][11:16]
+        if not ("09:30" <= hm < "16:00"):
+            continue
+        d = b["t"][:10]
+        if d not in days:
+            days[d] = [b["high"], b["close"]]
+            order.append(d)
+        else:
+            days[d][0] = max(days[d][0], b["high"])
+            days[d][1] = b["close"]
+    H = [days[d][0] for d in order]
+    C = [days[d][1] for d in order]
+    hits = tot = 0
+    for i in range(len(C) - N):
+        tgt = C[i] * (1 + need / 100)
+        tot += 1
+        if max(H[i + 1:i + 1 + N]) >= tgt:
+            hits += 1
+    r = {"rate": round(100 * hits / tot), "n": tot, "days": N, "need": round(need, 2)} if tot >= 30 else None
+    MONTH_CACHE[key] = r
+    return r
+
 def hold_view(t, pos, price, ind, c1, S, lv, f, now):
     """بيع أو انتظر؟ حكم للصفقة المفتوحة مع المبررات."""
     ent = pos.get("entries") or []
@@ -1167,6 +1226,16 @@ def hold_view(t, pos, price, ind, c1, S, lv, f, now):
         v = "close_risk"
     else:
         v = "wait"
+    mo = month_back_odds(t, price, avg, now) if pnl < 0 else None
+    if pnl < 0:
+        if mo:
+            mtxt = (f"يحتاج يطلع {mo['need']:.2f}% عشان يرجع لمتوسطك {fmt(avg)}$ — تاريخيًا رجع لها {mo['rate']}% من المرات "
+                    f"خلال {mo['days']} أيام تداول (الباقي من الشهر) · من {times_ar(mo['n'])}")
+            add("ok" if mo["rate"] >= 40 else "no", mtxt)
+        # ما نقول «بيع بخسارة» إلا لو الرجوع لمتوسطك غير متوقع قبل نهاية الشهر
+        if v in ("sell_loss", "close_risk") and (not mo or mo["rate"] >= 40):
+            v = "wait"
+            R.insert(0, ["ok", "ما ننصح بالبيع بخسارة: " + (f"متوقع يرجع لمتوسطك قبل نهاية الشهر ({mo['rate']}%)" if mo else "ما فيه بيانات كفاية تثبت إنه ما راح يرجع لمتوسطك هالشهر")])
     if sar_now < 0:
         add("warn", f"البيع الحين خسارته ≈ {money(sar_now, S.get('currency') or 'SAR')}")
     flip = None
@@ -1176,7 +1245,7 @@ def hold_view(t, pos, price, ind, c1, S, lv, f, now):
             lvl, nm = max(lv_)
             flip = f"يصير الحكم «بيع» لو نزل تحت {fmt(lvl)}$ ({'متوسط سعر اليوم' if nm == 'VWAP' else 'الدعم'})"
     return {"v": v, "why": R, "flip": flip, "pnl": round(pnl, 2), "sar_now": round(sar_now), "sar_stop": round(sar_stop),
-            "odds": od, "tg": round(tg_px, 2), "st": round(st_px, 2)}
+            "odds": od, "mo": mo, "tg": round(tg_px, 2), "st": round(st_px, 2)}
 
 
 def pos_monitor(t, pos, uid, ch, c1, ind, S, alerts, peaks, pev, now):
