@@ -31,9 +31,9 @@ LABELS = ["up"] + [f"{k}{c}" for c in learn.TARGETS for k in ("hit", "stop")]
 SEEDS_UP, SEEDS_TG = 5, 3
 VAL_DAYS = 40
 HALF_LIFE = 120  # أيام: وزن العيّنة ينقص للنص كل 120 يوم
-GRID = [dict(max_leaf_nodes=63, min_samples_leaf=100), dict(max_leaf_nodes=127, min_samples_leaf=200),
-        dict(max_leaf_nodes=255, min_samples_leaf=200), dict(max_leaf_nodes=255, min_samples_leaf=500),
-        dict(max_leaf_nodes=511, min_samples_leaf=400)]
+GRID = [dict(max_leaf_nodes=15, min_samples_leaf=2000), dict(max_leaf_nodes=31, min_samples_leaf=1000),
+        dict(max_leaf_nodes=63, min_samples_leaf=500), dict(max_leaf_nodes=127, min_samples_leaf=300),
+        dict(max_leaf_nodes=255, min_samples_leaf=300), dict(max_leaf_nodes=511, min_samples_leaf=500)]
 
 _M = {"obj": None, "mtime": None}
 
@@ -117,7 +117,7 @@ def _clf(params, seed, iters):
     from sklearn.ensemble import HistGradientBoostingClassifier
     cat = np.zeros(len(NAMES), bool)
     cat[-1] = True
-    return HistGradientBoostingClassifier(learning_rate=0.08, max_iter=iters, l2_regularization=1.0, max_bins=255,
+    return HistGradientBoostingClassifier(learning_rate=0.05, max_iter=iters, l2_regularization=1.0, max_bins=255,
                                           early_stopping=False, random_state=seed, categorical_features=cat,
                                           warm_start=True, **params)
 
@@ -127,8 +127,8 @@ def _ll(y, p):
     return float(-(y * np.log(p) + (1 - y) * np.log(1 - p)).mean())
 
 
-def fit_es(Xtr, ytr, wtr, Xva, yva, params, seed, step=50, max_it=1500, patience=3):
-    """يزيد الأشجار 50 بـ 50 ويوقّف لما تبطّل الدقة تتحسّن على أيام ما شافها."""
+def fit_es(Xtr, ytr, wtr, Xva, yva, params, seed, step=20, max_it=2000, patience=4):
+    """يزيد الأشجار 20 بـ 20 ويوقّف لما تبطّل الدقة تتحسّن على أيام ما شافها."""
     m = _clf(params, seed, step)
     best, best_it, bad, it = 1e9, step, 0, 0
     while it < max_it:
@@ -216,15 +216,20 @@ def train(series, ctx, team_pts, log, watched=(), old_cmp=None):
     cut = days[-VAL_DAYS] if len(days) > VAL_DAYS + 20 else days[int(len(days) * 0.8)]
     tr, va = D < cut, D >= cut
     log(f"🧠 المجموع {len(D):,} حالة من {len(B['tids'])} سهم · تدريب لين {cut} · اختبار {va.sum():,} حالة")
-    # 1) نختار حجم الأشجار وعمقها على أيام ما شافها
-    best = None
-    for g in GRID:
-        _, it, ll = fit_es(X[tr], Y["up"][tr], W[tr], X[va], Y["up"][va], g, 1)
-        log(f"🌳 أوراق {g['max_leaf_nodes']} · أقل عيّنة {g['min_samples_leaf']} → {it} شجرة · خطأ {ll:.4f}")
-        if best is None or ll < best[2]:
-            best = (g, it, ll)
-    params = best[0]
-    log(f"✅ أفضل إعداد: {params['max_leaf_nodes']} ورقة/شجرة ({time.time() - t0:.0f}ث)")
+    # 1) لكل سؤال: نجرّب أحجام وأعماق مختلفة للأشجار ونختار اللي أدق على أيام ما شافها
+    P_BEST = {}
+    for lab in LABELS:
+        y = Y[lab]
+        if not (0.002 < y.mean() < 0.998):
+            continue
+        best = None
+        for g in GRID:
+            _, it, ll = fit_es(X[tr], y[tr], W[tr], X[va], y[va], g, 1)
+            if best is None or ll < best[2]:
+                best = (g, it, ll)
+        P_BEST[lab] = best[0]
+        log(f"🌳 {lab}: أفضل حجم {best[0]['max_leaf_nodes']} ورقة · {best[1]} شجرة · خطأ {best[2]:.4f} (العشوائي {_ll(y[va], np.full(va.sum(), y[tr].mean())):.4f}) ({time.time() - t0:.0f}ث)")
+    params = P_BEST.get("up") or GRID[1]
     models, cals, metrics = {}, {}, {"labels": {}, "tickers": {}}
     for lab in LABELS:
         seeds = SEEDS_UP if lab == "up" else SEEDS_TG
@@ -232,14 +237,15 @@ def train(series, ctx, team_pts, log, watched=(), old_cmp=None):
         if not (0.002 < y.mean() < 0.998):
             continue
         pv, its = [], []
+        pl = P_BEST.get(lab, params)
         for sd in range(seeds):
-            m, it, _ = fit_es(X[tr], y[tr], W[tr], X[va], y[va], params, 11 + sd)
+            m, it, _ = fit_es(X[tr], y[tr], W[tr], X[va], y[va], pl, 11 + sd)
             pv.append(m.predict_proba(X[va])[:, 1])
             its.append(it)
         p = np.mean(pv, 0)
         cal = _iso(y[va], p)
         pc = cal.predict(p)
-        metrics["labels"][lab] = {"acc": _acc(y[va], pc), "auc": _auc(y[va], p), "trees": int(np.mean(its)),
+        metrics["labels"][lab] = {"acc": _acc(y[va], pc), "auc": _auc(y[va], p), "trees": int(np.mean(its)), "leaves": pl["max_leaf_nodes"],
                                   "base": round(100 * float(y[va].mean()))}
         if lab == "up":
             for t in sorted(set(T[va])):
@@ -248,7 +254,7 @@ def train(series, ctx, team_pts, log, watched=(), old_cmp=None):
         # النماذج النهائية: نفس عدد الأشجار، على كل البيانات (عشان آخر الأيام تدخل)
         fin = []
         for sd, it in zip(range(seeds), its):
-            m = _clf(params, 11 + sd, int(it * 1.1))
+            m = _clf(pl, 11 + sd, int(it * 1.1))
             m.fit(X, y, sample_weight=W)
             fin.append(m)
         models[lab], cals[lab] = fin, cal
@@ -273,6 +279,8 @@ def train(series, ctx, team_pts, log, watched=(), old_cmp=None):
     # 3) المقارنة مع النموذج القديم على نفس الأيام
     if old_cmp:
         metrics["old"] = old_cmp(cut)
+        for t, a in metrics["old"].items():
+            log(f"⚖️ {t}: القديم {a} ← الجديد {(metrics['tickers'].get(t) or {}).get('acc')}")
     # 4) أهم المؤشرات (نخربط كل مؤشر ونشوف كم تنزل الدقة)
     top = []
     if "up" in models:
@@ -289,7 +297,7 @@ def train(series, ctx, team_pts, log, watched=(), old_cmp=None):
         top.sort(key=lambda z: -z[1])
     med = np.median(X, 0).astype(np.float32)
     meta = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "n": int(len(D)), "days": len(days),
-            "tids": B["tids"], "params": params, "cut": cut, "top": top[:8], "med": med.tolist(), "names": NAMES}
+            "tids": B["tids"], "params": params, "params_by": P_BEST, "cut": cut, "top": top[:8], "med": med.tolist(), "names": NAMES}
     obj = {"models": models, "cals": cals, "per": per, "meta": meta, "metrics": metrics}
     import joblib
     os.makedirs(DIR, exist_ok=True)
