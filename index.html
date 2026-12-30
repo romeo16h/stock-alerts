@@ -247,7 +247,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
 <button class="sec fold" data-fold="teamall" aria-expanded="false"><span>👥 صفقات الفريق (آخر 7 أيام)</span><span class="car">▾</span></button>
 <div class="fbody" data-fb="teamall"><div id="teamAll"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">110</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">111</span> · 26 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="cmp" hidden>
 <div class="sec">⚖️ قارن بين الأسهم</div>
@@ -273,7 +273,7 @@ const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
 const USD_SAR = 3.75;
 const isUSD=()=>S().currency==="USD";
 function M(sar,signed,alt){const u=alt?!isUSD():isUSD(),v=(sar||0)/(u?USD_SAR:1),sg=signed?(v>=0?"+":"-"):(v<0?"-":""),n=Math.round(Math.abs(v)).toLocaleString("en-US");return "\u2066"+(u?`${sg}$${n}`:`${sg}${n}\u00A0\u20C1`)+"\u2069"}
-const DEF = {opp_mode:"auto",one_lot_pct:25,muted:[],capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,close_warn_min:15,vol_window_min:1,stat_move_pct:3,stat_days:5,trail_start_pct:0.3,trail_gap_pct:0.3,pos_summary_min:0,report_lot:30};
+const DEF = {opp_mode:"auto",one_lot_pct:25,muted:[],capital_sar:300000,lots:[10,30,50,100],stop_pct:0.5,target_pct:0.3,time_stop_enabled:false,time_stop_min:5,max_adds:3,add_spacing_pct:0.3,bb_len:20,bb_mult:2,rsi_len:14,min_quality:60,opp_conf:85,close_warn_min:15,vol_window_min:1,stat_move_pct:3,stat_days:5,trail_start_pct:0.3,trail_gap_pct:0.3,pos_summary_min:0,report_lot:30};
 let DATA=null, STATE={settings:{...DEF},open:{},closed:[]}, SHA=null, OPENED=new Set(), LOCKED=false, BADPASS=false;
 let USERS=[{id:"rami",name:"رامي",file:"state.json"},{id:"badr",name:"بدر",file:"state_badr.json"},{id:"asem",name:"عاصم",file:"state_asem.json"}], USER=null;
 const SK=()=>"state_"+(USER?USER.id:"x");
@@ -413,7 +413,7 @@ function radarWrap(t,x,st,lab,full){
     <b class="n" style="color:var(--acc);font-size:16px">${N(f2(x.price))}</b>
     <span class="n" style="color:${x.change_pct>=0?"var(--g)":"var(--r)"};font-size:13px">${x.change_pct==null?"-":sgn(x.change_pct)}</span>
     <span class="n" style="font-size:12px;color:${b?"var(--g)":"var(--mut)"}">${b?`+${b.c}¢ ${b.p}%`:"—"}</span>
-    <span class="pill ${x.status}" style="font-size:12px;white-space:nowrap">${isMuted(t)?"🔕 ":""}${lab}${st&&st.quality!=null?` · ${st.quality}`:""}</span></div></div>`;
+    <span class="pill ${x.status}" style="font-size:12px;white-space:nowrap">${isMuted(t)?"🔕 ":""}${lab}${x.status==="buy"&&st&&st.conf!=null?(st.conf_ok?` ✓${st.conf}%`:` · غير مؤكدة`):st&&st.quality!=null?` · ${st.quality}`:""}</span></div></div>`;
   return `<div class="rswrap"><div class="rsr"><b>${STATE.open[t]?"🛰 المراقبة":"✅ دخلت"}</b><span>كمّل السحب وافلت</span></div>
     <div class="rsl"><button data-mute="${esc(t)}">${isMuted(t)?"🔔 تشغيل":"🔕 إيقاف"}</button><button data-tv="${esc(t)}">📈 شارت</button></div>
     ${OPENED.has(t)?full:mini}</div>`}
@@ -1843,7 +1843,7 @@ function settingsSheet(){
     <div class="seg2" style="margin-top:0"><button id="omA" class="${(s.opp_mode||"auto")!=="one"?"on":""}">⚡ تلقائي — كل الفرص</button><button id="omO" class="${s.opp_mode==="one"?"on":""}">🎯 فرصة فرصة</button></div>
     <label class="f" id="omLot" ${s.opp_mode==="one"?"":"hidden"}>حجم كل صفقة (% من رأس المال)<input data-k="one_lot_pct" inputmode="decimal" value="${s.one_lot_pct??25}"></label>
     <div class="mut" id="omNote" style="font-size:13px;margin-bottom:8px">${s.opp_mode==="one"?"لما تقبل فرصة وتدخل، تتوقف تنبيهات الفرص الجديدة لين تقفل الصفقة بربح أو خسارة. تنبيهات صفقتك المفتوحة تكمل عادي.":"توصلك كل الفرص حتى وأنت داخل صفقة."}</div>
-    ${F("min_quality","أقل جودة للتنبيه")}${F("close_warn_min","تنبيه قبل الإغلاق (دقيقة)")}
+    ${F("opp_conf","تأكيد الفرصة: أقل احتمال للهدف قبل الوقف (%)")}${F("min_quality","أقل جودة للتنبيه")}${F("close_warn_min","تنبيه قبل الإغلاق (دقيقة)")}
     <div class="sec">كلمة سر الصفقات (التشفير) — نفس اللي في GitHub Secrets باسم STATE_KEY</div>
     <input class="wide" id="pw" type="password" autocomplete="off" placeholder="كلمة سر طويلة" value="${esc(pass())}">
     <button class="mut" style="text-decoration:underline;margin-top:6px" data-recover="1">نسيت كلمة السر؟ أرسلها لتيليجرامي</button>
@@ -2023,8 +2023,9 @@ function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("di
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=110;
+const APP_VER=111;
 const NEWS_LOG={
+  111:{title:"وش الجديد",items:["✅ تنبيه الفرصة ما يجيك إلا لو مؤكدة: احتمال النموذج يوصل هدفك قبل الوقف 85% أو أكثر (تقدر تغيّر النسبة من ⚙︎)","📡 في الرادار: «فرصة ✓87%» يعني مؤكدة، و«غير مؤكدة» يعني ما وصلت الحد وما ينرسل لها تنبيه"]},
   110:{title:"وش الجديد",items:["🔴 «بيع بخسارة» وتنبيه الوقف ما يجونك إلا لو رجوع السعر لمتوسطك غير متوقع قبل نهاية الشهر — وإلا يقولك انتظر مع نسبة رجوعه تاريخيًا"]},
   109:{title:"وش الجديد",items:["🔎 تحليل السهم صار بنفس تصميم المقارنة: الحكم فوق، وجدول فني ومالي (✓ قوة · ✗ ضعف)، واضغط أي سطر لتفاصيله، وملاحظات وعقود وأخبار"]},
   108:{title:"وش الجديد",items:["⚖️ المقارنة صارت تفهم الفرق بين الشركات: تحت كل سهم قطاعه وحجمه (عملاقة/كبيرة/صغيرة) ورابحة ولا خسرانة","🏆 لو المقارنة غير متكافئة (عملاقة رابحة مقابل صغيرة خسرانة) يقولك أول شي مين الأقوى بوضوح، وينبهك لو القطاعات مختلفة"]},

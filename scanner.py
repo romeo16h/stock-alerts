@@ -506,7 +506,7 @@ DEFAULT_SETTINGS = {
     "time_stop_enabled": False, "time_stop_min": 5,
     "max_adds": 3, "add_spacing_pct": 0.3,
     "bb_len": 20, "bb_mult": 2.0, "rsi_len": 14,
-    "min_quality": 60, "close_warn_min": 15,
+    "min_quality": 60, "close_warn_min": 15, "opp_conf": 85,
 }
 USD_SAR = 3.75
 CUR = {"owner": "SAR"}  # عملة رسائل المالك — يختارها من إعدادات التطبيق
@@ -1549,10 +1549,16 @@ def cycle(prev, fund, test=False):
                                else f" · 🧠 مدعوم: نجح {tn_['rate']}% من آخر {tn_['n']}")
                 q = clamp(q)
                 status = "buy" if q >= S["min_quality"] else "wait"
+                # التأكيد: احتمال النموذج يوصل هدفك قبل الوقف — ما ننبه إلا لو وصل الحد (افتراضي 85%)
+                minc = float(S.get("opp_conf") or 85)
+                g_ = (md_t or {}).get("tg") or {}
+                ok_rows = [r for r in (g_.get("rows") or []) if r["p"] >= minc and r["ev"] > 0]
+                conf_pick = max(ok_rows, key=lambda r: r["c"]) if ok_rows else None
+                best_p = max([r["p"] for r in (g_.get("rows") or [])] or [None]) if g_ else None
                 setup = {"key": key, "name": strategies.NAMES[key], "reason": reason, "quality": q,
-                         "rate": rate, "n": bt[key]["n"]}
+                         "rate": rate, "n": bt[key]["n"], "conf": best_p, "conf_ok": bool(conf_pick), "conf_min": minc}
                 k = f"{t}|setup|{c1[i]['t']}"
-                if status == "buy" and k not in alerts:
+                if status == "buy" and k not in alerts and conf_pick:
                     alerts[k] = now.isoformat(timespec="seconds")
                     use_best = best and best["ev"] > 0 and best["n"] >= 15
                     dt_, ds_ = tp_for(S, t, suggest)
@@ -1573,9 +1579,10 @@ def cycle(prev, fund, test=False):
                     if r_b["n"] >= 5 and r_disp["rate"] is not None:
                         tag = "وقته المفضل" if r_b["rate"] >= r_disp["rate"] + 5 else "وقت أضعف" if r_b["rate"] <= r_disp["rate"] - 5 else "وقت عادي"
                         lines.append(f"⏰ {tag} ({history.bucket_name(bk)}: {r_b['rate']}% من {times_ar(r_b['n'])})")
+                    lines.append(f"✅ مؤكدة {conf_pick['p']}%: احتمال يوصل +{conf_pick['c']}¢ قبل الوقف (حسب النموذج)")
                     lines.append(f"🟢 ادخل عند {fmt(price)}$")
-                    lines.append(f"🎯 بيع عند {fmt(price * (1 + dt_ / 100))}$ (+{dt_}%)")
-                    lines.append(f"🛑 الوقف {fmt(price * (1 - ds_ / 100))}$ (−{ds_}%)" + (" · مقترحة للسهم" if use_best else ""))
+                    lines.append(f"🎯 بيع عند {fmt(price + conf_pick['c'] / 100)}$ (+{conf_pick['c']}¢)")
+                    lines.append(f"🛑 الوقف {fmt(price * (1 - learn.STOP_PCT / 100))}$ (−{learn.STOP_PCT}%)")
                     if r_disp["min_to_tgt"]:
                         lines.append(f"⏱ يوصل الهدف عادة خلال {r_disp['min_to_tgt']} دقيقة")
                     try:
@@ -1584,13 +1591,7 @@ def cycle(prev, fund, test=False):
                             lines.append(f"{mm_['v']} · السوق {mm_['q']:+.2f}%" + (f" · الرقائق {mm_['x']:+.2f}%" if mm_['x'] is not None else ""))
                     except Exception:
                         pass
-                    try:
-                        g_ = (md_t or {}).get("tg") or {}
-                        b_ = next((r for r in g_.get("rows") or [] if r["c"] == g_.get("best")), None)
-                        if b_:
-                            lines.append(f"🧠 أفضل هدف حسب النموذج: +{b_['c']}¢ ({fmt(g_['sell'])}$) · احتمال {b_['p']}% قبل الوقف")
-                    except Exception:
-                        pass
+
                     if res_lvl:
                         lines.append(f"🧱 مقاومة قريبة {fmt(res_lvl[0])}$ (لمسها {times_ar(res_lvl[1])})")
                     if us_ and us_["n"] >= 5:
