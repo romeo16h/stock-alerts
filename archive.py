@@ -168,6 +168,9 @@ def _ensure_branch():
 
 def save():
     """يرفع الملفات اللي تغيّرت. يرجع عددها."""
+    if not _ctx["key"] and not _ctx["offline"]:
+        _ctx["log"]("STATE_KEY مو موجود — أوقفت حفظ الأرشيف عشان ما يطلع بدون تشفير")
+        return 0
     n = 0
     for t, m in sorted(DIRTY):
         body = _enc(ARCH[t][m])
