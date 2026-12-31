@@ -247,7 +247,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
 <button class="sec fold" data-fold="teamall" aria-expanded="false"><span>👥 صفقات الفريق (آخر 7 أيام)</span><span class="car">▾</span></button>
 <div class="fbody" data-fb="teamall"><div id="teamAll"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">111</span> · 26 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">112</span> · 31 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="cmp" hidden>
 <div class="sec">⚖️ قارن بين الأسهم</div>
@@ -296,6 +296,7 @@ async function decObj(o,pw){const pt=await crypto.subtle.decrypt({name:"AES-GCM"
 async function openBox(o){if(!isEnc(o))return o;if(!pass())return null;try{BADPASS=false;return await decObj(o,pass())}catch(e){BADPASS=true;return null}}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl=u=>{try{const x=new URL(String(u||""));return["http:","https:"].includes(x.protocol)?x.href:"#"}catch(e){return"#"}};
 const f2=(x,d=2)=>x==null||isNaN(x)?"-":Number(x).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
 const f0=x=>x==null||isNaN(x)?"-":Math.round(x).toLocaleString("en-US");
 const N=x=>`<span class="n">${x}</span>`;
@@ -362,11 +363,12 @@ async function saveState(msg,quiet){
   setPending(true);
   render();
   if(!tok()){toast("انحفظ على جوالك فقط — أضف مفتاح GitHub من الإعدادات عشان يوصل للحارس");return}
+  if(!pass()){toast("انحفظ على جوالك فقط — حط كلمة سر الصفقات من ⚙︎ عشان ينحفظ مشفّر");return}
   if(LOCKED){toast("الصفقات مقفلة — اكتب كلمة السر الصحيحة من ⚙︎ أول");return}
   for(let a=0;a<2;a++){
     try{
       if(!SHA)await ensureBranch();
-      const payload=pass()?await encObj(STATE,pass()):STATE;
+      const payload=await encObj(STATE,pass());
       const body={message:pass()?`تحديث ${USER.id}`:msg,content:b64(JSON.stringify(payload)),branch:"state"};if(SHA)body.sha=SHA;
       const r=await fetch(`${API}/contents/${USER.file}`,{method:"PUT",headers:hdr(false),body:JSON.stringify(body)});
       if(r.status===409||r.status===422){const g=await fetch(`${API}/contents/${USER.file}?ref=state`,{headers:hdr(false),cache:"no-cache"});if(g.ok)SHA=(await g.json()).sha;continue}
@@ -550,7 +552,7 @@ function cmpShow(x){const out=$("#cmpOut");if(!out)return;if(!x||!x.rows){out.in
     <div class="mlog" data-cn="1" style="margin-top:10px">📰 عقود وأخبار <span style="float:left">${CMP_NEWS?"▴":"▾"}</span></div>
     ${CMP_NEWS?`<div class="mdet">${T.map(t=>{const n=nw[t]||{},L=(n.contracts||[]).length?n.contracts:n.latest||[];
       return `<div style="font-weight:700;margin:6px 0 2px">${esc(t)} <span class="mut" style="font-weight:400;font-size:12px">${(n.contracts||[]).length?"· عقود وصفقات":"· آخر الأخبار"}</span></div>
-      ${L.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener" style="display:block;color:var(--tx);text-decoration:none;padding:5px 0;border-top:1px solid var(--line);font-size:13px">${esc(a.title)}<div class="mut" style="font-size:11px">${esc(a.t)} · ${esc(a.src||"")}</div></a>`).join("")||`<div class="mut" style="font-size:13px">ما فيه</div>`}`}).join("")}</div>`:""}
+      ${L.map(a=>`<a href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener" style="display:block;color:var(--tx);text-decoration:none;padding:5px 0;border-top:1px solid var(--line);font-size:13px">${esc(a.title)}<div class="mut" style="font-size:11px">${esc(a.t)} · ${esc(a.src||"")}</div></a>`).join("")||`<div class="mut" style="font-size:13px">ما فيه</div>`}`}).join("")}</div>`:""}
     <div class="mut" style="font-size:11px;margin-top:8px;text-align:center">من بيانات Finviz · أرقام للمقارنة وليست توصية · القرار لك</div></div>`;
   out.querySelectorAll("[data-cr]").forEach(tr=>tr.onclick=e=>{if(e.target.closest("[data-fvz]"))return;CMP_OPEN=CMP_OPEN===tr.dataset.cr?null:tr.dataset.cr;cmpShow(x)});
   const cn=out.querySelector("[data-cn]");if(cn)cn.onclick=()=>{CMP_NEWS=!CMP_NEWS;cmpShow(x)}}
@@ -1252,7 +1254,7 @@ function learnSheet(who){const T=DATA?.team_learn||{},me=USER.id,own=isOwner();w
 function showNews(x){const s=x.news,M_={pos:["🟢 إيجابي","var(--g)","var(--gbg)"],neg:["🔴 سلبي","var(--r)","rgba(240,93,93,.13)"],mixed:["🟡 مختلط","#f2c14e","rgba(242,193,78,.13)"]}[s.mood];
   const tag=t=>({pos:`<span style="font-size:11px;border-radius:6px;padding:1px 6px;background:var(--gbg);color:var(--g)">إيجابي</span>`,neg:`<span style="font-size:11px;border-radius:6px;padding:1px 6px;background:rgba(240,93,93,.13);color:var(--r)">سلبي</span>`,neu:`<span style="font-size:11px;border-radius:6px;padding:1px 6px;background:var(--card2);color:var(--mut)">محايد</span>`})[t];
   const ago=t=>agoAr(Date.now()-new Date(t));
-  const item=n=>`<a href="${esc(n.url)}" target="_blank" rel="noopener" style="display:block;border-top:1px solid var(--line);padding:8px 0;color:inherit;text-decoration:none">
+  const item=n=>`<a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener" style="display:block;border-top:1px solid var(--line);padding:8px 0;color:inherit;text-decoration:none">
       <div dir="ltr" style="text-align:left;font-size:14px;line-height:1.45">${esc(n.title)}</div>
       <div class="mut" style="font-size:12px;margin-top:3px">${esc(n.source)} · ${ago(n.t)} ${tag(n.sent)}</div></a>`;
   openSheet(`<div class="row"><span class="sym">📰 ${FZ(x.ticker)}</span><button class="mut" id="x">إغلاق</button></div>
@@ -1330,7 +1332,7 @@ async function chPoll(){if(!USER||!tok()||!pass())return false;let ch=false;
 function chAll(){const a=[];for(const u of USERS)for(const m of (u.id===USER.id?CH.mine:CH.box[u.id]||{msgs:[]}).msgs||[])a.push({...m,u:u.id});return a.sort((x,y)=>x.t<y.t?-1:1)}
 function chUnread(){const r=CH.mine.read||"";return chAll().filter(m=>m.u!==USER.id&&!m.del&&m.t>r).length}
 function chBadge(){const b=$("#chatN");if(!b)return;const n=isOwner()?WQN:0;b.hidden=!n;b.textContent=n>99?"99+":n;const c=$("#tsChatN");if(c)c.textContent=chUnread()?`· ${chUnread()}`:""}
-async function chSave(){CH.dirty=true;
+async function chSave(){if(!pass())return false;CH.dirty=true;
   for(let k=0;k<3;k++){try{
     const g=await fetch(`${API}/contents/${chFile(USER.id)}?ref=state&_=${Date.now()}`,{headers:hdr(false),cache:"no-store"});
     const sha=g.ok?(await g.json()).sha:null;
@@ -1341,6 +1343,7 @@ async function chSave(){CH.dirty=true;
     await new Promise(r=>setTimeout(r,800))}
   CH.dirty=false;return false}
 async function chMedia(id,mime,dataB64){
+  if(!pass())return false;
   const body={message:"chat media",branch:"state",content:b64(JSON.stringify(await encObj({mime,d:dataB64},pass())))};
   const r=await fetch(`${API}/contents/chatm_${id}.json`,{method:"PUT",headers:hdr(false),body:JSON.stringify(body)});return r.ok}
 async function chGetMedia(id){if(CH.media[id])return CH.media[id];
@@ -1510,7 +1513,7 @@ function showAnalysisCmp(x){const t=x.ticker,F=x.fin||null,inW=watchList().inclu
     <table class="ctab">${body}</table>
     ${NT.length?`<div class="cnotes"><div style="font-weight:700;margin-bottom:4px">📝 ملاحظات</div>${NT.map(n=>`<div class="cnl">${n}</div>`).join("")}</div>`:""}
     ${F?`<div class="mlog" data-an="1" style="margin-top:10px">📰 عقود وأخبار <span style="float:left">${AN_NEWS?"▴":"▾"}</span></div>
-    ${AN_NEWS?`<div class="mdet">${L.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener" style="display:block;color:var(--tx);text-decoration:none;padding:5px 0;border-top:1px solid var(--line);font-size:13px">${esc(a.title)}<div class="mut" style="font-size:11px">${esc(a.t)} · ${esc(a.src||"")}</div></a>`).join("")||`<div class="mut" style="font-size:13px">ما فيه</div>`}</div>`:""}`:""}
+    ${AN_NEWS?`<div class="mdet">${L.map(a=>`<a href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener" style="display:block;color:var(--tx);text-decoration:none;padding:5px 0;border-top:1px solid var(--line);font-size:13px">${esc(a.title)}<div class="mut" style="font-size:11px">${esc(a.t)} · ${esc(a.src||"")}</div></a>`).join("")||`<div class="mut" style="font-size:13px">ما فيه</div>`}</div>`:""}`:""}
     ${earnRow(x.earnings_next)}
     <div class="grid2" style="margin-top:12px">
       ${!inW&&watchList().length<MAX_TICKERS?`<button class="btn bg" id="addW">＋ أضفه للرادار</button>`:`<div class="mut" style="display:flex;align-items:center;justify-content:center;font-size:13px">${inW?"✓ في رادارك":""}</div>`}
@@ -2017,14 +2020,15 @@ function tvSrc(sym){const light=document.documentElement.classList.contains("lig
 function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("div");o.id="tv";
   const ivs=[["1","1د"],["5","5د"],["15","15د"],["60","ساعة"],["D","يوم"]];
   o.innerHTML=`<div class="tvh"><b class="sym">📈 ${FZ(sym)}</b><div class="tviv">${ivs.map(([v,l])=>`<button data-iv="${v}" class="${v===TV_IV?"on":""}">${l}</button>`).join("")}</div><button class="mut" id="tvX">إغلاق</button></div>
-  <iframe id="tvF" src="${tvSrc(sym)}" allowtransparency="true" frameborder="0"></iframe>
+  <iframe id="tvF" title="شارت TradingView" referrerpolicy="strict-origin-when-cross-origin" src="${tvSrc(sym)}" allowtransparency="true" frameborder="0"></iframe>
   <div class="mut tvn">بيانات TradingView · قد تتأخر عن السوق</div>`;
   document.body.appendChild(o);
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=111;
+const APP_VER=112;
 const NEWS_LOG={
+  112:{title:"وش الجديد",items:["🔒 حماية أقوى: التطبيق ما عاد يحفظ أو يرسل أي بيانات بدون تشفير إذا كلمة سر الصفقات مو موجودة","🧪 إصلاحات دقة في حساب المؤشرات ونتائج الإعدادات، واختبارات آلية جديدة"]},
   111:{title:"وش الجديد",items:["✅ تنبيه الفرصة ما يجيك إلا لو مؤكدة: احتمال النموذج يوصل هدفك قبل الوقف 85% أو أكثر (تقدر تغيّر النسبة من ⚙︎)","📡 في الرادار: «فرصة ✓87%» يعني مؤكدة، و«غير مؤكدة» يعني ما وصلت الحد وما ينرسل لها تنبيه"]},
   110:{title:"وش الجديد",items:["🔴 «بيع بخسارة» وتنبيه الوقف ما يجونك إلا لو رجوع السعر لمتوسطك غير متوقع قبل نهاية الشهر — وإلا يقولك انتظر مع نسبة رجوعه تاريخيًا"]},
   109:{title:"وش الجديد",items:["🔎 تحليل السهم صار بنفس تصميم المقارنة: الحكم فوق، وجدول فني ومالي (✓ قوة · ✗ ضعف)، واضغط أي سطر لتفاصيله، وملاحظات وعقود وأخبار"]},
