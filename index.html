@@ -206,7 +206,7 @@ footer{text-align:center;margin-top:20px}
 </head>
 <body>
 <div id="pick" style="position:fixed;inset:0;background:var(--bg);z-index:30;display:flex;flex-direction:column;justify-content:center;padding:24px">
-  <div style="text-align:center;margin-bottom:28px"><div style="font-size:22px;font-weight:700">رادار الأسهم</div><div class="mut" style="margin-top:6px">اختر الحساب</div></div>
+  <div style="text-align:center;margin-bottom:28px"><svg viewBox="60 60 400 380" role="img" aria-label="رادار الأسهم" style="width:120px;height:114px;display:block;margin:0 auto"><g stroke-linecap="round"><line x1="150" y1="200" x2="150" y2="360" stroke="var(--r)" stroke-width="12"/><rect x="122" y="232" width="56" height="96" rx="10" fill="var(--r)"/><line x1="250" y1="150" x2="250" y2="320" stroke="var(--g)" stroke-width="12"/><rect x="222" y="178" width="56" height="112" rx="10" fill="var(--g)"/><line x1="350" y1="96" x2="350" y2="270" stroke="var(--g)" stroke-width="12"/><rect x="322" y="122" width="56" height="120" rx="10" fill="var(--g)"/></g><path d="M96 404 C 220 400 330 340 404 196" fill="none" stroke="#e7b84b" stroke-width="24" stroke-linecap="round"/><path d="M362 214 L 412 176 L 424 238 Z" fill="#e7b84b" stroke="#e7b84b" stroke-width="12" stroke-linejoin="round"/></svg><div class="mut" style="margin-top:10px">اختر الحساب</div></div>
   <div id="pickList" style="display:grid;gap:12px"></div>
 </div>
 <header>
@@ -247,7 +247,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
 <button class="sec fold" data-fold="teamall" aria-expanded="false"><span>👥 صفقات الفريق (آخر 7 أيام)</span><span class="car">▾</span></button>
 <div class="fbody" data-fb="teamall"><div id="teamAll"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">112</span> · 31 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">113</span> · 31 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="cmp" hidden>
 <div class="sec">⚖️ قارن بين الأسهم</div>
@@ -2026,8 +2026,9 @@ function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("di
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=112;
+const APP_VER=113;
 const NEWS_LOG={
+  113:{title:"وش الجديد",items:["🎨 صفحة اختيار الحساب صار فيها شعار التطبيق بدل الاسم"]},
   112:{title:"وش الجديد",items:["🔒 حماية أقوى: التطبيق ما عاد يحفظ أو يرسل أي بيانات بدون تشفير إذا كلمة سر الصفقات مو موجودة","🧪 إصلاحات دقة في حساب المؤشرات ونتائج الإعدادات، واختبارات آلية جديدة"]},
   111:{title:"وش الجديد",items:["✅ تنبيه الفرصة ما يجيك إلا لو مؤكدة: احتمال النموذج يوصل هدفك قبل الوقف 85% أو أكثر (تقدر تغيّر النسبة من ⚙︎)","📡 في الرادار: «فرصة ✓87%» يعني مؤكدة، و«غير مؤكدة» يعني ما وصلت الحد وما ينرسل لها تنبيه"]},
   110:{title:"وش الجديد",items:["🔴 «بيع بخسارة» وتنبيه الوقف ما يجونك إلا لو رجوع السعر لمتوسطك غير متوقع قبل نهاية الشهر — وإلا يقولك انتظر مع نسبة رجوعه تاريخيًا"]},
