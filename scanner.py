@@ -2359,33 +2359,6 @@ def read_box(fname):
         return None
 
 
-def run_chat_notify():
-    """رسالة جديدة في شات الفريق: نبلّغ الباقين (تيليجرام/إشعار التطبيق حسب اختيار كل واحد)."""
-    uid, mid = os.environ.get("PRESENCE_USER", ""), os.environ.get("REQ_ID", "")
-    US = users()
-    u = next((x for x in US if x["id"] == uid), None)
-    box = read_box(f"chat_{uid}.json") if u else None
-    m = next((x for x in (box or {}).get("msgs", []) if x.get("id") == mid), None)
-    if not m or m.get("del"):
-        log("الشات: ما لقيت الرسالة")
-        return
-    c = m.get("card") or {}
-    body = (m.get("text") or "").strip() or ("📷 صورة" if m.get("img") else "🎙️ رسالة صوتية" if m.get("voice")
-                                            else f"📡 {c.get('sym', '')} · {c.get('price', '')}$" if c else "رسالة")
-    if m.get("text") and m.get("img"):
-        body = "📷 " + body
-    for v in US:
-        if v["id"] == uid:
-            continue
-        S = _route(v["id"])
-        if S.get("chat_notify") is False:
-            continue
-        deliver(v["id"], f"💬 {u['name']}: {body[:400]}")
-    log(f"الشات: بلّغت عن رسالة {u['name']}")
-
-
-
-
 SEMIS = {"NVDA", "AMD", "AVGO", "TSM", "MU", "INTC", "QCOM", "ARM", "SMCI", "MRVL", "ASML", "AMAT", "LRCX", "KLAC",
          "TXN", "ON", "NXPI", "ADI", "MCHP", "SOXL", "SOXX", "SMH"}
 
@@ -2900,8 +2873,8 @@ def main():
     if MODE == "tglink":
         run_tglink()
         return
-    if MODE == "chat":
-        run_chat_notify()
+    if MODE == "chat":  # الشات انشال — أي حدث قديم يُتجاهل
+        log("وضع chat ما عاد موجود — تجاهل")
         return
     if MODE == "presence":
         uid = os.environ.get("PRESENCE_USER", "")
