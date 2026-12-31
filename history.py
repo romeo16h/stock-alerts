@@ -49,6 +49,9 @@ def outcome(ind, i, tgt, stp, horizon=HORIZON):
     up, dn = e * (1 + tgt / 100), e * (1 - stp / 100)
     end = min(len(ind["close"]) - 1, i + horizon)
     for j in range(i + 1, end + 1):
+        if ind.get("t") and ind["t"][j][:10] != ind["t"][i][:10]:
+            end = j - 1
+            break
         if ind["low"][j] <= dn:
             return False, None, -stp
         if ind["high"][j] >= up:
@@ -61,6 +64,9 @@ def outcome(ind, i, tgt, stp, horizon=HORIZON):
 def excursions(ind, i, horizon=HORIZON):
     e = ind["close"][i]
     end = min(len(ind["close"]) - 1, i + horizon)
+    if ind.get("t"):
+        while end > i and ind["t"][end][:10] != ind["t"][i][:10]:
+            end -= 1
     if end <= i:
         return None, None
     mfe = max(ind["high"][i + 1:end + 1]) / e * 100 - 100
@@ -157,13 +163,16 @@ def add_odds(ind, drop_pct, tgt, stp, horizon=60, step=3):
     for k in range(30, n - 2, step):
         e = c[k]
         add_px = e * (1 - drop_pct / 100)
-        j = next((x for x in range(k + 1, min(n, k + HORIZON + 1)) if lo[x] <= add_px), None)
+        j = next((x for x in range(k + 1, min(n, k + HORIZON + 1))
+                  if lo[x] <= add_px and (not ind.get("t") or ind["t"][x][:10] == ind["t"][k][:10])), None)
         if j is None:
             continue
         avg = (e + add_px) / 2
         up, dn = avg * (1 + tgt / 100), avg * (1 - stp / 100)
         res = None
         for x in range(j + 1, min(n, j + horizon + 1)):
+            if ind.get("t") and ind["t"][x][:10] != ind["t"][j][:10]:
+                break
             if lo[x] <= dn:
                 res = False
                 break
