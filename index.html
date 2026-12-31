@@ -247,7 +247,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
 <button class="sec fold" data-fold="teamall" aria-expanded="false"><span>👥 صفقات الفريق (آخر 7 أيام)</span><span class="car">▾</span></button>
 <div class="fbody" data-fb="teamall"><div id="teamAll"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">113</span> · 31 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">114</span> · 31 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="cmp" hidden>
 <div class="sec">⚖️ قارن بين الأسهم</div>
@@ -567,8 +567,7 @@ function radarTiles(t,x,st,tp,tg,sp,buy){
     `<div class="kv"><span class="mut">🛑 الوقف</span>${N(f2(sp))} <span class="n dn">−${tp.stop_pct}%</span></div><div class="kv"><span class="mut">🎯 الهدف</span>${N(f2(tg))} <span class="n up">+${tp.target_pct}%</span></div><div class="mut" style="font-size:12px">${TP(t).tp_auto?"مقترح للسهم تلقائيًا":"يدوي من الإعدادات"} · لو دخلت بسعر ${N(f2(x.price))}</div>`);
   if(trd)T("trend","📈","الترند",`<span class="${trd.score>=2?"up":trd.score<=-2?"dn":""}">${trd.score>=2?"▲":trd.score<=-2?"▼":"◆"} ${esc(trd.label)}</span>`,trd.score>=2?"g":trd.score<=-2?"r":"y",
     (trd.why||[]).map(([k,s_])=>`<div style="display:flex;gap:8px;padding:3px 0;font-size:13px"><b style="color:${C(k)}">${I(k)}</b><span>${esc(s_)}</span></div>`).join(""));
-  T("model","🔮","النموذج 30د",md?`<span class="${md.p>=58?"up":md.p<=42?"dn":""}">${N(md.p+"%")} يطلع</span>`:(F.fc?esc(F.fc.label):"—"),md?(md.p>=58?"g":md.p<=42?"r":"y"):"",
-    (F.fc?`<div class="prof" style="grid-template-columns:repeat(${F.fc.items.length},1fr)">${F.fc.items.map(f=>`<div><div class="l">بعد ${f.h} د</div><div class="v n ${f.up>=55?"up":f.up<=45?"dn":""}">${f.up}%</div><div class="s">احتمال يطلع</div></div>`).join("")}</div>`:"")+(md?modelBlock(md,1):`<div class="mut" style="font-size:13px">النموذج يتدرّب…</div>`)+accLine(F.acc));
+  T("tgtprob","🎯","الهدف قبل الوقف",bt?`<span class="${bt.p>=70?"up":""}">${N(bt.p+"%")} <span class="mut" style="font-size:11px">+${bt.c}¢</span></span>`:(g?`<span class="dn">ولا هدف يستاهل</span>`:"—"),bt?(bt.p>=70?"g":"y"):(g?"r":""),tgProbBlock(g,md));
   T("mkt","🌐","السوق",mm?`<span class="${mm.k==="own"?(mm.up?"up":"dn"):""}">${esc(mm.v.replace(/^\S+\s/,""))}</span>`:"—",mm?(mm.k==="flat"?"":(mm.up?"g":"r")):"",
     mm?mmLine(t,1)+`<div class="mut" style="font-size:12px;margin-top:6px">مقارنة حركة السهم من بداية اليوم بحركة السوق (QQQ)${mm.x!=null?" وقطاع الرقائق (SOXX)":""}.</div>`:`<div class="mut" style="font-size:13px">يظهر مع تحديث الماسح.</div>`);
   T("move","⚡","الحركة الحين",mv&&mv.strong?`<span class="${mv.dir==="up"?"up":"dn"}">${mv.dir==="up"?"🚀 قوية لفوق":"⚠️ قوية لتحت"}</span>`:`حجم ${N((iv.vol_ratio??"-")+"×")}`,mv&&mv.strong?(mv.dir==="up"?"g":"r"):(iv.vol_ratio>=1.5?"g":""),
@@ -599,6 +598,14 @@ function radarTiles(t,x,st,tp,tg,sp,buy){
     html+=row.map(z=>`<div class="mt ${z.c}${op===z.k?" on":""}" data-rt="${esc(t)}|${z.k}"><span>${z.ic} ${z.l}</span><b>${z.v}</b></div>`).join("");
     const o=row.find(z=>z.k===op);if(o)html+=`<div class="mdet rdet" style="grid-column:1/-1">${o.d}</div>`}
   return `<div class="mg" style="margin-top:10px">${html}</div><div class="mut" style="font-size:11px;margin-top:6px;text-align:center">اضغط أي مربع لتفاصيله</div>`}
+function tgProbBlock(g,md){if(!g||!g.rows||!g.rows.length)return`<div class="mut" style="font-size:13px">يظهر لما يتدرّب النموذج على السهم.</div>`;
+  const b=g.rows.find(r=>r.c===g.best);
+  return`<div class="row"><span style="font-weight:700">🎯 احتمال الهدف قبل الوقف</span><span class="mut" style="font-size:12px">الوقف −0.5% · خلال 30د</span></div>
+  ${b?`<div style="font-size:14px;margin:4px 0">الأفضل <b class="n up">+${b.c}¢</b> باحتمال <b class="n">${b.p}%</b> يوصل قبل الوقف — بيع عند <b class="n">${N(f2(g.sell))}$</b> والوقف <b class="n">${N(f2(g.stop))}$</b></div>`
+  :`<div style="font-size:14px;margin:4px 0;color:var(--r)">⚠️ ولا هدف يستاهل الحين — احتمال الوقف أعلى من الربح المتوقع</div>`}
+  ${g.rows.map(r=>`<div class="kv"><span class="mut">هدف +${r.c}¢ قبل الوقف</span><b class="n" style="color:${r.p>=70?"var(--g)":r.p>=50?"#b7791f":"var(--r)"}">${r.p}%</b></div>`).join("")}
+  ${md&&md.drivers&&md.drivers.length?`<div style="font-size:13px;margin-top:6px">أكثر شي مأثر الحين: ${md.drivers.map(([n,k])=>`<span style="color:${k==="ok"?"var(--g)":"var(--r)"}">${k==="ok"?"▲":"▼"} ${esc(n)}</span>`).join(" · ")}</div>`:""}
+  <div class="mut" style="font-size:12px;margin-top:4px">من النموذج المتعلم${md?` المتدرّب على ${md.n} حالة من ${md.days} يوم`:""} — احتمال وليس ضمانًا.</div>`}
 function tgBlock(g){if(!g||!g.rows||!g.rows.length)return"";
   const b=g.rows.find(r=>r.c===g.best);
   const chip=r=>{const ok=r.p>=55,w=r.p<40;return`<span class="tgc" style="background:${ok?"var(--gbg,rgba(29,158,117,.14))":w?"rgba(226,75,74,.12)":"rgba(239,159,39,.16)"};color:${ok?"var(--g)":w?"var(--r)":"#b7791f"}">+${r.c}¢ · ${r.p}%</span>`};
@@ -659,7 +666,7 @@ function monitorSheet(t){const p=posCalc(t);if(!p){MON_T=null;closeSheet();retur
     <div class="row mut" style="font-size:13px"><span>الوقف ${N(f2(p.stop))} · باقي له <b class="${dS<0.2?"dn":""}">${N(dS.toFixed(2)+"%")}</b></span><span>الهدف ${N(f2(p.tgt))} · باقي له ${N(dT.toFixed(2)+"%")}</span></div>`);
   const trd=m?.trend;
   T("trend","📈","الترند",trd?`<span class="${trd.score>=2?"up":trd.score<=-2?"dn":""}">${trd.score>=2?"▲":trd.score<=-2?"▼":"◆"} ${esc(trd.label)}</span>`:"—",trd?(trd.score>=2?"g":trd.score<=-2?"r":"y"):"",P.trend);
-  T("model","🔮","النموذج 30د",md?`<span class="${md.p>=58?"up":md.p<=42?"dn":""}">${N(md.p+"%")} يطلع</span>`:(m?.fc?esc(m.fc.label):"—"),md?(md.p>=58?"g":md.p<=42?"r":"y"):"",P.model||modelBlock(md,1));
+  T("tgtprob","🎯","الهدف قبل الوقف",bt?`<span class="${bt.p>=70?"up":""}">${N(bt.p+"%")} <span class="mut" style="font-size:11px">+${bt.c}¢</span></span>`:(g?`<span class="dn">ولا هدف يستاهل</span>`:"—"),bt?(bt.p>=70?"g":"y"):(g?"r":""),tgProbBlock(g,md));
   T("mkt","🌐","السوق",mm?`<span class="${mm.k==="own"?(mm.up?"up":"dn"):""}">${esc(mm.v.replace(/^\S+\s/,""))}</span>`:"—",mm?(mm.k==="own"?(mm.up?"g":"r"):mm.k==="flat"?"":(mm.up?"g":"r")):"",
     mm?mmLine(t,1)+`<div class="mut" style="font-size:12px;margin-top:6px">مقارنة حركة السهم من بداية اليوم بحركة السوق (QQQ)${mm.x!=null?" وقطاع الرقائق (SOXX)":""}. «خاص بالسهم» يعني السهم يتحرك لحاله بفرق واضح عن السوق.</div>`:`<div class="mut" style="font-size:13px">يظهر مع تحديث الماسح.</div>`);
   const mv=m?.move;
@@ -2026,8 +2033,9 @@ function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("di
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=113;
+const APP_VER=114;
 const NEWS_LOG={
+  114:{title:"وش الجديد",items:["🎯 مربع «النموذج 30د» صار «الهدف قبل الوقف»: احتمال يوصل السهم +20/+30/+50 سنت قبل وقف −0.5%، بدل توقع الاتجاه اللي كان قريب من العشوائي"]},
   113:{title:"وش الجديد",items:["🎨 صفحة اختيار الحساب صار فيها شعار التطبيق بدل الاسم"]},
   112:{title:"وش الجديد",items:["🔒 حماية أقوى: التطبيق ما عاد يحفظ أو يرسل أي بيانات بدون تشفير إذا كلمة سر الصفقات مو موجودة","🧪 إصلاحات دقة في حساب المؤشرات ونتائج الإعدادات، واختبارات آلية جديدة"]},
   111:{title:"وش الجديد",items:["✅ تنبيه الفرصة ما يجيك إلا لو مؤكدة: احتمال النموذج يوصل هدفك قبل الوقف 85% أو أكثر (تقدر تغيّر النسبة من ⚙︎)","📡 في الرادار: «فرصة ✓87%» يعني مؤكدة، و«غير مؤكدة» يعني ما وصلت الحد وما ينرسل لها تنبيه"]},
