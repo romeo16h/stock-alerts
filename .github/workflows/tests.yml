@@ -1,0 +1,25 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependency
+        run: pip install --quiet cryptography
+      - name: Compile Python
+        run: python -m compileall -q *.py tests
+      - name: Unit tests (offline, no secrets)
+        run: python -m unittest discover -s tests -v
+      - name: Check service worker syntax
+        run: node --check sw.js
