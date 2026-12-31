@@ -110,3 +110,86 @@ console.log(JSON.stringify(cases));"""
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModelHonestyTest(unittest.TestCase):
+    """v117: قياس نظيف، أهداف ATR، ثلاثي، EV بعد التكاليف، dedup، تقارير فرص صادقة."""
+
+    def test_split_days_no_leakage(self):
+        import datetime
+        import ml
+        days = [(datetime.date(2026, 1, 1) + datetime.timedelta(days=i)).isoformat()
+                for i in range(200)]
+        folds, hold = ml.split_days(days)
+        self.assertEqual(hold, days[-ml.HOLDOUT_DAYS])
+        self.assertEqual(len(folds), 3)
+        for tune_from, val_from, val_to in folds:
+            self.assertLess(tune_from, val_from)
+            self.assertLess(val_from, val_to)
+            self.assertLessEqual(val_to, hold)  # القياس ما يلمس المحجوب
+        self.assertEqual([f[1] for f in folds], sorted(f[1] for f in folds))
+
+    def test_tri_probabilities_sum_to_one(self):
+        import learn
+        import ml
+        import numpy as np
+        pt, ps, pn = learn.normalize_tri(0.9, 0.8)  # نموذجان قديمان متناقضان
+        self.assertAlmostEqual(pt + ps + pn, 1.0)
+        P = ml.apply_temperature(np.array([[0.1, 0.7, 0.2], [0.3, 0.3, 0.4]]), 2.0)
+        self.assertTrue(np.allclose(P.sum(1), 1.0))
+
+    def test_atr_targets_scale_with_volatility(self):
+        import learn
+        calm = learn.target_distances(100.0, 0.10)
+        wild = learn.target_distances(100.0, 0.40)
+        self.assertLess(calm[1]["c"], wild[1]["c"])
+        cheap = learn.target_distances(20.0, 0.10)
+        pricey = learn.target_distances(500.0, 0.10)
+        self.assertLessEqual(pricey[2]["pct"], 0.8)   # مقيدة كنسبة من السعر
+        self.assertGreaterEqual(cheap[0]["pct"], 0.08)
+
+    def test_expected_value_after_costs(self):
+        import learn
+        ev = learn.expected_value(0.6, 0.2, 30, 70, 140.0)
+        self.assertEqual(ev["ev"], 4.0)
+        self.assertLess(ev["ev_net"], ev["ev"])
+        self.assertAlmostEqual(ev["cost"], 5.6)  # 0.04% من 140$
+
+    def test_team_dedup(self):
+        import ml
+        all_ix, is_team = ml.dedup_team([1, 2, 3], [2, 4, 4])
+        self.assertEqual(all_ix, [1, 2, 3, 4])
+        self.assertEqual(is_team.tolist(), [False, True, False, True])
+
+    def _ind(self, bars):
+        return {"open": [b[0] for b in bars], "high": [b[1] for b in bars],
+                "low": [b[2] for b in bars], "close": [b[3] for b in bars],
+                "t": [b[4] for b in bars]}
+
+    def test_outcome_same_candle_stop_first_and_costs(self):
+        import history
+        bars = [(100, 100, 100, 100, "2026-12-30 09:30"),
+                (100, 101, 99, 100, "2026-12-30 09:31")]  # هدف ووقف بنفس الشمعة
+        r, _, ret = history.outcome(self._ind(bars), 0, tgt=0.5, stp=0.5)
+        self.assertIs(r, False)                       # محافظ: الوقف أول
+        self.assertAlmostEqual(ret, -0.5 - history.COST_PCT)
+
+    def test_outcome_entry_next_open_and_day_boundary(self):
+        import history
+        bars = [(100, 100, 100, 100, "2026-12-30 15:59"),
+                (110, 111, 109, 110, "2026-12-31 09:30")]  # قفزة اليوم التالي ما تنحسب
+        r, _, _ = history.outcome(self._ind(bars), 0, tgt=0.5, stp=0.5)
+        self.assertIsNone(r)
+        bars2 = [(100, 100, 100, 100, "2026-12-30 09:30"),
+                 (102, 102.6, 101.9, 102.5, "2026-12-30 09:31")]
+        r2, _, ret2 = history.outcome(self._ind(bars2), 0, tgt=0.5, stp=0.5)
+        self.assertIs(r2, True)                       # الدخول 102 لا إغلاق الإشارة 100
+        self.assertAlmostEqual(ret2, 0.5 - history.COST_PCT)
+
+    def test_occurrences_no_overlap(self):
+        import history
+        ind = indicators.compute_scalp(candles([100.0 + (i % 3) for i in range(200)]))
+        for key in ("pullback", "lower_band", "breakout"):
+            idx = history.occurrences(ind, key)
+            gaps = [b - a for a, b in zip(idx, idx[1:])]
+            self.assertTrue(all(g >= history.HORIZON for g in gaps), key)

@@ -984,14 +984,14 @@ def resolve_perf(perf, t, c1, horizon=30):
         for j in range(i + 1, len(c1)):
             if c1[j]["t"][:10] != p["bar"][:10] or j - i > horizon:
                 k = j - 1
-                p.update(res="time", pnl=round((c1[k]["close"] / e - 1) * 100, 3), mins=k - i)
+                p.update(res="time", pnl=round((c1[k]["close"] / e - 1) * 100 - history.COST_PCT, 3), mins=k - i)
                 break
             hi, lo = max(hi, c1[j]["high"]), min(lo, c1[j]["low"])
-            if c1[j]["low"] <= stp:
-                p.update(res="loss", pnl=-p["sp"], mins=j - i)
+            if c1[j]["low"] <= stp:  # الوقف قبل الهدف بنفس الشمعة (محافظ) + تكلفة تنفيذ
+                p.update(res="loss", pnl=round(-p["sp"] - history.COST_PCT, 3), mins=j - i)
                 break
             if c1[j]["high"] >= tgt:
-                p.update(res="win", pnl=p["tg"], mins=j - i)
+                p.update(res="win", pnl=round(p["tg"] - history.COST_PCT, 3), mins=j - i)
                 break
         if p["res"]:  # أقصى صعود وأقصى نزول بعد التنبيه
             p["mfe"], p["mae"] = round((hi / e - 1) * 100, 3), round((lo / e - 1) * 100, 3)
@@ -1023,8 +1023,10 @@ def suggest_tp(ind, c1, S):
     import research
     rows = research.grid(ind, c1, GRID_T, GRID_S, "setups")
     cur = next((r for r in rows if r["tg"] == S["target_pct"] and r["sp"] == S["stop_pct"]), None)
-    good = [r for r in rows if r["n"] >= 30 and r["ev"] > 0]
-    best = max(good, key=lambda r: r["ev"]) if good else None
+    # الاختيار على جزء الاختيار والاعتماد على القياس النظيف اللاحق (لا تفاؤل اختيار)
+    cand = [r for r in rows if r["n"] >= 15]
+    pick = max(cand, key=lambda r: r.get("ev_choose", r["ev"])) if cand else None
+    best = pick if pick and pick["ev"] > 0 else None
     return {"day": datetime.now(NY).date().isoformat(), "n": rows[0]["n"] if rows else 0,
             "best": best, "manual": cur, "top": sorted(rows, key=lambda r: -r["ev"])[:5]}
 
@@ -1079,6 +1081,7 @@ def long_for(t, c1, S):
 
 
 def model_now(t, c1, ind):
+    c1 = c1[:-1] if len(c1) > 60 else c1  # آخر شمعة مكتملة فقط — لا بيانات نصف شمعة
     if ml.ready():  # النموذج المتقدم (يتدرّب كل يوم في تشغيلة مستقلة)
         try:
             lb = archive.long_series(t, c1)[-3000:]
@@ -1092,7 +1095,7 @@ def model_now(t, c1, ind):
     if not M:
         return None
     try:
-        P = learn.prep(c1, ind)
+        P = learn.prep(c1, indicators.compute_scalp(c1))
         return learn.predict(M, P, LIVE.get("QQQ"), LIVE.get("SOXX"), NEWS_N.get(t))
     except Exception as e:
         log(f"{t}: تعذر توقع النموذج ({e})")
@@ -1552,16 +1555,24 @@ def cycle(prev, fund, test=False):
                                else f" · 🧠 مدعوم: نجح {tn_['rate']}% من آخر {tn_['n']}")
                 q = clamp(q)
                 status = "buy" if q >= S["min_quality"] else "wait"
-                # التأكيد: احتمال النموذج يوصل هدفك قبل الوقف — ما ننبه إلا لو وصل الحد (افتراضي 85%)
+                # التأكيد: احتمال معايَر يوصل الهدف قبل الوقف >= حد المستخدم (افتراضي 85%)
+                # وقيمة متوقعة موجبة بعد السبريد/الانزلاق؛ الاختيار بأعلى صافي EV لا أكبر هدف.
+                # غياب النموذج/البيانات = لا تنبيه (fail-safe) وتظهر الفرصة «غير مؤكدة».
                 minc = float(S.get("opp_conf") or 85)
                 g_ = (md_t or {}).get("tg") or {}
-                ok_rows = [r for r in (g_.get("rows") or []) if r["p"] >= minc and r["ev"] > 0]
-                conf_pick = max(ok_rows, key=lambda r: r["c"]) if ok_rows else None
+                ok_rows = [r for r in (g_.get("rows") or [])
+                           if r["p"] >= minc and r.get("ev_net", r.get("ev", 0)) > 0]
+                conf_pick = max(ok_rows, key=lambda r: r.get("ev_net", r.get("ev", 0))) if ok_rows else None
                 best_p = max([r["p"] for r in (g_.get("rows") or [])] or [None]) if g_ else None
                 setup = {"key": key, "name": strategies.NAMES[key], "reason": reason, "quality": q,
                          "rate": rate, "n": bt[key]["n"], "conf": best_p, "conf_ok": bool(conf_pick), "conf_min": minc}
                 k = f"{t}|setup|{c1[i]['t']}"
-                if status == "buy" and k not in alerts and conf_pick:
+                # منع الإزعاج: نفس السهم+الإعداد لا يتكرر قبل انتهاء فترة التهدئة
+                cooldown = float(CFG.get("alert_cooldown_minutes") or 30)
+                recent = any(kk.startswith(f"{t}|setup|") and
+                             (now - datetime.fromisoformat(vv)).total_seconds() < cooldown * 60
+                             for kk, vv in alerts.items() if kk != k)
+                if status == "buy" and k not in alerts and conf_pick and not recent:
                     alerts[k] = now.isoformat(timespec="seconds")
                     use_best = best and best["ev"] > 0 and best["n"] >= 15
                     dt_, ds_ = tp_for(S, t, suggest)
@@ -1582,7 +1593,8 @@ def cycle(prev, fund, test=False):
                     if r_b["n"] >= 5 and r_disp["rate"] is not None:
                         tag = "وقته المفضل" if r_b["rate"] >= r_disp["rate"] + 5 else "وقت أضعف" if r_b["rate"] <= r_disp["rate"] - 5 else "وقت عادي"
                         lines.append(f"⏰ {tag} ({history.bucket_name(bk)}: {r_b['rate']}% من {times_ar(r_b['n'])})")
-                    lines.append(f"✅ مؤكدة {conf_pick['p']}%: احتمال يوصل +{conf_pick['c']}¢ قبل الوقف (حسب النموذج)")
+                    lines.append(f"✅ مؤكدة {conf_pick['p']}%: احتمال يوصل +{conf_pick['c']}¢ قبل الوقف"
+                                 f" (وقف {conf_pick.get('s', '—')}% · صافي قيمة متوقعة {conf_pick.get('ev_net', conf_pick.get('ev')):+}¢ بعد التكاليف)")
                     lines.append(f"🟢 ادخل عند {fmt(price)}$")
                     lines.append(f"🎯 بيع عند {fmt(price + conf_pick['c'] / 100)}$ (+{conf_pick['c']}¢)")
                     lines.append(f"🛑 الوقف {fmt(price * (1 - learn.STOP_PCT / 100))}$ (−{learn.STOP_PCT}%)")
@@ -2465,6 +2477,7 @@ def run_train():
         if P is not None:
             series[t] = (P, news.get(t))
     def old_cmp(cut):
+        """مقارنة النموذج القديم على المحجوب نفسه: ضبط قبل المحجوب وقياس عليه فقط."""
         out = {}
         for t in watched:
             if t not in series:
@@ -2474,11 +2487,16 @@ def run_train():
             if len(y) < 500:
                 continue
             d = np.array(d)
-            tr, va = d < cut, d >= cut
-            if tr.sum() < 300 or va.sum() < 100:
+            days_ = sorted(set(d[d < cut]))
+            if len(days_) < 20:
                 continue
-            b0, trees, br = learn._boost(X[tr], y[tr], learn.ROUNDS, X[va], y[va])
-            p = learn._score({"b0": b0, "trees": trees[:max(br, 10)]}, X[va])
+            tune_from = days_[int(len(days_) * 0.8)]
+            tr, tu, va = d < tune_from, (d >= tune_from) & (d < cut), d >= cut
+            if tr.sum() < 300 or tu.sum() < 100 or va.sum() < 100:
+                continue
+            _, _, br = learn._boost(X[tr], y[tr], learn.ROUNDS, X[tu], y[tu])
+            b0, trees, _ = learn._boost(X[d < cut], y[d < cut], max(br, 10))
+            p = learn._score({"b0": b0, "trees": trees}, X[va])
             out[t] = ml._acc(y[va], p)
         return out
     obj = ml.train(series, ctx, pts, log, watched=watched, old_cmp=old_cmp)
@@ -2488,8 +2506,15 @@ def run_train():
                  f"📚 {obj['meta']['n']:,} حالة من {len(obj['meta']['tids'])} سهم · {obj['meta']['days']} يوم",
                  f"🌳 {obj['meta']['params']['max_leaf_nodes']} ورقة لكل شجرة"]
         up = (mt["labels"].get("up") or {}).get("acc") or {}
-        if up:
-            lines.append(f"🎯 دقته على آخر {ml.VAL_DAYS} يوم ما شافها: {up.get('hit')}% ({up.get('n')} توقع واثق)")
+        clean = mt.get("clean") or {}
+        hold_up = (clean.get("holdout") or {}).get("up") or {}
+        if hold_up.get("auc") is not None:
+            lines.append(f"🔒 قياس نظيف على آخر {ml.HOLDOUT_DAYS} يوم محجوبة: AUC {hold_up['auc']}"
+                         + (f" · دقة الواثق {up.get('hit')}% ({up.get('n')})" if up else ""))
+        wf = [f["labels"]["up"]["auc"] for f in clean.get("folds", [])
+              if (f.get("labels", {}).get("up") or {}).get("auc") is not None]
+        if wf:
+            lines.append(f"📏 walk-forward: AUC متوسط {sum(wf) / len(wf):.3f} على {len(wf)} نوافذ")
         for t, a in (mt.get("old") or {}).items():
             new = (mt["tickers"].get(t) or {}).get("acc") or {}
             if a and new:

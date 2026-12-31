@@ -1,5 +1,11 @@
-"""بحث: نختبر إعدادات دخول مرشحة على شموع الدقيقة الحقيقية (آخر أسبوعين) قبل ما نضيفها للرادار."""
+"""بحث: نختبر إعدادات دخول مرشحة على شموع الدقيقة الحقيقية (آخر أسبوعين) قبل ما نضيفها للرادار.
+
+قواعد صدق (v117): دخول بافتتاح الشمعة التالية، الوقف قبل الهدف بنفس الشمعة،
+خصم سبريد/انزلاق تقديري، إشارات غير متداخلة، واختيار هدف/وقف على أول 60%
+وقياسه على آخر 40% لم يلمسها الاختيار."""
 import strategies
+
+COST_PCT = 0.04
 
 
 def _ok(*v):
@@ -68,8 +74,25 @@ CANDS = {
 }
 
 
-def evaluate(ind, c1, tg, sp, horizon=30, gap=5):
-    """لكل إعداد: كم مرة ظهر داخل الجلسة، ونسبة الهدف قبل الوقف، ومتوسط الربح بالنسبة."""
+def _outcome(c1, i, tg, sp, horizon):
+    """(نتيجة True/False/None, عائد % صافي, دقائق) بدخول افتتاح الشمعة التالية."""
+    if i + 1 >= len(c1) or c1[i + 1]["t"][:10] != c1[i]["t"][:10]:
+        return None, 0.0, 0
+    e = c1[i + 1]["open"]
+    k = i + 1
+    for j in range(i + 1, min(len(c1), i + 1 + horizon)):
+        if c1[j]["t"][:10] != c1[i]["t"][:10]:
+            break
+        k = j
+        if c1[j]["low"] <= e * (1 - sp / 100):
+            return False, -sp - COST_PCT, j - i
+        if c1[j]["high"] >= e * (1 + tg / 100):
+            return True, tg - COST_PCT, j - i
+    return None, (c1[k]["close"] / e - 1) * 100 - COST_PCT, k - i
+
+
+def evaluate(ind, c1, tg, sp, horizon=30, gap=30):
+    """لكل إعداد: كم مرة ظهر داخل الجلسة، ونسبة الهدف قبل الوقف، ومتوسط الربح الصافي."""
     out = {}
     for name, fn in CANDS.items():
         n = w = 0
@@ -81,31 +104,17 @@ def evaluate(ind, c1, tg, sp, horizon=30, gap=5):
             if i - last < gap or not fn(ind, i):
                 continue
             last = i
-            e = c1[i]["close"]
-            res = None
-            for j in range(i + 1, i + 1 + horizon):
-                if c1[j]["t"][:10] != c1[i]["t"][:10]:
-                    break
-                if c1[j]["low"] <= e * (1 - sp / 100):
-                    res = False
-                    break
-                if c1[j]["high"] >= e * (1 + tg / 100):
-                    res = True
-                    break
-            if res is None:
-                k = min(i + horizon, len(c1) - 1)
-                pnl += (c1[k]["close"] / e - 1) * 100
-                n += 1
-                continue
+            res, ret, _ = _outcome(c1, i, tg, sp, horizon)
             n += 1
-            w += res
-            pnl += tg if res else -sp
+            w += bool(res)
+            pnl += ret
         out[name] = {"n": n, "rate": round(100 * w / n) if n else None, "ev": round(pnl / n, 3) if n else None}
     return out
 
 
-def grid(ind, c1, targets, stops, signal="setups", horizon=30, gap=5):
-    """كل تركيبة هدف/وقف: نسبة النجاح ومتوسط الربح لكل صفقة (والصفقة اللي ما حسمت تنقفل بعد 30 دقيقة)."""
+def grid(ind, c1, targets, stops, signal="setups", horizon=30, gap=30):
+    """كل تركيبة هدف/وقف: ev_choose على أول 60% من الإشارات وev (نظيف) على آخر 40%.
+    الاختيار يكون بـev_choose والاعتماد على ev النظيف، فلا اختيار وقياس على نفس البيانات."""
     sig = (lambda i: bool(strategies.scan(ind, i)) and strategies.scan(ind, i)[0] != "avoid") if signal == "setups" else (lambda i: True)
     entries, last = [], -999
     for i in range(30, len(c1) - horizon):
@@ -113,32 +122,25 @@ def grid(ind, c1, targets, stops, signal="setups", horizon=30, gap=5):
             continue
         last = i
         entries.append(i)
+    cut = int(len(entries) * 0.6)
     rows = []
     for tg in targets:
         for sp in stops:
-            w = l = 0
-            pnl, mins = 0.0, 0
-            for i in entries:
-                e, res = c1[i]["close"], None
-                for j in range(i + 1, i + 1 + horizon):
-                    if c1[j]["t"][:10] != c1[i]["t"][:10]:
-                        break
-                    if c1[j]["low"] <= e * (1 - sp / 100):
-                        res, k = False, j
-                        break
-                    if c1[j]["high"] >= e * (1 + tg / 100):
-                        res, k = True, j
-                        break
-                if res is None:
-                    k = min(i + horizon, len(c1) - 1)
-                    pnl += (c1[k]["close"] / e - 1) * 100
-                else:
-                    w += res
-                    l += not res
-                    pnl += tg if res else -sp
-                mins += k - i
-            n = len(entries)
+            def agg(idxs):
+                w = l = 0
+                pnl, mins = 0.0, 0
+                for i in idxs:
+                    res, ret, m = _outcome(c1, i, tg, sp, horizon)
+                    w += bool(res)
+                    l += res is False
+                    pnl += ret
+                    mins += m
+                n = len(idxs)
+                return (round(pnl / n, 3) if n else None, w, l, round(mins / n) if n else 0)
+            ev_c, _, _, _ = agg(entries[:cut])
+            ev, w, l, mins = agg(entries[cut:])
+            n = len(entries) - cut
             if n:
                 rows.append({"tg": tg, "sp": sp, "n": n, "win": round(100 * w / n), "loss": round(100 * l / n),
-                             "ev": round(pnl / n, 3), "min": round(mins / n)})
+                             "ev": ev, "ev_choose": ev_c, "min": mins, "clean": True})
     return rows

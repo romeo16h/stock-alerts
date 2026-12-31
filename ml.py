@@ -1,13 +1,18 @@
-"""النموذج المتقدم: أشجار متعزّزة عميقة (HistGradientBoosting) تتدرّب على كل الأسهم مع بعض.
+"""النموذج المتقدم (v117): قياس نظيف أولًا، ثم نموذج ثلاثي النتائج.
 
-- تتعلّم من كل الأسهم (مع رقم السهم كمؤشر) → بيانات أكثر بكثير.
-- الأيام الأحدث لها وزن أكبر.
-- مؤشرات على أكثر من إطار زمني (1د، 5د، 15د، يومي) + مدى الافتتاح + ضغط الشراء/البيع داخل الشمعة.
-- 5 نماذج بأرقام عشوائية مختلفة تصوّت (متوسط).
-- اختيار حجم الأشجار وعمقها تلقائيًا على أيام ما شافها، وضبط خاص لكل سهم.
-- تصحيح الثقة (لو قال 70% يصدق تقريبًا 70%).
-- صفقات الفريق وصفقات الكشف وزنها أكبر.
-يتدرّب مرة باليوم في تشغيلة مستقلة (MODE=train) ويحفظ النماذج في كاش GitHub، والماسح يستخدمها.
+- سؤالان: اتجاه 30د (ثنائي) و«الهدف قبل الوقف» لكل هدف ATR (ثلاثي:
+  هدف أول / وقف أول / ولا واحد، احتمالاتها مجموعها 1).
+- قياس نظيف: walk-forward بثلاث نوافذ متدحرجة + آخر 20 يوم محجوبة للقياس
+  النهائي فقط. الضبط (حجم الأشجار/الإيقاف المبكر) على جزء «ضبط» والمعايرة
+  عليه، ولا يلمس أيٌّ منهما نوافذ القياس ولا المحجوب.
+- النموذج المنشور: إعادة تدريب على كل البيانات بنفس الوصفة المقاسة بالضبط
+  (نفس الحجم وعدد الأشجار الوسيط من النوافذ) — لا أشجار إضافية غير مختبرة.
+  المقاييس المعروضة هي مقاييس الوصفة على بيانات لم تدخل ضبطها.
+- صفقات الفريق: بدون تكرار، وزن ×3، ونقاط فترة القياس لا تدخل التدريب.
+- القيمة المتوقعة بعد سبريد/انزلاق تقديري (ML_COST_PCT / ML_COST_CENTS).
+يتدرّب مرة باليوم (MODE=train) ويحفظ النماذج في كاش GitHub والمقاييس النظيفة
+في ml_metrics.json، والماسح يستخدمها. صدقًا: إشارة الاتجاه قصير المدى ضعيفة
+بطبيعتها؛ الهدف قياس صادق وتحسين تدريجي، لا دقة سحرية.
 """
 import json
 import os
@@ -27,9 +32,14 @@ EXTRA_NAMES = ["حركته آخر ساعة", "اتجاه شموع 5 دقائق",
                "بعده عن أعلى مدى الافتتاح", "بعده عن أدنى مدى الافتتاح", "وقت الجلسة", "يوم الأسبوع",
                "ضغط الشراء داخل الشموع", "مستوى السعر", "السهم نفسه"]
 NAMES = learn.NAMES + EXTRA_NAMES
-LABELS = ["up"] + [f"{k}{c}" for c in learn.TARGETS for k in ("hit", "stop")]
+LABELS = ["up"] + [f"tg{j}" for j in range(len(learn.TARGET_ATR))]  # tg = ثلاثي هدف/وقف/ولا واحد
 SEEDS_UP, SEEDS_TG = 5, 3
 VAL_DAYS = 40
+HOLDOUT_DAYS = 20   # آخر أيام محجوبة للقياس النهائي فقط
+WF_FOLDS, WF_VAL_DAYS, TUNE_DAYS = 3, 20, 15
+TEAM_WEIGHT = 3.0
+COST_PCT = float(os.environ.get("ML_COST_PCT") or learn.COST_PCT)
+COST_CENTS = float(os.environ.get("ML_COST_CENTS") or learn.COST_CENTS)
 HALF_LIFE = 120  # أيام: وزن العيّنة ينقص للنص كل 120 يوم
 GRID = [dict(max_leaf_nodes=15, min_samples_leaf=2000), dict(max_leaf_nodes=31, min_samples_leaf=1000),
         dict(max_leaf_nodes=63, min_samples_leaf=500), dict(max_leaf_nodes=127, min_samples_leaf=300),
@@ -128,14 +138,15 @@ def _ll(y, p):
 
 
 def fit_es(Xtr, ytr, wtr, Xva, yva, params, seed, step=20, max_it=2000, patience=4):
-    """يزيد الأشجار 20 بـ 20 ويوقّف لما تبطّل الدقة تتحسّن على أيام ما شافها."""
+    """يزيد الأشجار 20 بـ 20 ويوقّف لما يبطّل log loss يتحسّن على جزء الضبط (ثنائي أو ثلاثي)."""
+    classes = sorted(set(np.asarray(ytr).tolist()) | set(np.asarray(yva).tolist()))
     m = _clf(params, seed, step)
     best, best_it, bad, it = 1e9, step, 0, 0
     while it < max_it:
         it += step
         m.set_params(max_iter=it)
         m.fit(Xtr, ytr, sample_weight=wtr)
-        ll = _ll(yva, m.predict_proba(Xva)[:, 1])
+        ll = logloss(np.searchsorted(classes, yva), _proba(m, Xva, classes))
         if ll < best - 1e-5:
             best, best_it, bad = ll, it, 0
         else:
@@ -167,8 +178,85 @@ def _iso(y, p):
     return r
 
 
+# ---------- تقسيم زمني نظيف ومقاييس (قابلة للاختبار بدون sklearn) ----------
+def split_days(days):
+    """يرجع (نوافذ walk-forward, بداية المحجوب). كل نافذة: (بداية الضبط, بداية القياس, نهاية القياس)
+    والتدريب قبل بداية الضبط، فلا تسريب من المستقبل لأي مرحلة."""
+    days = sorted(days)
+    if len(days) < 60:
+        cut = days[int(len(days) * 0.8)] if days else None
+        return [], cut
+    hold = days[-HOLDOUT_DAYS]
+    pre = [d for d in days if d < hold]
+    folds = []
+    for f in range(WF_FOLDS):
+        val_end_i = len(pre) - f * WF_VAL_DAYS
+        val_start_i = val_end_i - WF_VAL_DAYS
+        tune_start_i = val_start_i - TUNE_DAYS
+        if tune_start_i < 30:
+            break
+        folds.append((pre[tune_start_i], pre[val_start_i],
+                      pre[val_end_i] if val_end_i < len(pre) else hold))
+    return list(reversed(folds)), hold
+
+
+def dedup_team(ix, team_ix):
+    """يدمج نقاط الفريق مع عينة التدريب بدون تكرار؛ يرجع (كل النقاط, قناع نقاط الفريق)."""
+    team_set = set(team_ix)
+    all_ix = list(dict.fromkeys(list(ix) + [i for i in team_ix if i not in set(ix)]))
+    return all_ix, np.array([i in team_set for i in all_ix])
+
+
+def logloss(y, P):
+    P = np.clip(np.asarray(P, float), 1e-9, 1)
+    P = P / P.sum(1, keepdims=True)
+    return round(float(-np.log(P[np.arange(len(y)), np.asarray(y)]).mean()), 4)
+
+
+def brier(y, P):
+    P = np.asarray(P, float)
+    Y = np.eye(P.shape[1])[np.asarray(y)]
+    return round(float(((P - Y) ** 2).sum(1).mean()), 4)
+
+
+def calibration_bins(y_bin, p, bins=5):
+    """متوسط الاحتمال المتوقع مقابل نسبة الحدوث الفعلية في كل شريحة."""
+    out = []
+    for lo in np.linspace(0, 1, bins + 1)[:-1]:
+        m = (p >= lo) & (p < lo + 1 / bins) if lo < 1 - 1 / bins else (p >= lo)
+        if m.sum() >= 30:
+            out.append({"p": round(float(p[m].mean()), 3), "actual": round(float(y_bin[m].mean()), 3),
+                        "n": int(m.sum())})
+    return out
+
+
+def apply_temperature(P, temp):
+    P = np.clip(np.asarray(P, float), 1e-9, 1)
+    z = np.log(P) / max(temp, 0.05)
+    e = np.exp(z - z.max(1, keepdims=True))
+    return e / e.sum(1, keepdims=True)
+
+
+def fit_temperature(y, P):
+    best = min((logloss(y, apply_temperature(P, t)), t) for t in (0.6, 0.8, 1.0, 1.25, 1.6, 2.0, 2.5))
+    return best[1]
+
+
+def _proba(m, X, classes):
+    """احتمالات بترتيب classes حتى لو غاب صنف من التدريب."""
+    raw = m.predict_proba(X)
+    if raw.ndim == 1:
+        raw = np.stack([1 - raw, raw], 1)
+    out = np.zeros((len(X), len(classes)))
+    for j, c in enumerate(m.classes_):
+        if c in classes:
+            out[:, classes.index(c)] = raw[:, j]
+    tot = out.sum(1, keepdims=True)
+    return np.where(tot > 0, out / np.maximum(tot, 1e-9), 1.0 / len(classes))
+
+
 def build(series, ctx, team_pts, log, cap=25000):
-    """series: {t: (P, N)} · ctx: {"QQQ": P, "SOXX": P} · team_pts: {t: [NY time 'YYYY-MM-DD HH:MM']}"""
+    """series: {t: (P, N)} · ctx: {"QQQ": P, "SOXX": P} · team_pts: {t: [NY time]}"""
     X, Y, D, W, T = [], {k: [] for k in LABELS}, [], [], []
     tids = {}
     today = datetime.now(NY).date()
@@ -178,31 +266,74 @@ def build(series, ctx, team_pts, log, cap=25000):
         _, y_up, d, ix = learn.dataset(P, Q, 5, S, N, want_ix=True, cap=cap)
         if len(ix) < 200:
             continue
-        # نقاط دخول الفريق/الكشف: نضيفها بوزن أكبر
         pos = {tt: i for i, tt in enumerate(P["t"])}
-        extra_ix = [pos[x] for x in team_pts.get(t, []) if x in pos and pos[x] + learn.H < len(P["t"]) and pos[x] >= 21]
-        ix_all = list(ix) + extra_ix
+        team_ix = [pos[x] for x in team_pts.get(t, []) if x in pos and pos[x] + learn.H < len(P["t"]) and pos[x] >= 21]
+        ix_all, is_team = dedup_team(ix, team_ix)   # بلا تكرار: نقطة الفريق صف واحد بوزن أعلى
         Xt = rows(P, Q, S, N, tid, ix_all)
         c = P["c"]
-        up = np.array([1.0 if c[i + learn.H] > c[i] else 0.0 for i in ix_all])
-        Y["up"].append(up)
-        for ct in learn.TARGETS:
-            hit, stp = learn._labels(P, ix_all, ct)
-            Y[f"hit{ct}"].append(hit)
-            Y[f"stop{ct}"].append(stp)
+        Y["up"].append(np.array([1.0 if c[i + learn.H] > c[i] else 0.0 for i in ix_all]))
+        for j, k in enumerate(learn.TARGET_ATR):
+            Y[f"tg{j}"].append(learn.outcome_atr(P, ix_all, k).astype(float))
         dd = [P["t"][i][:10] for i in ix_all]
         age = np.array([(today - datetime.fromisoformat(x).date()).days for x in dd], float)
-        w = 0.5 ** (age / HALF_LIFE)
-        w[len(ix):] *= 5.0
+        w = 0.5 ** (age / HALF_LIFE) * np.where(is_team, TEAM_WEIGHT, 1.0)
         X.append(Xt)
         D += dd
         W.append(w)
         T += [t] * len(ix_all)
-        log(f"🧠 {t}: {len(ix)} حالة من الأرشيف + {len(extra_ix)} من صفقاتكم · {len(set(dd))} يوم")
+        log(f"🧠 {t}: {len(ix)} حالة من الأرشيف + {int(is_team.sum())} من صفقاتكم (بدون تكرار) · {len(set(dd))} يوم")
     if not X:
         return None
     return {"X": np.vstack(X), "Y": {k: np.concatenate(v) for k, v in Y.items()}, "D": np.array(D), "W": np.concatenate(W),
             "T": np.array(T), "tids": tids}
+
+
+def _classes(lab):
+    return [0.0, 1.0] if lab == "up" else [0.0, 1.0, 2.0]  # ثلاثي: ولا واحد/هدف/وقف
+
+
+def _fit_ens(X, y, w, params, seeds, iters):
+    out = []
+    for sd, it in zip(range(seeds), iters):
+        m = _clf(params, 11 + sd, int(it))
+        m.fit(X, y, sample_weight=w)
+        out.append(m)
+    return out
+
+
+def _ens_proba(models, X, classes):
+    return np.mean([_proba(m, X, classes) for m in models], 0)
+
+
+def _calibrate(lab, y_tune, P_tune):
+    """معايرة على جزء الضبط فقط: isotonic للاتجاه، حرارة للثلاثي."""
+    if lab == "up":
+        return _iso(y_tune, P_tune[:, 1])
+    return fit_temperature(np.searchsorted(_classes(lab), y_tune), P_tune)
+
+
+def _apply_cal(lab, cal, P):
+    if lab == "up":
+        p1 = cal.predict(P[:, 1])
+        return np.stack([1 - p1, p1], 1)
+    return apply_temperature(P, cal)
+
+
+def _label_metrics(lab, y, P):
+    """مقاييس نظيفة على فترة قياس لم تدخل الضبط/المعايرة."""
+    classes = _classes(lab)
+    yi = np.searchsorted(classes, y)
+    out = {"n": int(len(y)), "logloss": logloss(yi, P), "brier": brier(yi, P),
+           "acc_all": round(100 * float((P.argmax(1) == yi).mean()))}
+    if lab == "up":
+        out["auc"] = _auc(y, P[:, 1])
+        out["acc"] = _acc(y, P[:, 1])
+        out["base"] = round(100 * float(y.mean()))
+        out["calibration"] = calibration_bins(y, P[:, 1])
+    else:
+        out["base"] = [round(100 * float((y == c).mean())) for c in classes]
+        out["calibration"] = calibration_bins((y == 1).astype(float), P[:, 1])
+    return out
 
 
 def train(series, ctx, team_pts, log, watched=(), old_cmp=None):
@@ -213,96 +344,159 @@ def train(series, ctx, team_pts, log, watched=(), old_cmp=None):
         return None
     X, Y, D, W, T = B["X"], B["Y"], B["D"], B["W"], B["T"]
     days = sorted(set(D))
-    cut = days[-VAL_DAYS] if len(days) > VAL_DAYS + 20 else days[int(len(days) * 0.8)]
-    tr, va = D < cut, D >= cut
-    log(f"🧠 المجموع {len(D):,} حالة من {len(B['tids'])} سهم · تدريب لين {cut} · اختبار {va.sum():,} حالة")
-    # 1) لكل سؤال: نجرّب أحجام وأعماق مختلفة للأشجار ونختار اللي أدق على أيام ما شافها
-    P_BEST = {}
+    folds, hold = split_days(days)
+    if not folds:  # بيانات قليلة: نافذة واحدة محافظة
+        cut = hold or days[int(len(days) * 0.8)]
+        folds = [(days[int(len(days) * 0.6)], cut, days[-1])]
+        hold = None
+    log(f"🧠 المجموع {len(D):,} حالة من {len(B['tids'])} سهم · {len(folds)} نوافذ walk-forward"
+        + (f" · محجوب للقياس من {hold}" if hold else ""))
+    models, cals, metrics = {}, {}, {"labels": {}, "tickers": {}, "clean": {"folds": [], "holdout": {}, "holdout_from": hold}}
+    P_BEST, fold_iters = {}, {}
+    # 1) اختيار الحجم على جزء ضبط النافذة الأولى فقط
+    tune0, val0, _ = folds[0]
+    fit0, tu0 = D < tune0, (D >= tune0) & (D < val0)
     for lab in LABELS:
         y = Y[lab]
-        if not (0.002 < y.mean() < 0.998):
+        if len(set(y[fit0].tolist())) < 2:
             continue
         best = None
         for g in GRID:
-            _, it, ll = fit_es(X[tr], y[tr], W[tr], X[va], y[va], g, 1)
+            _, it, ll = fit_es(X[fit0], y[fit0], W[fit0], X[tu0], y[tu0], g, 1)
             if best is None or ll < best[2]:
                 best = (g, it, ll)
         P_BEST[lab] = best[0]
-        log(f"🌳 {lab}: أفضل حجم {best[0]['max_leaf_nodes']} ورقة · {best[1]} شجرة · خطأ {best[2]:.4f} (العشوائي {_ll(y[va], np.full(va.sum(), y[tr].mean())):.4f}) ({time.time() - t0:.0f}ث)")
+        log(f"🌳 {lab}: أفضل حجم {best[0]['max_leaf_nodes']} ورقة (ضبط {tune0}→{val0})")
     params = P_BEST.get("up") or GRID[1]
-    models, cals, metrics = {}, {}, {"labels": {}, "tickers": {}}
+    # 2) walk-forward: تدريب قبل الضبط، معايرة على الضبط، قياس على النافذة
+    fold_pred = {lab: [] for lab in LABELS}
+    for fi, (tune_from, val_from, val_to) in enumerate(folds):
+        fit_m = D < tune_from
+        tu_m = (D >= tune_from) & (D < val_from)
+        va_m = (D >= val_from) & (D < val_to) if val_to else D >= val_from
+        fold_rec = {"tune_from": tune_from, "val_from": val_from, "val_to": val_to, "labels": {}}
+        for lab in LABELS:
+            if lab not in P_BEST:
+                continue
+            y, classes = Y[lab], _classes(lab)
+            seeds = 2
+            its, tune_ps, val_ps = [], [], []
+            for sd in range(seeds):
+                m, it, _ = fit_es(X[fit_m], y[fit_m], W[fit_m], X[tu_m], y[tu_m], P_BEST[lab], 11 + sd)
+                # إعادة تدريب على (تدريب+ضبط) بنفس عدد الأشجار، معايرة من تنبؤات الضبط
+                tune_ps.append(_proba(m, X[tu_m], classes))
+                m2 = _clf(P_BEST[lab], 11 + sd, int(it))
+                m2.fit(X[fit_m | tu_m], y[fit_m | tu_m], sample_weight=W[fit_m | tu_m])
+                val_ps.append(_proba(m2, X[va_m], classes))
+                its.append(it)
+            fold_iters.setdefault(lab, []).append(int(np.median(its)))
+            cal = _calibrate(lab, y[tu_m], np.mean(tune_ps, 0))
+            Pv = _apply_cal(lab, cal, np.mean(val_ps, 0))
+            fold_rec["labels"][lab] = _label_metrics(lab, y[va_m], Pv)
+            fold_pred[lab].append((va_m, Pv, cal))
+        metrics["clean"]["folds"].append(fold_rec)
+        up_m = fold_rec["labels"].get("up") or {}
+        log(f"📏 نافذة {fi + 1}: قياس {val_from}→{val_to} · اتجاه AUC {up_m.get('auc')} · logloss {up_m.get('logloss')}")
+    # 3) قياس المحجوب بنفس الوصفة (تدريب قبل المحجوب فقط) — مرة واحدة
+    if hold:
+        pre = D < hold
+        tune_from = folds[-1][0]
+        for lab in LABELS:
+            if lab not in P_BEST:
+                continue
+            y, classes = Y[lab], _classes(lab)
+            it = int(np.median(fold_iters.get(lab) or [200]))
+            seeds = SEEDS_UP if lab == "up" else SEEDS_TG
+            ens = _fit_ens(X[pre], y[pre], W[pre], P_BEST[lab], seeds, [it] * seeds)
+            cal = fold_pred[lab][-1][2] if fold_pred[lab] else _calibrate(lab, y[pre], _ens_proba(ens, X[pre], classes))
+            P_h = _apply_cal(lab, cal, _ens_proba(ens, X[~pre], classes))
+            metrics["clean"]["holdout"][lab] = _label_metrics(lab, y[~pre], P_h)
+            metrics["labels"][lab] = {**metrics["clean"]["holdout"][lab], "trees": it,
+                                      "leaves": P_BEST[lab]["max_leaf_nodes"], "clean": True}
+            if lab == "up":
+                for t in sorted(set(T[~pre])):
+                    k = T[~pre] == t
+                    if k.sum() >= 100:
+                        metrics["tickers"][t] = {"acc": _acc(y[~pre][k], P_h[k, 1]),
+                                                 "auc": _auc(y[~pre][k], P_h[k, 1]), "n": int(k.sum())}
+        log(f"🔒 المحجوب من {hold}: اتجاه AUC {(metrics['clean']['holdout'].get('up') or {}).get('auc')}")
+    # 4) النموذج المنشور: كل البيانات، نفس الحجم وعدد الأشجار الوسيط، معايرة آخر نافذة
     for lab in LABELS:
-        seeds = SEEDS_UP if lab == "up" else SEEDS_TG
-        y = Y[lab]
-        if not (0.002 < y.mean() < 0.998):
+        if lab not in P_BEST:
             continue
-        pv, its = [], []
-        pl = P_BEST.get(lab, params)
-        for sd in range(seeds):
-            m, it, _ = fit_es(X[tr], y[tr], W[tr], X[va], y[va], pl, 11 + sd)
-            pv.append(m.predict_proba(X[va])[:, 1])
-            its.append(it)
-        p = np.mean(pv, 0)
-        cal = _iso(y[va], p)
-        pc = cal.predict(p)
-        metrics["labels"][lab] = {"acc": _acc(y[va], pc), "auc": _auc(y[va], p), "trees": int(np.mean(its)), "leaves": pl["max_leaf_nodes"],
-                                  "base": round(100 * float(y[va].mean()))}
-        if lab == "up":
-            for t in sorted(set(T[va])):
-                k = T[va] == t
-                metrics["tickers"][t] = {"acc": _acc(y[va][k], pc[k]), "auc": _auc(y[va][k], p[k]), "n": int(k.sum())}
-        # النماذج النهائية: نفس عدد الأشجار، على كل البيانات (عشان آخر الأيام تدخل)
-        fin = []
-        for sd, it in zip(range(seeds), its):
-            m = _clf(pl, 11 + sd, int(it * 1.1))
-            m.fit(X, y, sample_weight=W)
-            fin.append(m)
-        models[lab], cals[lab] = fin, cal
-        log(f"🧠 {lab}: {seeds} نماذج × ~{int(np.mean(its))} شجرة · دقة {metrics['labels'][lab]['acc']} · AUC {metrics['labels'][lab]['auc']} ({time.time() - t0:.0f}ث)")
-    # 2) ضبط خاص لكل سهم: نموذج للسهم لحاله لو طلع أدق من النموذج العام عليه
+        y = Y[lab]
+        it = int(np.median(fold_iters.get(lab) or [200]))
+        seeds = SEEDS_UP if lab == "up" else SEEDS_TG
+        models[lab] = _fit_ens(X, y, W, P_BEST[lab], seeds, [it] * seeds)
+        cals[lab] = fold_pred[lab][-1][2] if fold_pred[lab] else _calibrate(lab, y, _ens_proba(models[lab], X, _classes(lab)))
+        if lab not in metrics["labels"]:
+            last = metrics["clean"]["folds"][-1]["labels"].get(lab) or {}
+            metrics["labels"][lab] = {**last, "trees": it, "leaves": P_BEST[lab]["max_leaf_nodes"], "clean": True}
+        log(f"🧠 {lab}: {seeds} نماذج × {it} شجرة (وصفة مقاسة نظيفًا)")
+    # 5) نموذج خاص لكل سهم: الاختيار بمقارنة log loss على نوافذ القياس فقط
     per = {}
     for t in watched:
-        k_tr, k_va = tr & (T == t), va & (T == t)
-        if k_tr.sum() < 2000 or k_va.sum() < 300 or "up" not in models:
+        if "up" not in models or not fold_pred["up"]:
             continue
-        m, it, ll_own = fit_es(X[k_tr], Y["up"][k_tr], W[k_tr], X[k_va], Y["up"][k_va], params, 5)
-        p_pool = np.mean([mm.predict_proba(X[k_va])[:, 1] for mm in models["up"]], 0)
-        ll_pool = _ll(Y["up"][k_va], p_pool)
-        own = ll_own < ll_pool - 0.002
+        own_ll, pool_ll, own_its = [], [], []
+        for (tune_from, val_from, val_to), (va_m, Pv, _cal) in zip(folds, fold_pred["up"]):
+            k_fit = (D < val_from) & (T == t)
+            k_va = va_m & (T == t)
+            if k_fit.sum() < 2000 or k_va.sum() < 300:
+                continue
+            tu_from = tune_from
+            k_tr, k_tu = (D < tu_from) & (T == t), (D >= tu_from) & (D < val_from) & (T == t)
+            if k_tr.sum() < 1000 or k_tu.sum() < 100:
+                continue
+            m, it, _ = fit_es(X[k_tr], Y["up"][k_tr], W[k_tr], X[k_tu], Y["up"][k_tu], params, 5)
+            cal_o = _iso(Y["up"][k_tu], _proba(m, X[k_tu], [0.0, 1.0])[:, 1])
+            m2 = _clf(params, 5, int(it))
+            m2.fit(X[k_fit], Y["up"][k_fit], sample_weight=W[k_fit])
+            p_o = cal_o.predict(_proba(m2, X[k_va], [0.0, 1.0])[:, 1])
+            own_ll.append(_ll(Y["up"][k_va], p_o))
+            pool_ll.append(_ll(Y["up"][k_va], Pv[T[va_m] == t, 1]))
+            own_its.append(it)
+        if not own_ll:
+            continue
+        own = float(np.mean(own_ll)) < float(np.mean(pool_ll)) - 0.002
         metrics["tickers"].setdefault(t, {})["own"] = own
         if own:
             k = T == t
-            mf = _clf(params, 5, int(it * 1.1))
+            mf = _clf(params, 5, int(np.median(own_its)))
             mf.fit(X[k], Y["up"][k], sample_weight=W[k])
-            per[t] = (mf, _iso(Y["up"][k_va], m.predict_proba(X[k_va])[:, 1]))
-        log(f"🎯 {t}: {'نموذج خاص له أدق' if own else 'النموذج العام أدق'} ({ll_own:.4f} مقابل {ll_pool:.4f})")
-    # 3) المقارنة مع النموذج القديم على نفس الأيام
-    if old_cmp:
-        metrics["old"] = old_cmp(cut)
-        for t, a in metrics["old"].items():
-            log(f"⚖️ {t}: القديم {a} ← الجديد {(metrics['tickers'].get(t) or {}).get('acc')}")
-    # 4) أهم المؤشرات (نخربط كل مؤشر ونشوف كم تنزل الدقة)
+            # معايرة من آخر جزء ضبط زمنيًا للسهم
+            tune_from = folds[-1][0]
+            k_tu = (D >= tune_from) & (D < folds[-1][1]) & (T == t)
+            per[t] = (mf, _iso(Y["up"][k_tu], _proba(mf, X[k_tu], [0.0, 1.0])[:, 1]) if k_tu.sum() > 50 else cals["up"])
+        log(f"🎯 {t}: {'نموذج خاص له أدق' if own else 'النموذج العام أدق'} على نوافذ القياس")
+    if old_cmp and hold:
+        metrics["old"] = old_cmp(hold)
+    # 6) أهم المؤشرات على آخر نافذة قياس (لا على المحجوب)
     top = []
-    if "up" in models:
+    if "up" in models and fold_pred["up"]:
+        va_m, Pv, _ = fold_pred["up"][-1]
         rs = np.random.default_rng(3)
-        sub = np.where(va)[0]
+        sub = np.where(va_m)[0]
         sub = rs.choice(sub, min(20000, len(sub)), replace=False)
         Xs, ys = X[sub], Y["up"][sub]
-        base = _auc(ys, np.mean([m.predict_proba(Xs)[:, 1] for m in models["up"][:2]], 0)) or 0.5
+        base = _auc(ys, np.mean([_proba(m, Xs, [0.0, 1.0])[:, 1] for m in models["up"][:2]], 0)) or 0.5
         for k in range(X.shape[1]):
             Xp = Xs.copy()
             Xp[:, k] = rs.permutation(Xp[:, k])
-            a = _auc(ys, np.mean([m.predict_proba(Xp)[:, 1] for m in models["up"][:2]], 0)) or 0.5
+            a = _auc(ys, np.mean([_proba(m, Xp, [0.0, 1.0])[:, 1] for m in models["up"][:2]], 0)) or 0.5
             top.append((NAMES[k], round(base - a, 4)))
         top.sort(key=lambda z: -z[1])
     med = np.median(X, 0).astype(np.float32)
     meta = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "n": int(len(D)), "days": len(days),
-            "tids": B["tids"], "params": params, "params_by": P_BEST, "cut": cut, "top": top[:8], "med": med.tolist(), "names": NAMES}
+            "tids": B["tids"], "params": params, "params_by": P_BEST, "cut": hold, "top": top[:8],
+            "med": med.tolist(), "names": NAMES, "version": 117,
+            "cost_pct": COST_PCT, "cost_cents": COST_CENTS}
     obj = {"models": models, "cals": cals, "per": per, "meta": meta, "metrics": metrics}
     import joblib
     os.makedirs(DIR, exist_ok=True)
     joblib.dump(obj, FILE, compress=3)
-    json.dump({"meta": {k: v for k, v in meta.items() if k != "med"}, "metrics": metrics}, open(os.path.join(DIR, "metrics.json"), "w"), ensure_ascii=False)
+    json.dump({"meta": {k: v for k, v in meta.items() if k != "med"}, "metrics": metrics},
+              open(os.path.join(DIR, "metrics.json"), "w"), ensure_ascii=False)
     log(f"✅ خلص التدريب في {(time.time() - t0) / 60:.1f} دقيقة · حجم الملف {os.path.getsize(FILE) / 1e6:.1f}MB")
     return obj
 
@@ -331,14 +525,16 @@ def metrics():
 
 
 def _ens(o, lab, X, t=None):
-    if lab == "up" and t in o["per"]:
+    """احتمالات معايرة؛ يدعم النموذج القديم hit/stop كاحتياط."""
+    if lab == "up" and t in o.get("per", {}):
         m, cal = o["per"][t]
-        return cal.predict(m.predict_proba(X)[:, 1])
+        return cal.predict(_proba(m, X, [0.0, 1.0])[:, 1])
     ms = o["models"].get(lab)
-    if not ms:
-        return None
-    p = np.mean([m.predict_proba(X)[:, 1] for m in ms], 0)
-    return o["cals"][lab].predict(p)
+    if ms:
+        P = _ens_proba(ms, X, _classes(lab))
+        P = _apply_cal(lab, o["cals"][lab], P)
+        return P[:, 1] if lab == "up" else P
+    return None
 
 
 def predict(t, P, Q=None, S=None, N=None):
@@ -347,10 +543,9 @@ def predict(t, P, Q=None, S=None, N=None):
         return None
     tid = o["meta"]["tids"].get(t)
     if tid is None:
-        tid = len(o["meta"]["tids"])  # سهم جديد: النموذج العام بدون خصوصية السهم
+        tid = len(o["meta"]["tids"])
     i = len(P["c"]) - 1
     X = rows(P, Q, S, N, tid, [i])
-    # المؤشرات اللي دفعت التوقع: نرجّع كل مؤشر للمعتاد ونشوف الفرق
     med = np.array(o["meta"]["med"], np.float32)
     Z = np.repeat(X, X.shape[1] + 1, 0)
     for k in range(X.shape[1] - 1):
@@ -365,20 +560,36 @@ def predict(t, P, Q=None, S=None, N=None):
     mt = o["metrics"]
     acc_t = (mt.get("tickers", {}).get(t) or {}).get("acc") or (mt["labels"].get("up") or {}).get("acc")
     price = float(P["c"][-1])
+    atr = float(P["atr"][-1]) if "atr" in P else None
     rows_ = []
     stop_c = price * learn.STOP_PCT
-    for ct in learn.TARGETS:
-        ph, ps = _ens(o, f"hit{ct}", X), _ens(o, f"stop{ct}", X)
-        if ph is None or ps is None:
-            continue
-        ph, ps = float(ph[0]), float(ps[0])
-        rows_.append({"c": ct, "p": round(100 * ph), "s": round(100 * ps), "ev": round(ph * ct - ps * stop_c, 1),
-                      "acc": ((mt["labels"].get(f"hit{ct}") or {}).get("acc") or {}).get("hit")})
+    for j, td in enumerate(learn.target_distances(price, atr)):
+        P3 = _ens(o, f"tg{j}", X)
+        if P3 is not None:  # ثلاثي جديد: [ولا واحد, هدف, وقف]
+            pn, pt, ps = (float(v) for v in P3[0])
+        else:  # احتياط نموذج قديم hit/stop بالسنت
+            ph, ps_ = _ens(o, f"hit{learn.TARGETS[j]}", X), _ens(o, f"stop{learn.TARGETS[j]}", X)
+            if ph is None or ps_ is None:
+                continue
+            pt, ps, pn = learn.normalize_tri(float(ph[0]), float(ps_[0]))
+        ev = learn.expected_value(pt, ps, td["c"], stop_c, price, COST_PCT, COST_CENTS)
+        rows_.append({"c": td["c"], "k": td["k"], "pct": td["pct"], "p": round(100 * pt),
+                      "s": round(100 * ps), "n": round(100 * pn), **ev,
+                      "acc": ((mt["labels"].get(f"tg{j}") or {}).get("acc_all"))})
     tg = None
     if rows_:
-        b = max(rows_, key=lambda r: r["ev"])
-        tg = {"rows": rows_, "best": b["c"] if b["ev"] > 0 else None, "px": round(price, 2),
+        b = max(rows_, key=lambda r: r["ev_net"])
+        tg = {"rows": rows_, "best": b["c"] if b["ev_net"] > 0 else None,
+              "best_k": b["k"] if b["ev_net"] > 0 else None, "px": round(price, 2),
               "sell": round(price + b["c"] / 100, 2), "stop": round(price * (1 - learn.STOP_PCT / 100), 2)}
     top = [[nm, round(v * 100, 2)] for nm, v in o["meta"]["top"][:5]]
-    return {"p": round(100 * p0), "drivers": drv, "acc": acc_t, "n": o["meta"]["n"], "days": o["meta"]["days"], "top": top,
-            "tg": tg, "kind": "ml", "trained": o["meta"]["at"], "own": t in o["per"]}
+    clean = mt.get("clean") or {}
+    hold_up = (clean.get("holdout") or {}).get("up") or {}
+    wf_aucs = [f["labels"]["up"]["auc"] for f in clean.get("folds", [])
+               if (f.get("labels", {}).get("up") or {}).get("auc") is not None]
+    clean_sum = {"holdout_auc": hold_up.get("auc"), "holdout_from": clean.get("holdout_from"),
+                 "wf_auc": round(float(np.mean(wf_aucs)), 3) if wf_aucs else None,
+                 "trained": o["meta"]["at"]} if clean else None
+    return {"p": round(100 * p0), "drivers": drv, "acc": acc_t, "n": o["meta"]["n"], "days": o["meta"]["days"],
+            "top": top, "tg": tg, "kind": "ml", "trained": o["meta"]["at"], "own": t in o.get("per", {}),
+            "clean": clean_sum}

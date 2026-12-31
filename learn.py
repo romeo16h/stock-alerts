@@ -275,17 +275,58 @@ def _boost(X, y, rounds=ROUNDS, Xv=None, yv=None, seed=7):
 
 
 
-# ---------- أهداف المستخدم: يوصل +20/+30/+50 سنت قبل الوقف؟ ----------
-TARGETS = (20, 30, 50)   # سنت
+# ---------- أهداف مرتبطة بالتذبذب: يوصل الهدف قبل الوقف؟ ----------
+# القرار (v117): الهدف ما عاد سنتًا ثابتًا؛ صار مضاعفات من ATR الدقيقة (14)
+# مقيّدة بين 0.08% و0.80% من السعر، عشان +30¢ على سهم 50 غيرها على سهم 500.
+# الوقف يبقى −0.5% (حد مخاطرة المستخدم). العرض يحوّل الهدف لسنت فعلي (c)
+# توافقًا مع الواجهة القديمة، مع k = مضاعف ATR.
+TARGETS = (20, 30, 50)   # قديم: للتوافق فقط
+TARGET_ATR = (0.75, 1.25, 2.0)
 STOP_PCT = 0.5           # الوقف −0.5%
+# تكلفة تقديرية ذهابًا وإيابًا (سبريد + انزلاق): الأكبر من سنتين أو 0.04% من السعر.
+COST_PCT = 0.04
+COST_CENTS = 2.0
 
 
-def _labels(P, ix, cents):
-    """لكل نقطة دخول: 1 لو وصل الهدف قبل الوقف خلال H دقيقة، وكمان هل ضرب الوقف أول."""
+def target_distances(price, atr):
+    """مسافات الأهداف بالدولار لكل مضاعف ATR، مقيدة كنسبة من السعر."""
+    a = atr if atr and atr == atr and atr > 0 else price * 0.0015
+    out = []
+    for k in TARGET_ATR:
+        d = min(max(k * a, price * 0.0008), price * 0.008)
+        out.append({"k": k, "dist": float(d), "c": int(round(d * 100)),
+                    "pct": round(d / price * 100, 3) if price else None})
+    return out
+
+
+def cost_cents(price, cost_pct=None, cost_cents_floor=None):
+    return max(COST_CENTS if cost_cents_floor is None else cost_cents_floor,
+               price * (COST_PCT if cost_pct is None else cost_pct))
+
+
+def expected_value(p_tgt, p_stop, tgt_c, stop_c, price, cost_pct=None, cost_floor=None):
+    """القيمة المتوقعة بالسنت للسهم: خام وبعد التكاليف. نتيجة «ولا واحد» = 0 (محافظ)."""
+    gross = p_tgt * tgt_c - p_stop * stop_c
+    cost = cost_cents(price, cost_pct, cost_floor)
+    return {"ev": round(gross, 1), "ev_net": round(gross - cost, 1), "cost": round(cost, 1)}
+
+
+def normalize_tri(p_tgt, p_stop, p_none=None):
+    """يحوّل احتمالات (ربما من نموذجين قديمين متناقضين) لثلاثية مجموعها 1."""
+    pt, ps = max(float(p_tgt), 0.0), max(float(p_stop), 0.0)
+    pn = max(1.0 - pt - ps, 0.0) if p_none is None else max(float(p_none), 0.0)
+    tot = pt + ps + pn
+    if tot <= 0:
+        return 0.0, 0.0, 1.0
+    return pt / tot, ps / tot, pn / tot
+
+
+def _outcome(P, ix, dists):
+    """لكل نقطة دخول: 1 هدف أول · 2 وقف أول (التعادل داخل الشمعة = وقف، محافظ) · 0 ولا واحد."""
     c, h, l, t = P["c"], P["h"], P["l"], P["t"]
-    hit, stp = np.zeros(len(ix)), np.zeros(len(ix))
+    y = np.zeros(len(ix), int)
     for q, i in enumerate(ix):
-        tg, sl = c[i] + cents / 100, c[i] * (1 - STOP_PCT / 100)
+        tg, sl = c[i] + dists[q], c[i] * (1 - STOP_PCT / 100)
         j1 = i + H
         while j1 > i and t[j1][:10] != t[i][:10]:
             j1 -= 1
@@ -293,23 +334,42 @@ def _labels(P, ix, cents):
         a = np.argmax(hh >= tg) if (hh >= tg).any() else None
         b = np.argmax(ll <= sl) if (ll <= sl).any() else None
         if a is not None and (b is None or a < b):
-            hit[q] = 1
+            y[q] = 1
         elif b is not None:
-            stp[q] = 1
-    return hit, stp
+            y[q] = 2
+    return y
+
+
+def outcome_atr(P, ix, k):
+    """نتيجة ثلاثية لهدف k×ATR عند كل نقطة دخول."""
+    j = TARGET_ATR.index(k)
+    dists = np.array([target_distances(P["c"][i], P["atr"][i] if "atr" in P else None)[j]["dist"]
+                      for i in ix], float)
+    return _outcome(P, ix, dists)
+
+
+def _labels(P, ix, cents):
+    """توافق قديم: (hit, stop) لهدف بالسنت."""
+    y = _outcome(P, ix, np.full(len(ix), cents / 100.0))
+    return (y == 1).astype(float), (y == 2).astype(float)
 
 
 def _fit_bin(X, y, d):
+    """ضبط عدد الأشجار على جزء وسط، وقياس الدقة على آخر جزء ما لمسه الضبط،
+    ثم إعادة تدريب على الكل بنفس عدد الأشجار (وصفة مقاسة، لا أشجار إضافية)."""
     days = sorted(set(d))
-    cut = days[int(len(days) * 0.8)] if len(days) >= 5 else None
     rounds, acc = 60, None
-    if cut and 0.02 < y.mean() < 0.98:
-        tr = np.array([x < cut for x in d])
-        if tr.sum() > 200 and (~tr).sum() > 50:
-            b0, trees, br = _boost(X[tr], y[tr], ROUNDS, X[~tr], y[~tr])
+    if len(days) >= 10 and 0.02 < y.mean() < 0.98:
+        d = np.array(d)
+        tune_from, test_from = days[int(len(days) * 0.65)], days[int(len(days) * 0.85)]
+        tr, tu, te = d < tune_from, (d >= tune_from) & (d < test_from), d >= test_from
+        if tr.sum() > 200 and tu.sum() > 50:
+            _, _, br = _boost(X[tr], y[tr], ROUNDS, X[tu], y[tu])
             rounds = max(br, 10)
-            p = _score({"b0": b0, "trees": trees[:rounds]}, X[~tr])
-            acc = round(100 * float(((p >= 0.5) == (y[~tr] == 1)).mean()))
+            if te.sum() > 50:  # قياس نظيف: نموذج مدرّب قبل فترة القياس فقط
+                b0, trees, _ = _boost(X[d < test_from], y[d < test_from], rounds)
+                p = _score({"b0": b0, "trees": trees}, X[te])
+                acc = round(100 * float(((p >= 0.5) == (y[te] == 1)).mean()))
     if not (0.005 < y.mean() < 0.995):
         return {"b0": float(np.log(max(y.mean(), 1e-3) / max(1 - y.mean(), 1e-3))), "trees": [], "acc": None, "base": round(100 * float(y.mean()))}
     b0, trees, _ = _boost(X, y, rounds)
@@ -317,29 +377,49 @@ def _fit_bin(X, y, d):
 
 
 def _train_targets(P, X, d, ix):
+    """نموذج ثلاثي لكل هدف ATR: ثلاث مجموعات أشجار (هدف/وقف/ولا واحد) + softmax."""
     out = {}
-    for ct in TARGETS:
-        hit, stp = _labels(P, ix, ct)
-        out[str(ct)] = {"hit": _fit_bin(X, hit, d), "stop": _fit_bin(X, stp, d)}
+    for k in TARGET_ATR:
+        y = outcome_atr(P, ix, k)
+        out[str(k)] = {"tri": [_fit_bin(X, (y == c).astype(float), d) for c in (1, 2, 0)],
+                       "base": [round(100 * float((y == c).mean())) for c in (1, 2, 0)]}
     return out
 
 
-def predict_targets(M, x, price):
-    """يرجع احتمال كل هدف وأفضل هدف حسب الربح المتوقع (بالسنت للسهم)."""
+def _tri_probs(models, X):
+    ps = [np.clip(_score(m, X), 1e-6, 1 - 1e-6) for m in models]
+    scores = np.array([np.log(q / (1 - q)) for q in ps])
+    e = np.exp(scores - scores.max(0))
+    return (e / e.sum(0)).T  # [هدف, وقف, ولا واحد] مجموعها 1
+
+
+def predict_targets(M, x, price, atr=None):
+    """احتمالات ثلاثية لكل هدف ATR + قيمة متوقعة بعد التكاليف؛ أفضل هدف بصافي EV."""
     tg = (M or {}).get("tg")
     if not tg or x is None or not price:
         return None
     X = np.array([x])
     rows = []
-    stop_c = price * STOP_PCT  # الوقف بالسنت = السعر × 0.5%
-    for k in sorted(tg, key=int):
-        ph = float(_score(tg[k]["hit"], X)[0])
-        ps = float(_score(tg[k]["stop"], X)[0])
-        ev = ph * int(k) - ps * stop_c
-        rows.append({"c": int(k), "p": round(100 * ph), "s": round(100 * ps), "ev": round(ev, 1), "acc": tg[k]["hit"].get("acc")})
-    best = max(rows, key=lambda r: r["ev"])
-    return {"rows": rows, "best": best["c"] if best["ev"] > 0 else None, "px": round(price, 2),
-            "sell": round(price + (best["c"] / 100), 2), "stop": round(price * (1 - STOP_PCT / 100), 2)}
+    stop_c = price * STOP_PCT
+    for td in target_distances(price, atr):
+        ent = tg.get(str(td["k"])) or tg.get(str(td["c"]))
+        if not ent:
+            continue
+        if "tri" in ent:
+            pt, ps, pn = _tri_probs(ent["tri"], X)[0]
+            acc = ent["tri"][0].get("acc")
+        else:  # نموذج قديم hit/stop: نطبّع لثلاثية
+            pt, ps, pn = normalize_tri(float(_score(ent["hit"], X)[0]), float(_score(ent["stop"], X)[0]))
+            acc = ent["hit"].get("acc")
+        ev = expected_value(pt, ps, td["c"], stop_c, price)
+        rows.append({"c": td["c"], "k": td["k"], "pct": td["pct"], "p": round(100 * pt),
+                     "s": round(100 * ps), "n": round(100 * pn), **ev, "acc": acc})
+    if not rows:
+        return None
+    best = max(rows, key=lambda r: r["ev_net"])
+    return {"rows": rows, "best": best["c"] if best["ev_net"] > 0 else None,
+            "best_k": best["k"] if best["ev_net"] > 0 else None, "px": round(price, 2),
+            "sell": round(price + best["c"] / 100, 2), "stop": round(price * (1 - STOP_PCT / 100), 2)}
 
 
 _CACHE = {}
@@ -356,23 +436,26 @@ def _score(M, X, contrib=None):
 
 
 def train(P, Q=None, S=None, N=None):
-    """يتدرب على الأرشيف: 80% أول للتدريب و20% آخر للاختبار (ومنها يعرف كم شجرة يحتاج)، وبعدها يتدرب على الكل."""
+    """ضبط على جزء وسط وقياس نظيف على آخر 15% من الأيام، ثم إعادة تدريب على الكل بنفس الوصفة."""
     X, y, d, ix = dataset(P, Q, S=S, N=N, want_ix=True)
     if len(y) < 300:
         return None
     days = sorted(set(d))
-    cut = days[int(len(days) * 0.8)] if len(days) >= 5 else None
     acc, rounds = None, 60
-    if cut:
-        tr = np.array([x < cut for x in d])
-        if tr.sum() > 200 and (~tr).sum() > 50:
-            b0, trees, br = _boost(X[tr], y[tr], ROUNDS, X[~tr], y[~tr])
+    if len(days) >= 10:
+        darr = np.array(d)
+        tune_from, test_from = days[int(len(days) * 0.65)], days[int(len(days) * 0.85)]
+        tr, tu, te = darr < tune_from, (darr >= tune_from) & (darr < test_from), darr >= test_from
+        if tr.sum() > 200 and tu.sum() > 50:
+            _, _, br = _boost(X[tr], y[tr], ROUNDS, X[tu], y[tu])
             rounds = max(br, 10)
-            p = _score({"b0": b0, "trees": trees[:rounds]}, X[~tr])
-            conf = (p >= 0.58) | (p <= 0.42)
-            if conf.sum() >= 20:
-                acc = {"hit": round(100 * float(((p[conf] >= 0.5) == (y[~tr][conf] == 1)).mean())), "n": int(conf.sum()),
-                       "base": round(100 * float(y[~tr].mean()))}
+            if te.sum() > 50:
+                b0t, treest, _ = _boost(X[darr < test_from], y[darr < test_from], rounds)
+                p = _score({"b0": b0t, "trees": treest}, X[te])
+                conf = (p >= 0.58) | (p <= 0.42)
+                if conf.sum() >= 20:
+                    acc = {"hit": round(100 * float(((p[conf] >= 0.5) == (y[te][conf] == 1)).mean())), "n": int(conf.sum()),
+                           "base": round(100 * float(y[te].mean())), "clean": True}
     b0, trees, _ = _boost(X, y, rounds)
     M = {"b0": b0, "trees": trees, "n": int(len(y)), "days": len(days), "acc": acc, "kind": "trees"}
     C = np.zeros_like(X)
@@ -405,7 +488,7 @@ def predict(M, P, Q=None, S=None, N=None):
     contrib = sorted(range(len(c)), key=lambda k: -abs(c[k]))
     drv = [[NAMES[k], "ok" if c[k] > 0 else "no"] for k in contrib[:4] if abs(c[k]) > 0.02]
     try:
-        tgo = predict_targets(M, x, float(P["c"][-1]))
+        tgo = predict_targets(M, x, float(P["c"][-1]), float(P["atr"][-1]) if "atr" in P else None)
     except Exception:
         tgo = None
     return {"p": round(100 * p), "drivers": drv, "acc": M.get("acc"), "n": M["n"], "days": M["days"], "top": M["top"], "tg": tgo}
