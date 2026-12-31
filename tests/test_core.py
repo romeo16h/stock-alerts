@@ -1,5 +1,9 @@
 """اختبارات أساسية بدون شبكة وبدون أي مفاتيح — تشغيل: python3 -m unittest discover -s tests"""
+import json
 import os
+import re
+import shutil
+import subprocess
 import sys
 import unittest
 
@@ -66,6 +70,42 @@ class CryptoTest(unittest.TestCase):
         self.assertEqual(crypto_box.decrypt(box, "test-password"), {"x": "سرّي"})
         with self.assertRaises(Exception):
             crypto_box.decrypt(box, "wrong-password")
+
+
+class CapitalGrowthTest(unittest.TestCase):
+    """نمو رأس المال في index.html: الإيداعات والسحوبات ما تنحسب ربحًا."""
+
+    def test_growth_excludes_net_flows(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node غير مثبت")
+        with open(os.path.join(os.path.dirname(__file__), "..", "index.html"),
+                  encoding="utf-8") as fh:
+            html = fh.read()
+        fns = []
+        for name in ("netFlows", "capGrowth"):
+            m = re.search(r"function %s\(.*?(?=\nfunction |\nconst |\nlet )" % name,
+                          html, re.S)
+            self.assertIsNotNone(m, name)
+            fns.append(m.group(0))
+        js = "\n".join(fns) + """
+const cases = [
+  capGrowth(110000, 100000, netFlows([])),
+  capGrowth(120000, 100000, netFlows([{type:"in",amt_sar:10000}])),
+  capGrowth(100000, 100000, netFlows([{type:"out",amt_sar:10000}])),
+  capGrowth(50000, 0, 0),
+];
+console.log(JSON.stringify(cases));"""
+        out = subprocess.run([node, "-e", js], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        plain, dep, wd, nobase = json.loads(out.stdout)
+        self.assertEqual(plain["gr"], 10000)
+        self.assertAlmostEqual(plain["gp"], 10)
+        self.assertEqual(dep["gr"], 10000)          # الإيداع مو ربح
+        self.assertAlmostEqual(dep["gp"], 10000 / 110000 * 100)
+        self.assertEqual(wd["gr"], 10000)           # السحب مو خسارة
+        self.assertAlmostEqual(wd["gp"], 10000 / 90000 * 100)
+        self.assertIsNone(nobase["gr"])
 
 
 if __name__ == "__main__":

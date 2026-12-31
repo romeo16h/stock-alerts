@@ -214,7 +214,7 @@ footer{text-align:center;margin-top:20px}
 <button class="card tcard" id="book"><div class="row"><b>📒 سجل الصفقات</b><span class="mut">بالأيام والأسابيع ‹</span></div></button>
 <button class="sec fold" data-fold="teamall" aria-expanded="false"><span>👥 صفقات الفريق (آخر 7 أيام)</span><span class="car">▾</span></button>
 <div class="fbody" data-fb="teamall"><div id="teamAll"></div></div>
-<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">115</span> · 31 ديسمبر 2026</div></footer>
+<footer class="mut">مؤشرات مساعدة وليست توصية. القرار لك.<div id="ver" class="n" style="margin-top:6px;font-size:12px;opacity:.8">الإصدار <span id="verN">116</span> · 31 ديسمبر 2026</div></footer>
 </section>
 <section class="tab" data-tab="cmp" hidden>
 <div class="sec">⚖️ قارن بين الأسهم</div>
@@ -351,6 +351,9 @@ function costSar(){return Object.values(STATE.open).reduce((a,p)=>a+(p.entries||
 function mktSar(){return Object.entries(STATE.open).reduce((a,[t,p])=>{const q=(p.entries||[]).reduce((b,e)=>b+e.qty,0),avg=(p.entries||[]).reduce((b,e)=>b+e.px*e.qty,0)/(q||1);return a+q*(priceOf(t)??avg)},0)*USD_SAR}
 function cashSar(){const s=S();return s.cash_sar!=null?s.cash_sar:Math.max(0,s.capital_sar-costSar())}
 function capitalSar(){return cashSar()+mktSar()}
+function cashFlows(){return Array.isArray(S().cash_flows)?S().cash_flows:[]}
+function netFlows(fl){return (fl||cashFlows()).reduce((a,f)=>a+(f.type==="out"?-1:1)*(+f.amt_sar||0),0)}
+function capGrowth(cap,base,net){if(!(base>0))return{gr:null,gp:null};const inv=base+net,gr=cap-base-net;return{gr,gp:inv>0?gr/inv*100:null}}
 function logEvent(type,d){const t=new Date().toISOString();STATE.events=(STATE.events||[]).concat([{id:t+"-"+Math.random().toString(36).slice(2,7),t,type,...d}]).slice(-300)}
 function logCash(from,to){if(from===to)return;const f=from==null?null:Math.round(from),tt=Math.round(to);
   STATE.cash_log=(STATE.cash_log||[]).concat([{t:new Date().toISOString(),from:f,to:tt}]).slice(-100);logEvent("cash",{from:f,to:tt})}
@@ -917,12 +920,12 @@ function render(){
 
 function renderTop(todayTot){const op=Object.keys(STATE.open||{});
   let unr=0;op.forEach(t=>{const p=posCalc(t);if(p)unr+=p.usd*USD_SAR});
-  const cap=capitalSar(),base=+(S().base_cap_sar||0),gr=base>0?cap-base:null,gp=base>0?gr/base*100:null,bd=S().base_date;
+  const cap=capitalSar(),base=+(S().base_cap_sar||0),net=netFlows(),{gr,gp}=capGrowth(cap,base,net),bd=S().base_date;
   const bdT=bd?new Date(bd+"T12:00:00").toLocaleDateString("ar-SA-u-nu-latn",{day:"numeric",month:"long",year:"numeric"}):"";
   const k=$("#kpis");if(k)k.innerHTML=`<div class="capc" id="capCard">
-      <div class="row"><span class="mut" style="font-size:12.5px">💼 رأس المال${base>0&&bdT?` · من أول يوم ${esc(bdT)}`:""}</span>${base>0?`<span class="cpill ${gr>=0?"up":"dn"}"><span class="n">${gp>=0?"+":"−"}${Math.abs(gp).toFixed(1)}%</span></span>`:""}</div>
+      <div class="row"><span class="mut" style="font-size:12.5px">💼 رأس المال${base>0&&bdT?` · من أول يوم ${esc(bdT)}`:""}</span>${base>0&&gp!=null?`<span class="cpill ${gr>=0?"up":"dn"}"><span class="n">${gp>=0?"+":"−"}${Math.abs(gp).toFixed(1)}%</span></span>`:""}</div>
       <div class="row" style="align-items:baseline;margin-top:4px"><b class="n" style="font-size:24px">${M(cap)}</b>${base>0?`<b class="n ${gr>=0?"up":"dn"}" style="font-size:15px">${gr>=0?"+":"−"}${M(Math.abs(gr))}</b>`:""}</div>
-      ${base>0?`<div class="mut" style="font-size:12.5px">بدأت بـ ${N(M(base))}</div><div class="capbar"><i style="width:${Math.min(100,Math.abs(gp))}%;background:${gr>=0?"var(--g)":"var(--r)"}"></i></div>`
+      ${base>0?`<div class="mut" style="font-size:12.5px">بدأت بـ ${N(M(base))}${net?` · صافي الإيداعات ${N(M(net,1))}`:""}</div><div class="capbar"><i style="width:${Math.min(100,Math.abs(gp||0))}%;background:${gr>=0?"var(--g)":"var(--r)"}"></i></div>`
         :`<div class="mut" style="font-size:12.5px">اضغط هنا وحط رأس مالك الأساسي وتاريخ أول يوم — يحسب لك كم زاد من البداية</div>`}</div>
     <div class="kpis two"><div class="kpi"><span>📅 صافي اليوم</span><b class="n ${todayTot>=0?"up":"dn"}">${M(todayTot)}</b>${op.length?`<i class="n ${unr>=0?"up":"dn"}">مفتوح ${M(unr)}</i>`:""}</div>
     <div class="kpi"><span>📂 صفقات مفتوحة</span><b class="n">${op.length}</b>${op.length?`<i>${esc(op.slice(0,3).join(" · "))}${op.length>3?" …":""}</i>`:""}</div></div>`;
@@ -1566,7 +1569,7 @@ function addTradeSheet(){
 function setTheme(light){document.documentElement.classList.toggle("light",!!light);try{localStorage.setItem("theme",light?"light":"dark")}catch(e){}
   const m=document.querySelector('meta[name=theme-color]');if(m)m.content=light?"#f3f5f8":"#0d0f13"}
 function groupSettings(){const sh=$("#sheet"),kids=[...sh.children];let g=null;
-  const IC=[["المظهر","🎨"],["العملة","💵"],["الهدف","🎯"],["مفتاح","🔑"],["تيليجرام","✈️"],["رقابة","🛡"],["تقرير","📈"],["وين توصلك","🔔"],["نمط الفرص","⚡"],["كلمة سر","🔒"],["الصفقات","📦"],["التعزيز","➕"],["الوقف","⏱"]];
+  const IC=[["المظهر","🎨"],["العملة","💵"],["الهدف","🎯"],["مفتاح","🔑"],["تيليجرام","✈️"],["رقابة","🛡"],["تقرير","📈"],["وين توصلك","🔔"],["نمط الفرص","⚡"],["كلمة سر","🔒"],["الصفقات","📦"],["التعزيز","➕"],["الوقف","⏱"],["الإيداعات","💸"]];
   kids.forEach((el,k)=>{if(k===0)return;
     const isHead=el.classList.contains("sec")||(el.tagName==="DETAILS"&&el.querySelector(":scope>summary.sec"));
     if(el.id==="ok"){g=null;return}
@@ -1588,6 +1591,14 @@ function settingsSheet(){
     <label class="f">رأس المال الأساسي — أول يوم تداول (${s.currency==="USD"?"دولار":"ريال"})<input data-k="base_cap" inputmode="decimal" placeholder="مثلاً 250000" value="${s.base_cap_sar?Math.round(s.base_cap_sar/(s.currency==="USD"?USD_SAR:1)):""}"></label>
     <label class="f">تاريخ أول يوم تداول<input data-k="base_date" data-str="1" type="date" value="${esc(s.base_date||"")}"></label>
     <label class="f">الكميات (%)<input data-k="lots" value="${s.lots.join(",")}"></label>
+    <div class="sec">الإيداعات والسحوبات</div>
+    <div class="mut" style="font-size:13px">سجّل أي مبلغ تضيفه لحسابك أو تسحبه منه، عشان نمو رأس المال ينحسب من أرباحك بس. إضافة العملية تعدّل الكاش المتاح تلقائيًا.</div>
+    <div class="seg2" style="margin-top:8px"><button id="cfIn" class="on">➕ إيداع</button><button id="cfOut">➖ سحب</button></div>
+    <label class="f">المبلغ (${s.currency==="USD"?"دولار":"ريال"})<input id="cfAmt" inputmode="decimal" placeholder="مثلاً 10000"></label>
+    <label class="f">التاريخ<input id="cfDate" type="date" value="${new Date().toISOString().slice(0,10)}"></label>
+    <label class="f">ملاحظة (اختيارية)<input id="cfNote" placeholder="مثلاً تحويل من الراتب"></label>
+    <button class="btn bn" id="cfAdd" style="margin-top:8px">إضافة العملية</button>
+    <div id="cfList" style="margin-top:8px"></div>
     <details class="tpinfo"><summary class="sec" style="display:flex;justify-content:space-between;cursor:pointer;list-style:none"><span>الهدف والوقف</span><span style="color:var(--g);font-size:13px">ⓘ وش يعني التلقائي؟</span></summary>
       <div class="card" style="padding:12px 14px;font-size:14px;line-height:1.8">
         <b>وش يسوي التلقائي؟</b><br>
@@ -1670,6 +1681,22 @@ function settingsSheet(){
     <input class="wide" id="tk" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(localStorage.getItem("gh_token")||"")}">`:""}
     <button class="btn bg" id="ok" style="margin-top:14px">حفظ</button>`);
   groupSettings();
+  const flows=(Array.isArray(s.cash_flows)?s.cash_flows:[]).slice();let cfType="in";
+  const cfCashAdj=dSar=>{const i=document.querySelector('[data-k="cash_sar"]');if(i)i.value=Math.round((+i.value||0)+dSar/(s.currency==="USD"?USD_SAR:1))};
+  const renderCf=()=>{const el=$("#cfList");if(!el)return;const net=netFlows(flows);
+    el.innerHTML=(flows.length?flows.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(f=>`<div class="kv"><span>${f.type==="out"?"➖ سحب":"➕ إيداع"} <span class="mut" style="font-size:12px">${esc(f.date||"")}${f.note?` · ${esc(f.note)}`:""}</span></span><span><b class="n ${f.type==="out"?"dn":"up"}">${M((f.type==="out"?-1:1)*(+f.amt_sar||0),1)}</b> <button class="mut" data-cfdel="${esc(f.id)}" aria-label="حذف العملية" style="text-decoration:underline">حذف</button></span></div>`).join("")
+      +`<div class="kv"><span class="mut">صافي الإيداعات</span><b class="n">${M(net,1)}</b></div>`
+      :`<div class="mut" style="font-size:13px">ما فيه عمليات مسجلة.</div>`)};
+  renderCf();
+  [["cfIn","in"],["cfOut","out"]].forEach(([id,v])=>$("#"+id).onclick=e=>{e.preventDefault();cfType=v;$("#cfIn").classList.toggle("on",v==="in");$("#cfOut").classList.toggle("on",v==="out")});
+  $("#cfAdd").onclick=e=>{e.preventDefault();const amt=+$("#cfAmt").value;
+    if(!(amt>0)){toast("اكتب مبلغ العملية");return}
+    const amtSar=Math.round(amt*(s.currency==="USD"?USD_SAR:1)*100)/100;
+    flows.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),type:cfType,amt_sar:amtSar,date:$("#cfDate").value||new Date().toISOString().slice(0,10),note:$("#cfNote").value.trim()});
+    cfCashAdj(cfType==="out"?-amtSar:amtSar);$("#cfAmt").value="";$("#cfNote").value="";renderCf();toast("انضافت — اضغط حفظ عشان تثبت")};
+  $("#cfList").onclick=e=>{const b=e.target.closest("[data-cfdel]");if(!b)return;e.preventDefault();
+    const i=flows.findIndex(f=>f.id===b.dataset.cfdel);if(i<0)return;
+    cfCashAdj((flows[i].type==="out"?1:-1)*(+flows[i].amt_sar||0));flows.splice(i,1);renderCf();toast("انحذفت — اضغط حفظ عشان تثبت")};
   if(!owner)tgSetup();
   let tpm=s.tp_mode==="manual"?"manual":"auto",omd=s.opp_mode==="one"?"one":"auto";
   [["thD",0],["thL",1]].forEach(([id,l])=>$("#"+id).onclick=e=>{e.preventDefault();setTheme(l);$("#thD").classList.toggle("on",!l);$("#thL").classList.toggle("on",!!l)});
@@ -1694,7 +1721,7 @@ function settingsSheet(){
      if(Math.round(ns.cash_sar)===shown)ns.cash_sar=cashSar(); // ما تغيّر
      else if(s.currency==="USD")ns.cash_sar=Math.round(ns.cash_sar*USD_SAR*100)/100;} // الخانة كانت بالدولار
     {const b=+ns.base_cap||0;delete ns.base_cap;ns.base_cap_sar=b>0?Math.round(b*(s.currency==="USD"?USD_SAR:1)*100)/100:null}
-    ns.currency=cur;
+    ns.currency=cur;ns.cash_flows=flows;
     if(ns.gh_token&&!$("#pw").value){toast("حط كلمة سر الصفقات أول — المفتاح ما ينحفظ بدون تشفير");return}
     if($("#tk")){try{const v=$("#tk").value.trim();v?localStorage.setItem("gh_token",v):localStorage.removeItem("gh_token")}catch(e){}}
     const oldPw=pass();try{const v=$("#pw").value;v?localStorage.setItem("state_pass",v):localStorage.removeItem("state_pass")}catch(e){}
@@ -1840,8 +1867,9 @@ function tvOpen(sym){let o=$("#tv");if(o)o.remove();o=document.createElement("di
   o.querySelector("#tvX").onclick=()=>o.remove();
   o.querySelectorAll("[data-iv]").forEach(b=>b.onclick=()=>{TV_IV=b.dataset.iv;try{localStorage.setItem("tv_iv",TV_IV)}catch(e){}
     o.querySelectorAll("[data-iv]").forEach(x=>x.classList.toggle("on",x===b));o.querySelector("#tvF").src=tvSrc(sym)})}
-const APP_VER=115;
+const APP_VER=116;
 const NEWS_LOG={
+  116:{major:true,title:"وش الجديد",items:["💸 الإيداعات والسحوبات: سجّلها من ⚙︎ الإعدادات، ونمو رأس المال صار ينحسب من أرباحك بس بدون ما تتلخبط بالإيداعات"]},
   115:{title:"وش الجديد",items:["🧹 تنظيف داخلي: انشالت بقايا كود الشات القديم من التطبيق"]},
   114:{major:true,title:"وش الجديد",items:["🎯 مربع «النموذج 30د» صار «الهدف قبل الوقف»: احتمال يوصل السهم +20/+30/+50 سنت قبل وقف −0.5%، بدل توقع الاتجاه اللي كان قريب من العشوائي"]},
   113:{title:"وش الجديد",items:["🎨 صفحة اختيار الحساب صار فيها شعار التطبيق بدل الاسم"]},
