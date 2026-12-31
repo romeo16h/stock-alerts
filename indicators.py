@@ -20,18 +20,20 @@ def sma(values, period):
 
 
 def rsi(closes, period=14):
+    if period < 1:
+        raise ValueError("period must be positive")
     if len(closes) <= period:
         return [None] * len(closes)
     out = [None] * period
     gains = [max(closes[i] - closes[i - 1], 0) for i in range(1, period + 1)]
     losses = [max(closes[i - 1] - closes[i], 0) for i in range(1, period + 1)]
     ag, al = sum(gains) / period, sum(losses) / period
-    out.append(100 if al == 0 else 100 - 100 / (1 + ag / al))
+    out.append(50 if al == 0 and ag == 0 else 100 if al == 0 else 100 - 100 / (1 + ag / al))
     for i in range(period + 1, len(closes)):
         d = closes[i] - closes[i - 1]
         ag = (ag * (period - 1) + max(d, 0)) / period
         al = (al * (period - 1) + max(-d, 0)) / period
-        out.append(100 if al == 0 else 100 - 100 / (1 + ag / al))
+        out.append(50 if al == 0 and ag == 0 else 100 if al == 0 else 100 - 100 / (1 + ag / al))
     return out
 
 
@@ -114,6 +116,7 @@ def compute_scalp(candles, bb_len=20, bb_mult=2.0, rsi_len=14):
     v = [x["volume"] for x in candles]
     mid, up, lo = bollinger(c, bb_len, bb_mult)
     return {
+        "t": [x.get("t", "") for x in candles],
         "close": c, "open": [x["open"] for x in candles], "high": [x["high"] for x in candles], "low": [x["low"] for x in candles],
         "vol": v, "vol_avg": sma(v, 20),
         "bb_mid": mid, "bb_up": up, "bb_lo": lo,

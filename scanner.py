@@ -574,6 +574,9 @@ def open_box(obj, what):
 def publish(data):
     if STATE_KEY:
         data = crypto_box.encrypt(data, STATE_KEY)
+    elif not OFFLINE_DIR and GH_TOKEN and REPO:
+        log("STATE_KEY مو موجود — أوقفت نشر data.json عشان ما تطلع البيانات بدون تشفير")
+        return
     body = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     if OFFLINE_DIR or not (GH_TOKEN and REPO):
         with open(os.path.join(ROOT, "data.json"), "w", encoding="utf-8") as f:
@@ -1801,6 +1804,9 @@ def put_state_file(fname, obj):
     """يكتب ملف (مشفر) في فرع state — نتيجة التحليل يقرأها التطبيق."""
     if STATE_KEY:
         obj = crypto_box.encrypt(obj, STATE_KEY)
+    elif not OFFLINE_DIR and GH_TOKEN and REPO:
+        log(f"STATE_KEY مو موجود — أوقفت حفظ {fname} عشان ما يطلع بدون تشفير")
+        return
     body = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
     if OFFLINE_DIR or not (GH_TOKEN and REPO):
         with open(os.path.join(ROOT, fname), "w", encoding="utf-8") as f:

@@ -6,8 +6,14 @@ def _ok(*v):
     return all(x is not None for x in v)
 
 
+def _valid(ind, i, lookback=1):
+    return lookback <= i < len(ind["close"])
+
+
 def lower_band_free(ind, i):
     """لمس الحد السفلي ورجع داخله و RSI يلف من تحت 35 — بدون شرط VWAP."""
+    if not _valid(ind, i):
+        return False
     c, lo, r, rp = ind["close"][i], ind["bb_lo"][i], ind["rsi"][i], ind["rsi"][i - 1]
     if not _ok(c, lo, r, rp, ind["bb_lo"][i - 1]):
         return False
@@ -16,6 +22,8 @@ def lower_band_free(ind, i):
 
 def range_bounce(ind, i):
     """يوم تحت VWAP: لمس الحد السفلي خلال آخر 3 شموع، شمعة خضراء و RSI يلف من تحت 40."""
+    if not _valid(ind, i, 2):
+        return False
     c, o, r, rp, vw = ind["close"][i], ind["open"][i], ind["rsi"][i], ind["rsi"][i - 1], ind["vwap"][i]
     if not _ok(c, o, r, rp, vw) or any(ind["bb_lo"][i - k] is None for k in range(3)):
         return False
@@ -25,6 +33,8 @@ def range_bounce(ind, i):
 
 def vwap_reclaim(ind, i):
     """السعر يرجع فوق VWAP بحجم."""
+    if not _valid(ind, i):
+        return False
     c, cp, vw, vwp, va, v = ind["close"][i], ind["close"][i - 1], ind["vwap"][i], ind["vwap"][i - 1], ind["vol_avg"][i], ind["vol"][i]
     if not _ok(c, cp, vw, vwp, va):
         return False
@@ -33,6 +43,8 @@ def vwap_reclaim(ind, i):
 
 def mid_reclaim_below(ind, i):
     """تحت VWAP: يقفل فوق منتصف البولينجر بعد ما كان تحته، و RSI فوق 50."""
+    if not _valid(ind, i):
+        return False
     c, cp, m, mp, r, vw = ind["close"][i], ind["close"][i - 1], ind["bb_mid"][i], ind["bb_mid"][i - 1], ind["rsi"][i], ind["vwap"][i]
     if not _ok(c, cp, m, mp, r, vw):
         return False

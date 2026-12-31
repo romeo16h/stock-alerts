@@ -1,3 +1,12 @@
 .env
 models/
 hist/
+__pycache__/
+.env.*
+!.env.example
+data.json
+state*.json
+chat*.json
+analysis_*.json
+presence_*.json
+tglink_*.json
